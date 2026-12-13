@@ -62,13 +62,18 @@ export function serieValide(serie) {
   return { niveau: n, bonnes, le };
 }
 
-// La plus récente de deux séries (date `le`) ; une série datée l'emporte sur une série sans date.
-export function serieLaPlusRecente(a, b) {
-  if (!a) return b ?? null;
-  if (!b) return a;
-  const ta = a.le ? Date.parse(a.le) : -Infinity;
-  const tb = b.le ? Date.parse(b.le) : -Infinity;
-  return tb > ta ? b : a;
+// Fusion de la dernière série navigateur/serveur, sans comparer d'horloges (les dates `le` du navigateur et du
+// serveur peuvent être décalées). On s'appuie sur les compteurs, comme `fusionnerTotaux` :
+// - une série encore en attente d'envoi (`enAttente.exercices` > 0) est forcément la plus récente : navigateur ;
+// - le navigateur a compté plus de calculs que le serveur (sauvegarde serveur perdue) : navigateur ;
+// - sinon le serveur a reçu toutes les séries de ce navigateur, dans l'ordre : sa dernière série fait foi.
+export function fusionnerSerie(local, serveur, { totalLocal, totalServeur, enAttente } = {}) {
+  const l = serieValide(local);
+  const s = serieValide(serveur);
+  if (!s) return l;
+  if (!l) return s;
+  if (totauxValides(enAttente).exercices > 0) return l;
+  return totauxValides(totalLocal).exercices > totauxValides(totalServeur).exercices ? l : s;
 }
 
 // Libellés courts affichés à l'enfant (aucun mot négatif).

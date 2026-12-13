@@ -9,7 +9,7 @@ import {
   bilanSerie,
   etatNotion,
   niveauValide,
-  serieLaPlusRecente,
+  fusionnerSerie,
   serieValide,
 } from '../src/logique/progression.js';
 import { NIVEAUX } from '../src/logique/generateur.js';
@@ -92,13 +92,36 @@ describe('État des notions (tableau de progression)', () => {
     expect(serieValide(null)).toBeNull();
   });
 
-  it('serieLaPlusRecente : compare les dates', () => {
-    const vieille = { niveau: 1, bonnes: 5, le: '2026-12-01T10:00:00Z' };
-    const recente = { niveau: 1, bonnes: 2, le: '2026-12-02T10:00:00Z' };
-    expect(serieLaPlusRecente(vieille, recente)).toBe(recente);
-    expect(serieLaPlusRecente(recente, vieille)).toBe(recente);
-    expect(serieLaPlusRecente(null, vieille)).toBe(vieille);
-    expect(serieLaPlusRecente(vieille, null)).toBe(vieille);
-    expect(serieLaPlusRecente({ niveau: 1, bonnes: 1, le: null }, vieille)).toBe(vieille);
+  describe('fusionnerSerie : sans comparer les horloges', () => {
+    // dates volontairement trompeuses : horloge du navigateur en avance, puis en retard
+    const locale = { niveau: 1, bonnes: 2, le: '2099-01-01T00:00:00.000Z' };
+    const serveur = { niveau: 2, bonnes: 5, le: '2000-01-01T00:00:00.000Z' };
+    const t = (series) => ({ bonnes: 0, exercices: 5 * series });
+
+    it('tout reçu par le serveur : sa série fait foi, même si la date locale paraît plus récente', () => {
+      expect(fusionnerSerie(locale, serveur, { totalLocal: t(3), totalServeur: t(3), enAttente: t(0) })).toEqual(serveur);
+    });
+
+    it('série encore en attente d’envoi : la série du navigateur, même si sa date paraît plus ancienne', () => {
+      const ancienne = { ...locale, le: '1999-01-01T00:00:00.000Z' };
+      const recenteServeur = { ...serveur, le: '2099-01-01T00:00:00.000Z' };
+      expect(fusionnerSerie(ancienne, recenteServeur, { totalLocal: t(4), totalServeur: t(3), enAttente: t(1) })).toEqual(ancienne);
+    });
+
+    it('serveur en retard (sauvegarde perdue) : le navigateur, qui compte plus de séries', () => {
+      expect(fusionnerSerie(locale, serveur, { totalLocal: t(5), totalServeur: t(2), enAttente: t(0) })).toEqual(locale);
+    });
+
+    it('navigateur en retard (ou comptes inconnus) : le serveur', () => {
+      expect(fusionnerSerie(locale, serveur, { totalLocal: t(1), totalServeur: t(4), enAttente: t(0) })).toEqual(serveur);
+      expect(fusionnerSerie(locale, serveur)).toEqual(serveur);
+    });
+
+    it('une seule série connue ou illisible', () => {
+      expect(fusionnerSerie(null, serveur)).toEqual(serveur);
+      expect(fusionnerSerie(locale, null, { enAttente: t(0) })).toEqual(locale);
+      expect(fusionnerSerie(locale, { niveau: 9, bonnes: 1 })).toEqual(locale);
+      expect(fusionnerSerie(null, undefined)).toBeNull();
+    });
   });
 });

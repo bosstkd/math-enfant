@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CLE_ENVOIS,
   CLE_NIVEAUX,
+  CLE_TOTAUX,
   envoisEnAttente,
   totauxLocaux,
   CLE_PROFIL,
@@ -117,14 +118,16 @@ describe('Dernière série par opération', () => {
     expect(seriesLocales().addition).toMatchObject({ niveau: 2, bonnes: 1 });
   });
 
-  it('synchroniserProgression garde la série la plus récente (serveur ou navigateur)', async () => {
+  it('synchroniserProgression : tout reçu par le serveur → sa série, quelles que soient les dates', async () => {
+    // horloge du navigateur très en avance : la date locale paraît plus récente, elle est ignorée
     localStorage.setItem(
       CLE_SERIES,
       JSON.stringify({
-        addition: { niveau: 1, bonnes: 2, le: '2026-12-05T10:00:00.000Z' },
-        division: { niveau: 1, bonnes: 2, le: '2026-12-01T10:00:00.000Z' },
+        addition: { niveau: 1, bonnes: 2, le: '2099-01-01T10:00:00.000Z' },
+        division: { niveau: 1, bonnes: 2, le: '2099-01-01T10:00:00.000Z' },
       }),
     );
+    localStorage.setItem(CLE_TOTAUX, JSON.stringify({ addition: { bonnes: 2, exercices: 5 }, division: { bonnes: 2, exercices: 5 } }));
     fetch.mockImplementation(() =>
       reponseJson({
         niveaux: {},
@@ -133,13 +136,52 @@ describe('Dernière série par opération', () => {
           division: { niveau: 1, bonnes: 5, le: '2026-12-03T10:00:00.000Z' },
           multiplication: { niveau: 1, bonnes: 4, le: '2026-12-03T10:00:00.000Z' },
         },
+        totaux: {
+          addition: { bonnes: 7, exercices: 10 },
+          division: { bonnes: 2, exercices: 5 },
+          multiplication: { bonnes: 4, exercices: 5 },
+        },
       }),
     );
     const { series } = await synchroniserProgression();
-    expect(series.addition.bonnes).toBe(2); // locale plus récente
-    expect(series.division.bonnes).toBe(5); // serveur plus récent
+    expect(series.addition.bonnes).toBe(5);
+    expect(series.division.bonnes).toBe(5);
     expect(series.multiplication.bonnes).toBe(4);
     expect(series.soustraction).toBeNull();
+  });
+
+  it('synchroniserProgression : série jouée hors ligne → celle du navigateur, même avec une horloge en retard', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2000-01-01T10:00:00.000Z')); // horloge du navigateur très en retard
+    try {
+      await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 }); // hors ligne : reste en attente
+      fetch.mockImplementation((_url, o) =>
+        o?.method === 'PUT'
+          ? Promise.reject(new TypeError('hors ligne'))
+          : reponseJson({
+              series: { addition: { niveau: 1, bonnes: 5, le: '2026-12-10T10:00:00.000Z' } },
+              totaux: { addition: { bonnes: 5, exercices: 5 } },
+            }),
+      );
+      const { series, totaux } = await synchroniserProgression();
+      expect(series.addition).toMatchObject({ niveau: 1, bonnes: 3 });
+      expect(totaux.addition).toEqual({ bonnes: 8, exercices: 10 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('synchroniserProgression : sauvegarde serveur en retard → la série du navigateur', async () => {
+    localStorage.setItem(CLE_SERIES, JSON.stringify({ addition: { niveau: 2, bonnes: 1, le: '2000-01-01T10:00:00.000Z' } }));
+    localStorage.setItem(CLE_TOTAUX, JSON.stringify({ addition: { bonnes: 6, exercices: 15 } }));
+    fetch.mockImplementation(() =>
+      reponseJson({
+        series: { addition: { niveau: 1, bonnes: 5, le: '2026-12-10T10:00:00.000Z' } },
+        totaux: { addition: { bonnes: 5, exercices: 5 } },
+      }),
+    );
+    const { series } = await synchroniserProgression();
+    expect(series.addition).toMatchObject({ niveau: 2, bonnes: 1 });
   });
 });
 

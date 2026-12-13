@@ -19,7 +19,7 @@ Le champ `base` vaut `connectee` ou `indisponible`. Ce point d'accès sert aussi
 Renvoie la progression d'un profil anonyme (lecture du tableau de progression). `profilId` est un UUID v4 généré par le navigateur. Une opération sans enregistrement est au niveau 1, sans série.
 
 - `niveaux` : niveau atteint par opération (1 à 3).
-- `series` : dernière série jouée par opération (`niveau` de la série, `bonnes` = calculs réussis du premier coup sur 5, `le` = date ISO), ou `null`.
+- `series` : dernière série jouée par opération (`niveau` de la série, `bonnes` = calculs réussis du premier coup sur 5, `le` = date ISO de réception par le serveur, indicative : le client ne la compare jamais à son horloge, il choisit la série d'après `totaux` et ses envois en attente), ou `null`.
 - `totaux` : cumul de toutes les séries par opération, `{ bonnes, exercices }` (`bonnes` = calculs réussis du premier coup ; 5 calculs par série) ; sert au taux de bonnes réponses de l'espace parent.
 - `notions` : état de chaque notion, `acquise` (dernière série ≥ 4 sur 5), `a-revoir` (moins de 4 sur 5) ou `a-decouvrir` (aucune série).
 

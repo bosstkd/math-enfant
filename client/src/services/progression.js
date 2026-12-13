@@ -5,7 +5,7 @@ import {
   additionnerTotaux,
   fusionnerTotaux,
   niveauValide,
-  serieLaPlusRecente,
+  fusionnerSerie,
   serieValide,
   totauxValides,
 } from '../logique/progression.js';
@@ -105,13 +105,8 @@ export function seriesLocales() {
   return Object.fromEntries(OPERATIONS.map((op) => [op.id, serieValide(brut[op.id])]));
 }
 
-// Garde la plus récente des deux séries ; `remplacer` : la série vient d'être jouée, elle remplace la précédente.
-function retenirSerie(operation, serie, remplacer = false) {
-  const series = seriesLocales();
-  const nouvelle = serieValide(serie);
-  const retenue = remplacer && nouvelle ? nouvelle : serieLaPlusRecente(series[operation], nouvelle);
-  ecrire(CLE_SERIES, JSON.stringify({ ...series, [operation]: retenue }));
-  return retenue;
+function ecrireSerie(operation, serie) {
+  ecrire(CLE_SERIES, JSON.stringify({ ...seriesLocales(), [operation]: serieValide(serie) }));
 }
 
 // Cumul des réponses par opération ({ bonnes: 0, exercices: 0 } si jamais jouée).
@@ -192,7 +187,8 @@ export function envoyerEnAttente() {
 }
 
 // Récupère la progression enregistrée sur le serveur et la fusionne avec celle du navigateur
-// (niveau : le plus haut ; dernière série : la plus récente ; cumul : celui du serveur + les séries en attente).
+// (niveau : le plus haut ; dernière série : `fusionnerSerie`, sans comparer d'horloges ; cumul : celui du serveur
+// + les séries en attente). Les comptes locaux sont lus avant d'écrire le cumul fusionné.
 // En cas d'échec réseau, renvoie la progression locale.
 export async function synchroniserProgression() {
   try {
@@ -201,10 +197,15 @@ export async function synchroniserProgression() {
     if (!rep.ok) return progressionLocale();
     const { niveaux = {}, series = {}, totaux = {} } = (await rep.json()) ?? {};
     const locaux = totauxLocaux();
+    const seriesLoc = seriesLocales();
     for (const op of OPERATIONS) {
-      if (totaux?.[op.id] != null) ecrireTotaux(op.id, fusionnerTotaux(locaux[op.id], totaux[op.id], totauxEnAttente(op.id)));
+      const enAttente = totauxEnAttente(op.id);
+      if (series?.[op.id] != null) {
+        const comptes = { totalLocal: locaux[op.id], totalServeur: totaux?.[op.id], enAttente };
+        ecrireSerie(op.id, fusionnerSerie(seriesLoc[op.id], series[op.id], comptes));
+      }
+      if (totaux?.[op.id] != null) ecrireTotaux(op.id, fusionnerTotaux(locaux[op.id], totaux[op.id], enAttente));
       if (niveaux?.[op.id] != null) retenirLocal(op.id, niveaux[op.id]);
-      if (series?.[op.id] != null) retenirSerie(op.id, series[op.id]);
     }
   } catch {
     // hors ligne ou API indisponible : on continue avec la progression locale
@@ -222,7 +223,7 @@ export async function enregistrerNiveau(operation, niveau, serie) {
   const retenu = retenirLocal(operation, niveau);
   const envoi = { id: nouvelUuid(), operation, niveau: retenu };
   if (serie) {
-    retenirSerie(operation, { ...serie, le: new Date().toISOString() }, true);
+    ecrireSerie(operation, { ...serie, le: new Date().toISOString() }); // date informative, jamais comparée
     const t = totauxLocaux()[operation];
     ecrireTotaux(operation, { bonnes: t.bonnes + serie.bonnes, exercices: t.exercices + TAILLE_SERIE });
     envoi.serie = { niveau: serie.niveau, bonnes: serie.bonnes };
