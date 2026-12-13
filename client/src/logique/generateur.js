@@ -10,33 +10,51 @@ function entier(min, max, aleatoire) {
   return min + Math.floor(aleatoire() * (max - min + 1));
 }
 
-// Bornes par niveau puis par opération. Chaque fabrique renvoie { a, b, resultat }.
+// Fabriques paramétrées : chaque fabrique renvoie { a, b, resultat }.
+// Addition : résultat entre min et max.
+const addition = (min, max) => (al) => {
+  const resultat = entier(min, max, al);
+  const a = entier(0, resultat, al);
+  return { a, b: resultat - a, resultat };
+};
+// Soustraction : premier nombre entre min et max, résultat jamais négatif (b ≤ a).
+const soustraction = (min, max) => (al) => {
+  const a = entier(min, max, al);
+  const b = entier(0, a, al);
+  return { a, b, resultat: a - b };
+};
+// Multiplication : tables de min à max, multipliées par 1 à 10.
+const multiplication = (min, max) => (al) => {
+  const a = entier(min, max, al);
+  const b = entier(1, 10, al);
+  return { a, b, resultat: a * b };
+};
+// Division exacte : diviseur de min à max, quotient de 1 à 10.
+const division = (min, max) => (al) => {
+  const b = entier(min, max, al);
+  const resultat = entier(1, 10, al);
+  return { a: b * resultat, b, resultat };
+};
+
+// Bornes par niveau (1 à 3) puis par opération.
 export const NIVEAUX = {
   1: {
-    // Résultat entre 0 et 20.
-    addition: (al) => {
-      const resultat = entier(0, 20, al);
-      const a = entier(0, resultat, al);
-      return { a, b: resultat - a, resultat };
-    },
-    // Résultat entre 0 et 20, jamais négatif (b ≤ a ≤ 20).
-    soustraction: (al) => {
-      const a = entier(0, 20, al);
-      const b = entier(0, a, al);
-      return { a, b, resultat: a - b };
-    },
-    // Tables de 1 à 5.
-    multiplication: (al) => {
-      const a = entier(1, 5, al);
-      const b = entier(1, 10, al);
-      return { a, b, resultat: a * b };
-    },
-    // Division exacte, diviseur de 1 à 5.
-    division: (al) => {
-      const b = entier(1, 5, al);
-      const resultat = entier(1, 10, al);
-      return { a: b * resultat, b, resultat };
-    },
+    addition: addition(0, 20),
+    soustraction: soustraction(0, 20),
+    multiplication: multiplication(1, 5),
+    division: division(1, 5),
+  },
+  2: {
+    addition: addition(10, 30),
+    soustraction: soustraction(10, 30),
+    multiplication: multiplication(2, 7),
+    division: division(2, 7),
+  },
+  3: {
+    addition: addition(20, 50),
+    soustraction: soustraction(20, 50),
+    multiplication: multiplication(6, 10),
+    division: division(6, 10),
   },
 };
 

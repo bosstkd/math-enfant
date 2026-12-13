@@ -1,9 +1,10 @@
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import Exercice, { MESSAGE_FIN } from '../src/components/Exercice.jsx';
+import Exercice from '../src/components/Exercice.jsx';
 import { OPERATIONS, trouverOperation } from '../src/data/operations.js';
 import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.js';
+import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
 
@@ -34,9 +35,9 @@ describe('Composant Exercice', () => {
     }
     expect(onReponse).toHaveBeenCalledTimes(5);
     expect(screen.queryByTestId('enonce')).toBeNull();
-    expect(screen.getByText(MESSAGE_FIN)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Série terminée' })).toBeInTheDocument();
 
-    await utilisateur.click(screen.getByRole('button', { name: 'Rejouer' }));
+    await utilisateur.click(screen.getByRole('button', { name: /Rejouer|Continuer/ }));
     expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
     expect(reponses()).toHaveLength(3);
   });
@@ -95,7 +96,7 @@ describe('Composant Exercice', () => {
       expect(container.textContent).not.toMatch(/score|point|\d+\s*\/\s*\d+/i);
       await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     }
-    expect(screen.getByText(MESSAGE_FIN)).toBeInTheDocument();
+    expect(screen.getByText(MESSAGES_FIN.rejouer)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/score|point|\d/i);
   });
 

@@ -34,7 +34,24 @@ Les boutons sont grands pour être faciles à toucher avec le doigt, même sur u
 2. En dessous, **trois gros boutons** proposent chacun un nombre : un seul est le bon résultat.
 3. Touchez le bouton de votre choix : Pilou réagit aussitôt (voir ci-dessous).
 4. Une rangée de **cinq petits ronds** montre où l'on en est dans la série : un rond se colore à chaque calcul fait.
-5. Après le cinquième calcul, Pilou dit « Bravo, série terminée ! ». Touchez **« Rejouer »** pour une nouvelle série de 5 calculs.
+5. Après le cinquième calcul, Pilou fait le bilan de la série (voir « Les niveaux » ci-dessous) et propose une nouvelle série de 5 calculs.
+
+## Les niveaux
+
+Chaque opération a **trois niveaux**, affichés sous le titre par **trois étoiles** : les étoiles jaunes montrent le niveau atteint. On commence au niveau 1.
+
+À la fin d'une série, seuls les calculs **réussis du premier coup** comptent (réessayer reste toujours possible, sans pénalité) :
+
+| Calculs réussis du premier coup | Ce que dit Pilou | Bouton | Niveau |
+| --- | --- | --- | --- |
+| 4 ou 5 sur 5 | « Bravo, nouveau niveau débloqué ! » (avec un trophée 🏆) | « Continuer » | niveau suivant |
+| 4 ou 5 sur 5, déjà au niveau 3 | « Champion, tu es tout en haut ! » | « Rejouer » | reste au niveau 3 |
+| 3 sur 5 | « Bien joué, encore une série ? » | « Rejouer » | même niveau |
+| 2 sur 5 ou moins | « On rejoue ce niveau ensemble ? » | « Rejouer » | même niveau |
+
+Le niveau **ne redescend jamais**. Aucun score n'est affiché à l'enfant.
+
+Le niveau de chaque opération est **retenu automatiquement** : en revenant plus tard dans l'application (sur le même navigateur), l'enfant retrouve ses étoiles. Pour cela, l'application crée un identifiant aléatoire anonyme (une suite de lettres et de chiffres, sans nom ni information personnelle), gardé dans le navigateur. Si les données du navigateur sont effacées, la progression repart au niveau 1.
 
 ## Les encouragements de Pilou
 
@@ -56,14 +73,16 @@ Les messages ne contiennent jamais de mot négatif, et aucun nombre d'erreurs n'
 
 Il n'y a ni chronomètre ni compte à rebours : l'enfant prend tout le temps qu'il veut.
 
-Les calculs proposés (niveau 1) :
+Les calculs proposés selon le niveau :
 
-| Opération | Calculs proposés |
-| --- | --- |
-| Addition | résultat entre 0 et 20 |
-| Soustraction | nombres jusqu'à 20, résultat jamais négatif |
-| Multiplication | tables de 1 à 5 (de × 1 à × 10) |
-| Division | divisions exactes (sans reste) par 1, 2, 3, 4 ou 5 |
+| Opération | Niveau 1 | Niveau 2 | Niveau 3 |
+| --- | --- | --- | --- |
+| Addition | résultat de 0 à 20 | résultat de 10 à 30 | résultat de 20 à 50 |
+| Soustraction | nombres jusqu'à 20 | premier nombre de 10 à 30 | premier nombre de 20 à 50 |
+| Multiplication | tables de 1 à 5 | tables de 2 à 7 | tables de 6 à 10 |
+| Division | exacte, par 1 à 5 | exacte, par 2 à 7 | exacte, par 6 à 10 |
+
+Le résultat d'une soustraction n'est jamais négatif ; les multiplications vont de × 1 à × 10 ; les divisions tombent toujours juste (sans reste), avec un résultat de 1 à 10.
 
 ## Revenir à l'accueil
 

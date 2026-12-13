@@ -326,3 +326,25 @@ body {
   outline: 4px solid #8338ec;
   outline-offset: 3px;
 }
+
+/* Niveau atteint : 3 étoiles, pleines jusqu'au niveau. */
+.niveau {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: 4px;
+  text-align: center;
+}
+
+.niveau__etoile {
+  color: rgba(0, 0, 0, 0.15);
+}
+
+.niveau__etoile--pleine {
+  color: #ffbe0b;
+}
+
+.exercice__trophee {
+  margin: 0;
+  font-size: 4rem;
+  text-align: center;
+}

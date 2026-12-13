@@ -8,6 +8,7 @@ import {
   expliquer,
 } from '../src/logique/feedback.js';
 import { OPERATIONS } from '../src/data/operations.js';
+import { genererExercice } from '../src/logique/generateur.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 
 // Tous les exercices possibles au niveau 1 (mêmes bornes que NIVEAUX[1]).
@@ -36,6 +37,18 @@ describe('Banque de messages', () => {
       const { phrase, solution } = expliquer(e);
       expect(phrase).not.toMatch(MOTS_NEGATIFS);
       expect(solution).not.toMatch(MOTS_NEGATIFS);
+    }
+  });
+
+  it('niveaux 2 et 3 : aucune explication ne contient de mot négatif', () => {
+    for (const niveau of [2, 3]) {
+      for (const op of OPERATIONS) {
+        for (let i = 0; i < 500; i += 1) {
+          const { phrase, solution } = expliquer(genererExercice(op.id, niveau));
+          expect(phrase).not.toMatch(MOTS_NEGATIFS);
+          expect(solution).not.toMatch(MOTS_NEGATIFS);
+        }
+      }
     }
   });
 

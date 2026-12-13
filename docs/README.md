@@ -7,7 +7,9 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 ## État actuel
 
 - Page d'accueil avec les quatre opérations et la mascotte.
-- Un espace par opération avec une série de 5 calculs à choix de réponse (3 propositions, niveau 1).
+- Un espace par opération avec une série de 5 calculs à choix de réponse (3 propositions).
+- Trois niveaux de difficulté par opération : 4 bonnes réponses sur 5 débloquent le niveau suivant ; le niveau ne redescend jamais.
+- Le niveau atteint est retrouvé au retour dans l'application, grâce à un profil anonyme (identifiant aléatoire, sans nom) enregistré dans le navigateur et sur le serveur.
 - Après chaque réponse, un encouragement de Pilou ; si la réponse est à revoir, une explication illustrée avec des objets à compter, et le choix de réessayer ou de passer au calcul suivant.
 
 ## Sommaire

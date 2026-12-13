@@ -115,3 +115,75 @@ describe("Série d'exercices", () => {
     expect(genererSerie('addition', 1, () => 0.5)).toHaveLength(5);
   });
 });
+
+describe('Niveaux 2 et 3', () => {
+  const echantillon = (op, niveau) => Array.from({ length: N }, () => genererExercice(op, niveau));
+  const bornes = (liste, cle) => [Math.min(...liste.map((e) => e[cle])), Math.max(...liste.map((e) => e[cle]))];
+
+  it.each([
+    [2, 10, 30],
+    [3, 20, 50],
+  ])('addition niveau %i : résultat entre %i et %i', (niveau, min, max) => {
+    for (const e of echantillon('addition', niveau)) {
+      expect(e.a + e.b).toBe(e.resultat);
+      expect(e.resultat).toBeGreaterThanOrEqual(min);
+      expect(e.resultat).toBeLessThanOrEqual(max);
+    }
+  });
+
+  it.each([
+    [2, 10, 30],
+    [3, 20, 50],
+  ])('soustraction niveau %i : premier nombre entre %i et %i, résultat ≥ 0', (niveau, min, max) => {
+    for (const e of echantillon('soustraction', niveau)) {
+      expect(e.a - e.b).toBe(e.resultat);
+      expect(e.a).toBeGreaterThanOrEqual(min);
+      expect(e.a).toBeLessThanOrEqual(max);
+      expect(e.resultat).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it.each([
+    [2, 2, 7],
+    [3, 6, 10],
+  ])('multiplication niveau %i : tables de %i à %i', (niveau, min, max) => {
+    const liste = echantillon('multiplication', niveau);
+    for (const e of liste) expect(e.a * e.b).toBe(e.resultat);
+    expect(bornes(liste, 'a')).toEqual([min, max]);
+    expect(bornes(liste, 'b')).toEqual([1, 10]);
+  });
+
+  it.each([
+    [2, 2, 7],
+    [3, 6, 10],
+  ])('division niveau %i : exacte, diviseur de %i à %i', (niveau, min, max) => {
+    const liste = echantillon('division', niveau);
+    for (const e of liste) {
+      expect(e.a % e.b).toBe(0);
+      expect(e.a / e.b).toBe(e.resultat);
+    }
+    expect(bornes(liste, 'b')).toEqual([min, max]);
+  });
+
+  it('la difficulté augmente d’un niveau à l’autre (plus grand nombre croissant)', () => {
+    for (const op of Object.keys(NIVEAUX[1])) {
+      const max = [1, 2, 3].map((n) => {
+        const e = genererExercice(op, n, () => 0.999999);
+        return Math.max(e.a, e.resultat);
+      });
+      expect(max[1]).toBeGreaterThan(max[0]);
+      expect(max[2]).toBeGreaterThan(max[1]);
+    }
+  });
+
+  it.each([2, 3])('niveau %i : 3 propositions distinctes, ≥ 0, une seule correcte, série sans doublon', (niveau) => {
+    for (const op of Object.keys(NIVEAUX[niveau])) {
+      for (const e of echantillon(op, niveau).slice(0, 300)) {
+        expect(new Set(e.propositions).size).toBe(3);
+        expect(e.propositions.filter((p) => p === e.resultat)).toHaveLength(1);
+        expect(Math.min(...e.propositions)).toBeGreaterThanOrEqual(0);
+      }
+      expect(new Set(genererSerie(op, niveau, graine(7)).map((e) => e.enonce)).size).toBe(5);
+    }
+  });
+});
