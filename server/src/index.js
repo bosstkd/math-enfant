@@ -4,12 +4,23 @@ import { baseJoignable, connecter } from './db.js';
 import { creerDepotMongo } from './progression.js';
 
 const port = Number(process.env.PORT) || 3000;
-const { uri: mongoUri, authentification, partiel } = configurationMongo({
+const { uri: mongoUri, authentification, partiel, refus } = configurationMongo({
   MONGODB_URI: process.env.MONGODB_URI,
   MONGO_INITDB_ROOT_USERNAME: process.env.MONGO_INITDB_ROOT_USERNAME,
   MONGO_INITDB_ROOT_PASSWORD: process.env.MONGO_INITDB_ROOT_PASSWORD,
+  MONGO_AUTH_OBLIGATOIRE: process.env.MONGO_AUTH_OBLIGATOIRE,
 });
 if (partiel) console.warn('MONGO_INITDB_ROOT_USERNAME et MONGO_INITDB_ROOT_PASSWORD doivent être renseignés ensemble : identifiants ignorés');
+if (refus) {
+  console.error(
+    'MONGO_AUTH_OBLIGATOIRE=1 : MongoDB sans authentification refusé. Renseigner MONGO_INITDB_ROOT_USERNAME/PASSWORD ' +
+      '(base existante : ./scripts/activer-auth-mongo.sh).',
+  );
+  process.exit(1);
+}
+if (mongoUri && !authentification) {
+  console.warn('MongoDB sans authentification (réseau Compose isolé). Production : identifiants + MONGO_AUTH_OBLIGATOIRE=1.');
+}
 
 // Dépôt de progression, disponible une fois MongoDB connecté (sinon l'API répond 503).
 let depot = null;

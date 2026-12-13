@@ -21,7 +21,9 @@ test('5 bonnes réponses : correction, niveau 2 atteint et série envoyée à l�
   await expect(page.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
   await expect.poll(() => envois.length).toBe(1);
   expect(envois[0].url).toMatch(/\/test\/les-maths-en-jouant\/api\/profils\/[0-9a-f-]{36}\/progression\/addition$/);
-  expect(envois[0].corps).toMatchObject({ niveau: 2, serie: { niveau: 1, bonnes: 5 } });
+  expect(envois[0].corps).toMatchObject({ niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } });
+  expect(Date.parse(envois[0].corps.serie.le)).not.toBeNaN(); // date de jeu envoyée avec la série
+  expect(envois[0].cle).toMatch(/^[0-9a-f]{64}$/); // clé du profil (X-Cle-Parent)
 
   // Autocollant gagné pour la série terminée.
   await expect(page.getByText('Tu as gagné un autocollant !')).toBeVisible();

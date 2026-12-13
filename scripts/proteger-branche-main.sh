@@ -4,8 +4,16 @@
 # Nécessite GitHub CLI (« gh ») authentifié avec un compte ADMINISTRATEUR du dépôt.
 # Usage : ./scripts/proteger-branche-main.sh [propriétaire/dépôt] [branche]
 #         (défaut : dépôt déduit du remote origin, branche main).
+# Contrôle seul (lecture, sans droit d'administration ; job CI « protection-main ») :
+#         ./scripts/proteger-branche-main.sh --verifier [propriétaire/dépôt] [branche]
+#         Branche non protégée → avertissement (annotation GitHub Actions) ; code 1 si PROTECTION_OBLIGATOIRE=1.
 set -euo pipefail
 
+verifier=0
+if [ "${1:-}" = "--verifier" ]; then
+  verifier=1
+  shift
+fi
 depot=${1:-}
 branche=${2:-main}
 
@@ -16,6 +24,19 @@ fi
 if ! [[ "$depot" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
   echo "Dépôt GitHub non reconnu : « $depot » (attendu : propriétaire/dépôt)." >&2
   exit 1
+fi
+
+if [ "$verifier" = 1 ]; then
+  protegee=$(gh api "repos/$depot/branches/$branche" --jq '.protected' 2>/dev/null) || protegee=inconnu
+  if [ "$protegee" = "true" ]; then
+    echo "OK : $branche est protégée sur GitHub ($depot)."
+    exit 0
+  fi
+  message="$branche n'est pas protégée sur GitHub ($depot, état : $protegee). Un administrateur doit lancer une fois ./scripts/proteger-branche-main.sh $depot"
+  echo "::warning title=Protection de $branche::$message"
+  echo "$message" >&2
+  [ "${PROTECTION_OBLIGATOIRE:-0}" = 1 ] && exit 1
+  exit 0
 fi
 
 echo "Protection de $depot@$branche…"

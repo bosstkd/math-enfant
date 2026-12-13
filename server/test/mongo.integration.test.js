@@ -119,6 +119,40 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(doc.totaux).toEqual({ bonnes: IDS_SERIES_GARDES + 3, exercices: 5 * (IDS_SERIES_GARDES + 3) });
   });
 
+  it('numéro de série : renvoi jamais recompté, même après plus de 100 séries (un seul entier gardé)', async () => {
+    const p = profil();
+    for (let numero = 1; numero <= IDS_SERIES_GARDES + 5; numero += 1) {
+      await depot.enregistrer(p, 'addition', 1, { niveau: 1, bonnes: 1, numero });
+    }
+    await depot.enregistrer(p, 'addition', 1, { niveau: 1, bonnes: 1, numero: 1 });
+    await Promise.all(Array.from({ length: 4 }, () => depot.enregistrer(p, 'addition', 1, { niveau: 1, bonnes: 1, numero: 200 })));
+    const doc = await db.collection(COLLECTION).findOne({ profilId: p, operation: 'addition' });
+    expect(doc.totaux).toEqual({ bonnes: IDS_SERIES_GARDES + 6, exercices: 5 * (IDS_SERIES_GARDES + 6) });
+    expect(doc.dernierNumero).toBe(200);
+    expect(doc.idsSeries).toBeUndefined();
+    // nouveau profil (premier envoi) : accepté
+    await depot.enregistrer(profil(), 'addition', 1, { niveau: 1, bonnes: 2, numero: 3 });
+  });
+
+  it('date de la série = date de jeu envoyée ; cumul regroupé ajouté', async () => {
+    const p = profil();
+    await depot.enregistrer(p, 'division', 1, { niveau: 1, bonnes: 2, numero: 1, le: '2026-12-01T09:00:00.000Z', cumul: { bonnes: 4, exercices: 10 } });
+    const lu = await depot.lire(p);
+    expect(lu.series.division.le).toBe('2026-12-01T09:00:00.000Z');
+    expect(lu.totaux.division).toEqual({ bonnes: 6, exercices: 15 });
+  });
+
+  it('clé du profil : première empreinte retenue (même en simultané), sans créer de version de réglages', async () => {
+    const p = profil();
+    const resultats = await Promise.all(['e1', 'e2', 'e3', 'e1'].map((e) => depot.verifierCle(p, e)));
+    const gagnante = (await db.collection(COLLECTION_REGLAGES).findOne({ profilId: p })).empreinteCleParent;
+    expect(resultats).toEqual(['e1', 'e2', 'e3', 'e1'].map((e) => e === gagnante));
+    expect(await depot.verifierCle(p, gagnante)).toBe(true);
+    expect(await depot.lireReglages(p)).toMatchObject({ version: 0 });
+    expect(await depot.enregistrerReglages(p, ['addition'], gagnante)).toMatchObject({ version: 1 });
+    expect(await depot.enregistrerReglages(p, ['addition'], gagnante === 'e1' ? 'e2' : 'e1')).toBeNull();
+  });
+
   it('envois simultanés : aucun doublon de document ni de série', async () => {
     const p = profil();
     const id = randomUUID();
@@ -160,13 +194,15 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     await new Promise((r) => serveur.once('listening', r));
     try {
       const url = `http://127.0.0.1:${serveur.address().port}/api/profils/${p}/progression`;
+      const cle = { 'X-Cle-Parent': 'd'.repeat(64) };
       const rep = await fetch(`${url}/addition`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...cle },
         body: JSON.stringify({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: randomUUID() } }),
       });
       expect(rep.status).toBe(200);
-      const lu = await (await fetch(url)).json();
+      expect((await fetch(url, { headers: { 'X-Cle-Parent': 'e'.repeat(64) } })).status).toBe(403);
+      const lu = await (await fetch(url, { headers: cle })).json();
       expect(lu).toMatchObject({ profilId: p, niveaux: { addition: 2 }, series: { addition: { niveau: 1, bonnes: 4 } }, totaux: { addition: { bonnes: 4, exercices: 5 } } });
     } finally {
       serveur.close();

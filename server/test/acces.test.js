@@ -1,4 +1,4 @@
-// Modèle d'accès de l'API : routes ouvertes (progression, album) et route protégée par la clé parent (réglages).
+// Modèle d'accès de l'API : album ouvert ; progression et réglages protégés par la clé du profil (X-Cle-Parent).
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -26,11 +26,10 @@ describe('Modèle d’accès déclaré', () => {
     expect(routesDeclarees(creerApp()).sort()).toEqual(Object.keys(ACCES_ROUTES).sort());
   });
 
-  it('seule la modification des réglages exige la clé parent ; progression et album sont ouverts', () => {
-    const proteges = Object.entries(ACCES_ROUTES).filter(([, acces]) => acces === CLE_PARENT).map(([r]) => r);
-    expect(proteges).toEqual(['PUT /api/profils/:profilId/reglages']);
+  it('progression et réglages (lecture comprise) exigent la clé du profil ; album et santé sont ouverts', () => {
     for (const [route, acces] of Object.entries(ACCES_ROUTES)) {
-      if (/\/(album|progression)/.test(route)) expect(acces, route).toBe(OUVERT);
+      if (/\/(progression|reglages)/.test(route)) expect(acces, route).toBe(CLE_PARENT);
+      else expect(acces, route).toBe(OUVERT);
     }
   });
 
@@ -68,11 +67,49 @@ describe('API album ouverte (comme la progression)', () => {
     expect((await put(`${url}/reglages`, { operationsActives: ['division'] }, { [ENTETE_CLE_PARENT]: cle() })).status).toBe(403);
   });
 
-  it('progression : même modèle (lecture et enregistrement sans authentification)', async () => {
-    const url = await demarrer(creerDepotMemoire());
-    const envoi = await put(`${url}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 3, id: randomUUID() } }, { [ENTETE_CLE_PARENT]: cle() });
-    expect(envoi.status).toBe(200);
-    expect((await fetch(`${url}/progression`)).status).toBe(200);
+});
+
+describe('Clé du profil : progression et réglages protégés', () => {
+  const serie = () => ({ niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } });
+  const lire = (url, c) => fetch(url, { headers: c ? { [ENTETE_CLE_PARENT]: c } : {} });
+
+  it('sans clé ou clé illisible : 401 en lecture comme en écriture, rien n’est enregistré', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer(depot);
+    expect((await lire(`${url}/progression`)).status).toBe(401);
+    expect((await lire(`${url}/reglages`, 'illisible')).status).toBe(401);
+    expect((await put(`${url}/progression/addition`, serie())).status).toBe(401);
+    expect((await depot.lire(PROFIL)).totaux.addition).toEqual({ bonnes: 0, exercices: 0 });
+  });
+
+  it('la première requête du navigateur protège le profil : un tiers qui connaît l’UUID ne lit ni n’envoie rien (403)', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer(depot);
+    const proprietaire = cle();
+    // première requête du navigateur (lecture des réglages à l'accueil) : le profil lui est attribué
+    expect((await lire(`${url}/reglages`, proprietaire)).status).toBe(200);
+    expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: proprietaire })).status).toBe(200);
+
+    const intrus = cle();
+    const lecture = await lire(`${url}/progression`, intrus);
+    expect(lecture.status).toBe(403);
+    expect(await lecture.text()).not.toMatch(/bonnes|niveaux|empreinte/);
+    expect((await lire(`${url}/reglages`, intrus)).status).toBe(403);
+    expect((await put(`${url}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 0, numero: 9 } }, { [ENTETE_CLE_PARENT]: intrus })).status).toBe(403);
+    expect((await put(`${url}/reglages`, { operationsActives: ['division'] }, { [ENTETE_CLE_PARENT]: intrus })).status).toBe(403);
+
+    const lu = await (await lire(`${url}/progression`, proprietaire)).json();
+    expect(lu.totaux.addition).toEqual({ bonnes: 5, exercices: 5 });
+    expect(lu.niveaux.addition).toBe(2);
+  });
+
+  it('profil déjà approprié par un tiers : le navigateur reçoit 403 avant d’avoir envoyé la moindre donnée', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer(depot);
+    expect((await lire(`${url}/progression`, cle())).status).toBe(200); // tiers en premier
+    const reponse = await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: cle() });
+    expect(reponse.status).toBe(403);
+    expect((await depot.lire(PROFIL)).totaux.addition).toEqual({ bonnes: 0, exercices: 0 });
   });
 
   it('l’album ne renvoie que des données de jeu : identifiant anonyme et nombre d’exemplaires par autocollant', async () => {

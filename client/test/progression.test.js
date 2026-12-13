@@ -2,6 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOUTONS_FIN,
+  additionnerTotaux,
+  compacterEnvois,
+  totauxEnvoi,
   MESSAGES_FIN,
   NIVEAU_MAX,
   NIVEAU_MIN,
@@ -130,5 +133,38 @@ describe('État des notions (tableau de progression)', () => {
       expect(fusionnerSerie(locale, { niveau: 9, bonnes: 1 })).toEqual(locale);
       expect(fusionnerSerie(null, undefined)).toBeNull();
     });
+  });
+});
+
+describe('compacterEnvois : file bornée sans perte', () => {
+  const envoi = (id, operation, bonnes, numero, niveau = 1) => ({ id, operation, niveau, serie: { niveau: 1, bonnes, numero } });
+
+  it('sous la limite : inchangée', () => {
+    const file = [envoi('a', 'addition', 1, 1)];
+    expect(compacterEnvois(file, 3)).toEqual(file);
+  });
+
+  it('au-delà : l’envoi le plus ancien est fusionné dans le suivant de la même notion (cumul exact, niveau max)', () => {
+    const file = [
+      envoi('a', 'addition', 4, 1),
+      envoi('b', 'division', 2, 2),
+      envoi('c', 'addition', 1, 3, 2),
+      { id: 'd', operation: 'division', niveau: 2 },
+    ];
+    const compacte = compacterEnvois(file, 3);
+    expect(compacte.map((e) => e.id)).toEqual(['b', 'c', 'd']);
+    expect(compacte[1]).toEqual({ id: 'c', operation: 'addition', niveau: 2, serie: { niveau: 1, bonnes: 1, numero: 3, cumul: { bonnes: 4, exercices: 5 } } });
+    const encore = compacterEnvois(compacte, 2);
+    // envoi sans série : il reprend la série de l'envoi fusionné (numéro conservé, ordre croissant préservé)
+    expect(encore).toEqual([compacte[1], { id: 'd', operation: 'division', niveau: 2, serie: { niveau: 1, bonnes: 2, numero: 2 } }]);
+    const total = (f) => f.reduce((t, e) => additionnerTotaux(t, totauxEnvoi(e)), { bonnes: 0, exercices: 0 });
+    expect(total(encore)).toEqual(total(file));
+  });
+
+  it('cumuls déjà regroupés : additionnés', () => {
+    const a = { ...envoi('a', 'addition', 3, 1), serie: { niveau: 1, bonnes: 3, numero: 1, cumul: { bonnes: 2, exercices: 10 } } };
+    const b = { ...envoi('b', 'addition', 1, 2), serie: { niveau: 1, bonnes: 1, numero: 2, cumul: { bonnes: 1, exercices: 5 } } };
+    expect(compacterEnvois([a, b], 1)[0].serie.cumul).toEqual({ bonnes: 6, exercices: 20 });
+    expect(totauxEnvoi(null)).toEqual({ bonnes: 0, exercices: 0 });
   });
 });

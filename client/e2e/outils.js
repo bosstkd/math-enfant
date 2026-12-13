@@ -7,7 +7,7 @@ export async function simulerApi(page) {
   await page.route('**/api/**', (route) => {
     const req = route.request();
     if (req.method() === 'PUT' && /\/progression\/[a-z]+$/.test(req.url())) {
-      envois.push({ url: req.url(), corps: req.postDataJSON() });
+      envois.push({ url: req.url(), corps: req.postDataJSON(), cle: req.headers()['x-cle-parent'] });
       return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
     }
     return route.abort();

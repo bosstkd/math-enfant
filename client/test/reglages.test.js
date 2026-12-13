@@ -143,13 +143,28 @@ describe('Réglages (service)', () => {
     expect(JSON.parse(localStorage.getItem(CLE_REGLAGES)).enAttente).toBe(true);
   });
 
-  it('clé refusée par le serveur (403) : plus renvoyé, les réglages du serveur s’appliquent', async () => {
-    fetch.mockImplementation((_url, o) =>
-      o?.method === 'PUT' ? reponseJson({ erreur: 'x' }, 403) : reponseJson({ operationsActives: ['addition'], version: 4 }),
+  it('profil approprié par une autre clé (403) : nouveau profil, le changement reste en attente et part vers lui', async () => {
+    const ancien = obtenirProfil();
+    fetch.mockImplementation((url, o) =>
+      url.includes(ancien) ? reponseJson({ erreur: 'x' }, 403) : reponseJson({ operationsActives: o?.method === 'PUT' ? ['division'] : TOUTES_OPERATIONS, version: 1 }),
     );
     await enregistrerOperationsActives(['division']);
-    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES)).enAttente).toBe(false);
-    expect(await synchroniserReglages()).toEqual(['addition']);
+    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES)).enAttente).toBe(true);
+    const nouveau = obtenirProfil();
+    expect(nouveau).not.toBe(ancien);
+    expect(await synchroniserReglages()).toEqual(['division']);
+    const put = fetch.mock.calls.filter(([url, o]) => o?.method === 'PUT' && url.includes(nouveau));
+    expect(put).toHaveLength(1);
+    expect(put[0][1].headers['X-Cle-Parent']).toBe(obtenirCleParent());
+    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES))).toMatchObject({ enAttente: false, version: 1 });
+  });
+
+  it('lecture des réglages signée par la clé du profil', async () => {
+    fetch.mockImplementation(() => reponseJson({ operationsActives: TOUTES_OPERATIONS, version: 0 }));
+    await synchroniserReglages();
+    const [url, options] = fetch.mock.calls[0];
+    expect(url).toContain(`/profils/${obtenirProfil()}/reglages`);
+    expect(options.headers['X-Cle-Parent']).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('logique : choixSynchronisation', () => {

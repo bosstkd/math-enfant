@@ -184,6 +184,13 @@ esac`;
     expect(appels.at(-1)).toMatch(/down -v --remove-orphans$/);
   });
 
+  it('progression écrite puis relue avec la clé du profil (en-tête X-Cle-Parent exigé par l’API)', () => {
+    const script = lire('scripts/verifier-compose-devpilot.sh');
+    expect(script).toContain('"X-Cle-Parent": randomBytes(32).toString("hex")');
+    expect(script).toMatch(/headers: \{ "Content-Type": "application\/json", \.\.\.cle \}/);
+    expect(script).toContain('fetch(url, { headers: cle })');
+  });
+
   it('échoue si la base est indisponible ou si la progression n’est pas relue', () => {
     expect(lancer({ SANTE: '{"statut":"ok","base":"indisponible"}' }).r.stderr).toMatch(/base indisponible/);
     const { r } = lancer({ NODE_CODE: '1' });
@@ -315,11 +322,86 @@ echo "\${ETAT_PROTECTION:-false,false,true}"`;
     expect(sim.appels()[0]).toContain(' repos/bosstkd/math-enfant/branches/main/protection ');
   });
 
+  describe('--verifier (contrôle en lecture, job CI « protection-main »)', () => {
+    const ghLecture = `echo "\${PROTEGEE:-true}"; exit \${CODE_GH:-0}`;
+
+    it('branche protégée : OK, aucune écriture', () => {
+      const sim = simuler({ gh: ghLecture });
+      const r = executer('scripts/proteger-branche-main.sh', ['--verifier', 'bosstkd/math-enfant'], { bin: sim.bin, cwd: dossierTemporaire() });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain('OK');
+      expect(sim.appels()).toEqual(["gh api repos/bosstkd/math-enfant/branches/main --jq .protected"]);
+    });
+
+    it('branche non protégée : avertissement visible en CI (annotation), échec si PROTECTION_OBLIGATOIRE=1', () => {
+      const sim = simuler({ gh: ghLecture });
+      const options = { bin: sim.bin, cwd: dossierTemporaire(), env: { PROTEGEE: 'false' } };
+      let r = executer('scripts/proteger-branche-main.sh', ['--verifier', 'bosstkd/math-enfant'], options);
+      expect(r.status).toBe(0);
+      expect(r.stdout).toMatch(/^::warning title=Protection de main::main n'est pas protégée/m);
+      expect(r.stdout).toContain('./scripts/proteger-branche-main.sh bosstkd/math-enfant');
+      r = executer('scripts/proteger-branche-main.sh', ['--verifier', 'bosstkd/math-enfant'], { ...options, env: { ...options.env, PROTECTION_OBLIGATOIRE: '1' } });
+      expect(r.status).toBe(1);
+      expect(sim.appels().every((a) => !a.includes('--method'))).toBe(true);
+    });
+
+    it('état illisible (gh en échec) : avertissement « inconnu »', () => {
+      const sim = simuler({ gh: ghLecture });
+      const r = executer('scripts/proteger-branche-main.sh', ['--verifier', 'bosstkd/math-enfant'], {
+        bin: sim.bin,
+        cwd: dossierTemporaire(),
+        env: { PROTEGEE: '', CODE_GH: '1' },
+      });
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain('état : inconnu');
+    });
+  });
+
+  it('CI : job « protection-main » lance le contrôle sur main avec le jeton du dépôt', () => {
+    const ci = lire('.github/workflows/ci.yml');
+    const job = ci.split(/^  (?=[\w-]+:$)/m).find((b) => b.startsWith('protection-main:'));
+    expect(job, 'job protection-main absent').toBeDefined();
+    expect(job).toContain("github.ref == 'refs/heads/main'");
+    expect(job).toContain('scripts/proteger-branche-main.sh --verifier');
+    expect(job).toContain('GH_TOKEN: ${{ github.token }}');
+  });
+
   it('refuse un dépôt non GitHub', () => {
     const sim = simuler({ gh });
     const r = executer('scripts/proteger-branche-main.sh', ['pas un depot'], { bin: sim.bin, cwd: dossierTemporaire() });
     expect(r.status).toBe(1);
     expect(sim.appels()).toEqual([]);
+  });
+});
+
+describe('Activation automatique du hook (npm « prepare »)', () => {
+  const sansGlobal = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const preparer = (module, cwd) =>
+    spawnSync('sh', ['-c', JSON.parse(lire(`${module}/package.json`)).scripts.prepare], {
+      cwd,
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, ...sansGlobal },
+      encoding: 'utf8',
+    });
+  const valeur = (cwd) =>
+    spawnSync('git', ['config', 'core.hooksPath'], { cwd, env: { ...process.env, ...sansGlobal }, encoding: 'utf8' }).stdout.trim();
+
+  it.each(['client', 'server'])('npm ci dans %s active .githooks pour le clone (sans écraser un réglage existant)', (module) => {
+    const depot = dossierTemporaire();
+    execFileSync('git', ['init', '-q', depot]);
+    const sous = join(depot, module);
+    execFileSync('mkdir', [sous]);
+    const r = preparer(module, sous);
+    expect(r.status, r.stderr).toBe(0);
+    expect(valeur(depot)).toBe('.githooks');
+    execFileSync('git', ['-C', depot, 'config', 'core.hooksPath', '.autres-hooks']);
+    expect(preparer(module, sous).status).toBe(0);
+    expect(valeur(depot)).toBe('.autres-hooks');
+  });
+
+  it('hors dépôt Git (construction Docker) : sans effet ni échec', () => {
+    const r = preparer('server', dossierTemporaire());
+    expect(r.status).toBe(0);
+    expect(r.stdout + r.stderr).toBe('');
   });
 });
 

@@ -8,6 +8,8 @@ import {
   niveauRetenu,
   niveauxParOperation,
   progressionParOperation,
+  dateSerie,
+  serieValide,
 } from '../src/progression.js';
 
 const PROFIL = '3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b';
@@ -25,8 +27,11 @@ async function demarrer(options) {
 }
 afterEach(() => serveur?.close());
 
-const put = (url, corps) =>
-  fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: typeof corps === 'string' ? corps : JSON.stringify(corps) });
+// Clé du profil (en-tête X-Cle-Parent) exigée par la progression : la même pour tous les appels de ces tests.
+const CLE = 'c'.repeat(64);
+const lire = (url, cle = CLE) => fetch(url, { headers: cle ? { 'X-Cle-Parent': cle } : {} });
+const put = (url, corps, cle = CLE) =>
+  fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...(cle ? { 'X-Cle-Parent': cle } : {}) }, body: typeof corps === 'string' ? corps : JSON.stringify(corps) });
 
 // Monte une opération jusqu'au niveau voulu par des séries réussies (5/5), comme le ferait le client.
 async function monter(url, profil, operation, cible) {
@@ -38,7 +43,7 @@ async function monter(url, profil, operation, cible) {
 describe('API de progression', () => {
   it('profil inconnu : niveau 1 partout', async () => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
-    const rep = await fetch(`${url}/api/profils/${PROFIL}/progression`);
+    const rep = await lire(`${url}/api/profils/${PROFIL}/progression`);
     expect(rep.status).toBe(200);
     expect(await rep.json()).toEqual({ profilId: PROFIL, niveaux: DEFAUT, series: SANS_SERIE, totaux: SANS_TOTAUX });
   });
@@ -51,9 +56,9 @@ describe('API de progression', () => {
     expect(await rep.json()).toEqual({ profilId: PROFIL, operation: 'addition', niveau: 2 });
     await monter(url, PROFIL, 'division', 3);
 
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.niveaux).toEqual({ ...DEFAUT, addition: 2, division: 3 });
-    const autre = await (await fetch(`${url}/api/profils/${AUTRE}/progression`)).json();
+    const autre = await (await lire(`${url}/api/profils/${AUTRE}/progression`)).json();
     expect(autre.niveaux).toEqual(DEFAUT);
   });
 
@@ -62,7 +67,7 @@ describe('API de progression', () => {
     const url = await demarrer({ obtenirDepot: () => depot });
     const rep = await put(`${url}/api/profils/${PROFIL}/progression/dizaines`, { niveau: 2, serie: { niveau: 1, bonnes: 5 } });
     expect(rep.status).toBe(200);
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.niveaux.dizaines).toBe(2);
     expect(lu.series.dizaines).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(lu.totaux.dizaines).toEqual({ bonnes: 5, exercices: 5 });
@@ -86,7 +91,7 @@ describe('API de progression', () => {
     expect(await niveauApres({ niveau: 3, serie: { niveau: 1, bonnes: 5 } })).toBe(2); // un seul niveau par série
     expect(await niveauApres({ niveau: 2, serie: { niveau: 2, bonnes: 5 } })).toBe(2); // plafonné par le niveau envoyé
     expect(await niveauApres({ niveau: 3, serie: { niveau: 2, bonnes: 4 } })).toBe(3);
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.niveaux.addition).toBe(3);
     expect(lu.totaux.addition).toEqual({ bonnes: 22, exercices: 25 }); // les séries restent toutes comptées
   });
@@ -120,7 +125,7 @@ describe('API de progression', () => {
     // la dernière série compte : 5/5 puis 3/5 → 3/5 renvoyée
     await put(`${url}/api/profils/${PROFIL}/progression/division`, { niveau: 1, serie: { niveau: 1, bonnes: 3 } });
 
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.niveaux).toEqual({ ...DEFAUT, addition: 2 });
     expect(lu.series.addition).toMatchObject({ niveau: 1, bonnes: 4 });
     expect(Number.isNaN(Date.parse(lu.series.addition.le))).toBe(false);
@@ -136,7 +141,7 @@ describe('API de progression', () => {
     await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 2 } });
     await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 2, serie: { niveau: 1, bonnes: 5 } });
     await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 2 }); // sans série : pas de cumul
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.totaux).toEqual({ ...SANS_TOTAUX, addition: { bonnes: 7, exercices: 10 } });
   });
 
@@ -149,7 +154,7 @@ describe('API de progression', () => {
     expect((await put(route, { niveau: 2, serie: { niveau: 1, bonnes: 3, id: ID } })).status).toBe(200); // renvoi
     expect((await put(route, { niveau: 2, serie: { niveau: 1, bonnes: 4, id: '11111111-2222-4333-8444-666666666666' } })).status).toBe(200);
     expect((await put(route, { niveau: 2, serie: { niveau: 1, bonnes: 4, id: 'x' } })).status).toBe(400);
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.totaux.addition).toEqual({ bonnes: 7, exercices: 10 });
     expect(lu.niveaux.addition).toBe(2);
     expect(JSON.stringify(lu)).not.toContain('idsSeries');
@@ -160,27 +165,27 @@ describe('API de progression', () => {
     const url = await demarrer({ obtenirDepot: () => depot });
     await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 2 } });
     await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 2 });
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.series.addition.bonnes).toBe(2);
     expect(lu.niveaux.addition).toBe(1); // sans série réussie, le niveau n'est pas relevé
   });
 
   it('GET refusé (400) pour un identifiant de profil invalide', async () => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
-    expect((await fetch(`${url}/api/profils/Lea/progression`)).status).toBe(400);
+    expect((await lire(`${url}/api/profils/Lea/progression`)).status).toBe(400);
   });
 
   it('base indisponible : 503', async () => {
     const url = await demarrer();
-    expect((await fetch(`${url}/api/profils/${PROFIL}/progression`)).status).toBe(503);
+    expect((await lire(`${url}/api/profils/${PROFIL}/progression`)).status).toBe(503);
     expect((await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 2 })).status).toBe(503);
   });
 
   it('erreur du dépôt : 500 sans détail technique', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const depot = { lire: async () => { throw new Error('secret interne'); } };
+    const depot = { verifierCle: async () => true, lire: async () => { throw new Error('secret interne'); } };
     const url = await demarrer({ obtenirDepot: () => depot });
-    const rep = await fetch(`${url}/api/profils/${PROFIL}/progression`);
+    const rep = await lire(`${url}/api/profils/${PROFIL}/progression`);
     expect(rep.status).toBe(500);
     expect(await rep.text()).not.toContain('secret');
   });
@@ -312,5 +317,131 @@ describe('Modèle MongoDB de progression', () => {
 
   it('niveauxParOperation : aucune donnée → niveau 1 partout', () => {
     expect(niveauxParOperation([])).toEqual(DEFAUT);
+  });
+});
+
+describe('Anti-doublon exact et sans borne (numéro de série)', () => {
+  it('API : une série renvoyée (numéro déjà reçu) n’est jamais recomptée, même après plus de 100 séries', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const route = `${url}/api/profils/${PROFIL}/progression/addition`;
+    for (let numero = 1; numero <= 150; numero += 1) {
+      expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero } })).status).toBe(200);
+    }
+    // renvoi tardif de la toute première série (réponse perdue) : ignoré malgré les 149 séries reçues depuis
+    expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero: 1 } })).status).toBe(200);
+    expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero: 150 } })).status).toBe(200);
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
+    expect(lu.totaux.addition).toEqual({ bonnes: 150, exercices: 750 });
+    expect(JSON.stringify(lu)).not.toContain('dernierNumero');
+  });
+
+  it('numéro illisible refusé (400)', async () => {
+    const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
+    for (const numero of [0, -1, 1.5, '3', null]) {
+      expect((await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero } })).status).toBe(400);
+    }
+  });
+
+  it('cumul (séries regroupées par la file compactée) ajouté exactement aux totaux ; cumul incohérent refusé', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const route = `${url}/api/profils/${PROFIL}/progression/division`;
+    expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 3, numero: 4, cumul: { bonnes: 6, exercices: 15 } } })).status).toBe(200);
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
+    expect(lu.totaux.division).toEqual({ bonnes: 9, exercices: 20 });
+    expect(lu.series.division).toMatchObject({ niveau: 1, bonnes: 3 });
+    for (const cumul of [{ bonnes: 6, exercices: 4 }, { bonnes: 7, exercices: 5 }, { bonnes: 0, exercices: 500005 }, null, 'x']) {
+      expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero: 9, cumul } })).status).toBe(400);
+    }
+  });
+
+  it('MongoDB : filtre dernierNumero $lt + $set, aucun tableau d’identifiants ; doublon → niveau seul', async () => {
+    const col = {
+      findOne: vi.fn(async () => null),
+      findOneAndUpdate: vi.fn(async (_f, maj) => ({ niveau: maj.$max.niveau })),
+    };
+    const depot = creerDepotMongo({ collection: () => col });
+    await depot.enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4, numero: 7, cumul: { bonnes: 2, exercices: 5 } });
+    const [filtre, maj] = col.findOneAndUpdate.mock.calls[0];
+    expect(filtre).toEqual({
+      profilId: PROFIL,
+      operation: 'addition',
+      $or: [{ dernierNumero: { $exists: false } }, { dernierNumero: { $lt: 7 } }],
+    });
+    expect(maj.$set.dernierNumero).toBe(7);
+    expect(maj.$push).toBeUndefined();
+    expect(maj.$inc).toEqual({ 'totaux.bonnes': 6, 'totaux.exercices': 10 });
+
+    col.findOneAndUpdate.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }));
+    expect(await depot.enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4, numero: 7 })).toBe(2);
+    expect(col.findOneAndUpdate.mock.calls[2][1].$inc).toBeUndefined();
+  });
+});
+
+describe('Date de la série : celle où elle a été jouée', () => {
+  it('API : une série envoyée en retard garde sa date de jeu', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const jouee = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+    await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 2, numero: 1, le: jouee } });
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
+    expect(lu.series.addition.le).toBe(jouee);
+    expect((await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 2, le: 'hier' } })).status).toBe(400);
+  });
+
+  it('dateSerie : date de jeu gardée ; absente, illisible ou dans le futur → date de réception', () => {
+    const maintenant = new Date('2026-12-13T12:00:00.000Z');
+    expect(dateSerie('2026-12-10T08:00:00.000Z', maintenant).toISOString()).toBe('2026-12-10T08:00:00.000Z');
+    expect(dateSerie(undefined, maintenant)).toBe(maintenant);
+    expect(dateSerie('n’importe quoi', maintenant)).toBe(maintenant);
+    expect(dateSerie('2027-01-01T00:00:00.000Z', maintenant)).toBe(maintenant);
+    // légère avance d'horloge (≤ 5 min) : ramenée à la date de réception
+    expect(dateSerie('2026-12-13T12:02:00.000Z', maintenant).toISOString()).toBe(maintenant.toISOString());
+  });
+
+  it('MongoDB : derniereSerie.le = date de jeu envoyée', async () => {
+    const col = { findOne: vi.fn(async () => null), findOneAndUpdate: vi.fn(async (_f, maj) => ({ niveau: maj.$max.niveau })) };
+    await creerDepotMongo({ collection: () => col }).enregistrer(PROFIL, 'addition', 1, { niveau: 1, bonnes: 1, le: '2026-12-01T09:00:00.000Z' });
+    expect(col.findOneAndUpdate.mock.calls[0][1].$set.derniereSerie.le.toISOString()).toBe('2026-12-01T09:00:00.000Z');
+  });
+
+  it('serieValide : champs facultatifs numero, le, cumul', () => {
+    expect(serieValide({ niveau: 1, bonnes: 3, numero: 2, le: '2026-12-01T09:00:00.000Z', cumul: { bonnes: 0, exercices: 5 } })).toBe(true);
+    expect(serieValide({ niveau: 1, bonnes: 3, le: 12 })).toBe(false);
+    expect(serieValide({ niveau: 1, bonnes: 3, cumul: { bonnes: 1, exercices: 3 } })).toBe(false);
+  });
+});
+
+describe('Clé du profil : dépôts', () => {
+  it('mémoire : la première empreinte reçue protège le profil', async () => {
+    const depot = creerDepotMemoire();
+    expect(await depot.verifierCle(PROFIL, 'e1')).toBe(true);
+    expect(await depot.verifierCle(PROFIL, 'e1')).toBe(true);
+    expect(await depot.verifierCle(PROFIL, 'e2')).toBe(false);
+    expect(await depot.enregistrerReglages(PROFIL, ['addition'], 'e2')).toBeNull();
+    expect(await depot.enregistrerReglages(PROFIL, ['addition'], 'e1')).toMatchObject({ version: 1 });
+  });
+
+  it('MongoDB : lecture puis appropriation atomique (upsert filtré) ; course perdue (E11000) → relecture', async () => {
+    const col = {
+      findOne: vi.fn(async () => null),
+      findOneAndUpdate: vi.fn(async (_f, maj) => ({ empreinteCleParent: maj.$set.empreinteCleParent })),
+    };
+    const depot = creerDepotMongo({ collection: () => col });
+    expect(await depot.verifierCle(PROFIL, 'e1')).toBe(true);
+    const [filtre, maj, options] = col.findOneAndUpdate.mock.calls[0];
+    expect(filtre).toEqual({ profilId: PROFIL, empreinteCleParent: { $exists: false } });
+    expect(maj.$set).toEqual({ empreinteCleParent: 'e1' });
+    expect(maj).not.toHaveProperty('$inc'); // l'appropriation ne crée pas de version de réglages
+    expect(options).toMatchObject({ upsert: true });
+
+    col.findOne.mockResolvedValueOnce({ empreinteCleParent: 'e1' });
+    expect(await depot.verifierCle(PROFIL, 'e2')).toBe(false);
+    expect(col.findOneAndUpdate).toHaveBeenCalledTimes(1);
+
+    col.findOneAndUpdate.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }));
+    col.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ empreinteCleParent: 'e3' });
+    expect(await depot.verifierCle(PROFIL, 'e2')).toBe(false);
   });
 });

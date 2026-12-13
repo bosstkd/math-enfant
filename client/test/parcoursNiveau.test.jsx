@@ -45,7 +45,7 @@ describe('Progression de niveau adaptative', () => {
     expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).addition).toBe(2);
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
     expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/addition`);
-    expect(JSON.parse(put[1].body)).toEqual({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: expect.any(String) } });
+    expect(JSON.parse(put[1].body)).toEqual({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: expect.any(String), numero: 1, le: expect.any(String) } });
 
     await utilisateur.click(screen.getByRole('button', { name: 'Continuer' }));
     expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();

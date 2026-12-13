@@ -1,5 +1,8 @@
 // Authentification MongoDB : l'API construit sa chaîne de connexion à partir des mêmes variables que « mongo ».
 import { describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { avecAuthentification, configurationMongo, uriMongo } from '../src/configuration.js';
 
 const BASE = 'mongodb://mongo:27017/maths-en-jouant';
@@ -43,7 +46,7 @@ describe('uriMongo', () => {
 
 describe('configurationMongo', () => {
   it('signale l’authentification active ou désactivée', () => {
-    expect(configurationMongo({ MONGODB_URI: BASE })).toEqual({ uri: BASE, authentification: false, partiel: false });
+    expect(configurationMongo({ MONGODB_URI: BASE })).toEqual({ uri: BASE, authentification: false, partiel: false, refus: false });
     const active = configurationMongo({ MONGODB_URI: BASE, MONGO_INITDB_ROOT_USERNAME: 'a', MONGO_INITDB_ROOT_PASSWORD: 'b' });
     expect(active.authentification).toBe(true);
     expect(avecAuthentification(active.uri)).toBe(true);
@@ -51,5 +54,37 @@ describe('configurationMongo', () => {
 
   it('signale des identifiants partiels', () => {
     expect(configurationMongo({ MONGODB_URI: BASE, MONGO_INITDB_ROOT_USERNAME: 'a' }).partiel).toBe(true);
+  });
+});
+
+describe('Authentification MongoDB : désactivée par défaut, exigible en production', () => {
+  const identifiants = { MONGO_INITDB_ROOT_USERNAME: 'a', MONGO_INITDB_ROOT_PASSWORD: 'b' };
+
+  it('MONGO_AUTH_OBLIGATOIRE=1 : refus sans identifiants, accepté avec ; sans effet par défaut ou sans base', () => {
+    expect(configurationMongo({ MONGODB_URI: BASE, MONGO_AUTH_OBLIGATOIRE: '1' }).refus).toBe(true);
+    expect(configurationMongo({ MONGODB_URI: BASE, MONGO_AUTH_OBLIGATOIRE: '1', ...identifiants }).refus).toBe(false);
+    expect(configurationMongo({ MONGODB_URI: BASE, MONGO_AUTH_OBLIGATOIRE: '1', MONGO_INITDB_ROOT_USERNAME: 'a' }).refus).toBe(true);
+    expect(configurationMongo({ MONGODB_URI: BASE, MONGO_AUTH_OBLIGATOIRE: '0' }).refus).toBe(false);
+    expect(configurationMongo({ MONGODB_URI: '', MONGO_AUTH_OBLIGATOIRE: '1' }).refus).toBe(false);
+  });
+
+  it('l’API refuse réellement de démarrer (code 1, message explicite) avec une base sans authentification', () => {
+    const r = spawnSync(process.execPath, ['src/index.js'], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      env: { PATH: process.env.PATH, MONGODB_URI: BASE, MONGO_AUTH_OBLIGATOIRE: '1', PORT: '0' },
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('MONGO_AUTH_OBLIGATOIRE=1');
+    expect(r.stderr).toContain('activer-auth-mongo.sh');
+  });
+
+  it('Compose transmet MONGO_AUTH_OBLIGATOIRE (défaut 0) au service api', () => {
+    for (const fichier of ['docker-compose.yml', 'docker-compose.devpilot.yml']) {
+      const contenu = readFileSync(new URL(`../../${fichier}`, import.meta.url), 'utf8');
+      const api = contenu.split(/^  (?=\w+:$)/m).find((b) => b.startsWith('api:'));
+      expect(api, fichier).toMatch(/^\s+MONGO_AUTH_OBLIGATOIRE: \$\{MONGO_AUTH_OBLIGATOIRE:-0\}$/m);
+    }
   });
 });

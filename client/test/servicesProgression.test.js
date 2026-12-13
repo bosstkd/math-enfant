@@ -15,7 +15,12 @@ import {
   obtenirProfil,
   synchroniserNiveaux,
   envoyerEnAttente,
+  CLE_CLE_PARENT,
+  ENVOIS_MAX,
+  obtenirCleParent,
+  renouvelerProfil,
 } from '../src/services/progression.js';
+import { additionnerTotaux, totauxEnvoi } from '../src/logique/progression.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const reponseJson = (corps, status = 200) => Promise.resolve(new Response(JSON.stringify(corps), { status }));
@@ -109,7 +114,10 @@ describe('Dernière série par opération', () => {
     await enregistrerNiveau('addition', 2, { niveau: 1, bonnes: 4 });
     expect(seriesLocales().addition).toMatchObject({ niveau: 1, bonnes: 4 });
     expect(Number.isNaN(Date.parse(seriesLocales().addition.le))).toBe(false);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: expect.stringMatching(UUID) } });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({
+      niveau: 2,
+      serie: { niveau: 1, bonnes: 4, id: expect.stringMatching(UUID), numero: 1, le: expect.any(String) },
+    });
   });
 
   it('la dernière série remplace la précédente', async () => {
@@ -220,7 +228,7 @@ describe('File des envois (séries jamais perdues côté serveur)', () => {
     fetch.mockClear();
     fetch.mockImplementation(() => reponseJson({}));
     await envoyerEnAttente();
-    expect(corpsPut()).toEqual([{ niveau: 1, serie: { niveau: 1, bonnes: 4, id: expect.any(String) } }]);
+    expect(corpsPut()).toEqual([{ niveau: 1, serie: { niveau: 1, bonnes: 4, id: expect.any(String), numero: 1, le: expect.any(String) } }]);
     expect(envoisEnAttente()).toEqual([]);
   });
 
@@ -249,5 +257,94 @@ describe('File des envois (séries jamais perdues côté serveur)', () => {
     expect(envoisEnAttente()).toEqual([]);
     localStorage.setItem(CLE_ENVOIS, JSON.stringify([{ id: 'x', operation: 'addition', niveau: 1 }, { id: '11111111-2222-4333-8444-555555555555', operation: 'racine', niveau: 1 }]));
     expect(envoisEnAttente()).toEqual([]);
+  });
+});
+
+describe('Clé du profil (en-tête X-Cle-Parent) et profil approprié par un tiers', () => {
+  const entetes = () => fetch.mock.calls.map(([, o]) => o?.headers?.['X-Cle-Parent']);
+
+  it('lecture et envoi de la progression signés par la même clé du profil', async () => {
+    fetch.mockImplementation(() => reponseJson({}));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 2 });
+    await synchroniserProgression();
+    expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(entetes())).toEqual(new Set([obtenirCleParent()]));
+    expect(localStorage.getItem(CLE_CLE_PARENT)).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('403 (profil d’un autre) : nouveau profil, même clé, la série en attente part vers lui sans être perdue', async () => {
+    const ancien = obtenirProfil();
+    fetch.mockImplementation((url) => (url.includes(ancien) ? reponseJson({ erreur: 'x' }, 403) : reponseJson({ niveau: 1 })));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
+    const nouveau = obtenirProfil();
+    expect(nouveau).not.toBe(ancien);
+    expect(nouveau).toMatch(UUID);
+    const urls = fetch.mock.calls.map(([url]) => url);
+    expect(urls).toEqual([expect.stringContaining(ancien), expect.stringContaining(nouveau)]);
+    expect(envoisEnAttente()).toEqual([]);
+    expect(new Set(entetes()).size).toBe(1);
+  });
+
+  it('403 répété : un seul changement de profil par passage, la série reste en attente', async () => {
+    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, 403));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(envoisEnAttente()).toHaveLength(1);
+  });
+
+  it('renouvelerProfil : sans effet si le profil a déjà changé (réponses 403 simultanées)', () => {
+    const ancien = obtenirProfil();
+    const nouveau = renouvelerProfil(ancien);
+    expect(nouveau).not.toBe(ancien);
+    expect(renouvelerProfil(ancien)).toBe(nouveau);
+    expect(obtenirProfil()).toBe(nouveau);
+  });
+});
+
+describe('Numéro et date de jeu des séries ; file bornée sans perte', () => {
+  it('chaque série reçoit un numéro croissant et la date où elle a été jouée', async () => {
+    fetch.mockImplementation(() => Promise.reject(new Error('hors ligne')));
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T09:00:00.000Z'));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 2 });
+    vi.setSystemTime(new Date('2026-12-02T09:00:00.000Z'));
+    await enregistrerNiveau('division', 1, { niveau: 1, bonnes: 3 });
+    await enregistrerNiveau('addition', 1); // sans série : pas de numéro
+    vi.useRealTimers();
+    expect(envoisEnAttente().map((e) => e.serie?.numero)).toEqual([1, 2, undefined]);
+    // envoyées plus tard (retour du réseau) : la date de jeu part avec la série
+    fetch.mockClear();
+    fetch.mockImplementation(() => reponseJson({}));
+    await envoyerEnAttente();
+    const series = fetch.mock.calls.filter(([, o]) => o?.method === 'PUT').map(([, o]) => JSON.parse(o.body).serie);
+    expect(series.map((s) => s?.le)).toEqual(['2026-12-01T09:00:00.000Z', '2026-12-02T09:00:00.000Z', undefined]);
+    expect(series.map((s) => s?.numero)).toEqual([1, 2, undefined]);
+  });
+
+  it(`plus de ${ENVOIS_MAX} séries hors ligne : file bornée, aucun calcul perdu, regroupement envoyé dans « cumul »`, async () => {
+    fetch.mockImplementation(() => Promise.reject(new Error('hors ligne')));
+    for (let i = 0; i < ENVOIS_MAX + 20; i += 1) {
+      await enregistrerNiveau(i % 2 ? 'addition' : 'division', 1, { niveau: 1, bonnes: i % 6 === 0 ? 5 : 1 });
+    }
+    const file = envoisEnAttente();
+    expect(file).toHaveLength(ENVOIS_MAX);
+    const somme = (op) =>
+      file.filter((e) => e.operation === op).reduce((t, e) => additionnerTotaux(t, totauxEnvoi(e)), { bonnes: 0, exercices: 0 });
+    expect(additionnerTotaux(somme('addition'), somme('division'))).toEqual(
+      additionnerTotaux(totauxLocaux().addition, totauxLocaux().division),
+    );
+    expect(somme('addition').exercices + somme('division').exercices).toBe(5 * (ENVOIS_MAX + 20));
+
+    fetch.mockClear();
+    fetch.mockImplementation(() => reponseJson({}));
+    await envoyerEnAttente();
+    const corps = fetch.mock.calls.filter(([, o]) => o?.method === 'PUT').map(([, o]) => JSON.parse(o.body));
+    const envoye = corps.reduce((t, c) => additionnerTotaux(t, { bonnes: c.serie.bonnes + (c.serie.cumul?.bonnes ?? 0), exercices: 5 + (c.serie.cumul?.exercices ?? 0) }), { bonnes: 0, exercices: 0 });
+    expect(envoye.exercices).toBe(5 * (ENVOIS_MAX + 20));
+    // numéros toujours croissants par notion (le serveur ignore un numéro déjà reçu)
+    for (const op of ['addition', 'division']) {
+      const numeros = corps.filter((_c, k) => fetch.mock.calls.filter(([, o]) => o?.method === 'PUT')[k][0].endsWith(op)).map((c) => c.serie.numero);
+      expect(numeros).toEqual([...numeros].sort((a, b) => a - b));
+    }
   });
 });

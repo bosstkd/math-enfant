@@ -119,3 +119,37 @@ export function fusionnerTotaux(local, serveur, enAttente) {
   const ts = additionnerTotaux(serveur, enAttente);
   return tl.exercices > ts.exercices ? tl : ts;
 }
+
+// File d'envois de progression (navigateur) : [{ id, operation, niveau, serie?: { niveau, bonnes, numero?, le?, cumul? } }].
+// Taille bornée sans rien perdre du cumul : au-delà de `max`, l'envoi le plus ancien qui a un successeur pour la
+// même notion est fusionné dans ce successeur (niveau max, série la plus récente, ancienne série ajoutée à `cumul`).
+export const ENVOIS_MAX = 100;
+
+// Cumul porté par un envoi (sa série + les séries regroupées avec elle).
+export function totauxEnvoi(envoi) {
+  if (!envoi?.serie) return { bonnes: 0, exercices: 0 };
+  return additionnerTotaux({ bonnes: envoi.serie.bonnes, exercices: TAILLE_SERIE }, envoi.serie.cumul);
+}
+
+function fusionnerEnvois(ancien, recent) {
+  const niveau = Math.max(ancien.niveau, recent.niveau);
+  if (!ancien.serie) return { ...recent, niveau };
+  if (!recent.serie) return { ...recent, niveau, serie: ancien.serie };
+  const cumul = additionnerTotaux(recent.serie.cumul, totauxEnvoi(ancien));
+  return { ...recent, niveau, serie: { ...recent.serie, cumul } };
+}
+
+export function compacterEnvois(envois, max = ENVOIS_MAX) {
+  const file = [...envois];
+  while (file.length > max) {
+    const i = file.findIndex((e, k) => file.some((f, l) => l > k && f.operation === e.operation));
+    if (i < 0) {
+      file.shift(); // impossible dès que max ≥ nombre de notions (garde-fou)
+      continue;
+    }
+    const j = file.findIndex((f, l) => l > i && f.operation === file[i].operation);
+    file[j] = fusionnerEnvois(file[i], file[j]);
+    file.splice(i, 1);
+  }
+  return file;
+}

@@ -30,14 +30,16 @@ cp .env.example .env
 | `BASE_HREF` | build du client | Préfixe d'URL sous lequel l'interface est publiée (ex. `/test/les-maths-en-jouant/`) | `/` |
 | `MONGO_INITDB_ROOT_USERNAME` | Compose (`mongo` et `api`) | Compte administrateur MongoDB ; l'API l'utilise pour se connecter | vide (pas d'authentification) |
 | `MONGO_INITDB_ROOT_PASSWORD` | Compose (`mongo` et `api`) | Mot de passe de ce compte | vide (pas d'authentification) |
+| `MONGO_AUTH_OBLIGATOIRE` | Compose (`api`) | `1` = l'API refuse de démarrer si la base est configurée sans identifiants (production) | `0` |
 
 ### Authentification MongoDB
 
-Par défaut, MongoDB n'exige pas d'authentification : il n'est joignable que depuis le réseau interne de Docker Compose (aucun port publié). En production, activez-la :
+Par défaut, MongoDB n'exige pas d'authentification : c'est un choix volontaire (aucun mot de passe dans le dépôt, base joignable uniquement depuis le réseau interne de Docker Compose, aucun port publié) ; l'API le rappelle au démarrage par un avertissement. En production, activez-la :
 
 1. Générez un mot de passe aléatoire (`openssl rand -hex 24`) et renseignez `MONGO_INITDB_ROOT_USERNAME` et `MONGO_INITDB_ROOT_PASSWORD` dans `.env`. Inutile de modifier `MONGODB_URI` : l'API ajoute elle-même ces identifiants à la chaîne de connexion (avec `authSource=admin`) et indique au démarrage « authentification active ».
 2. **Nouvelle base** (premier démarrage, volume vide) : `docker compose up -d` suffit, le compte est créé à l'initialisation.
 3. **Base existante** (créée sans authentification) : lancez `./scripts/activer-auth-mongo.sh` (ajoutez `-f docker-compose.devpilot.yml` pour l'environnement de test). Le script redémarre MongoDB avec authentification, crée le compte depuis l'intérieur du conteneur (les identifiants ne passent jamais en ligne de commande), puis redémarre l'API. Les données sont conservées. Relancer le script avec les mêmes identifiants est sans effet.
+4. Renseignez `MONGO_AUTH_OBLIGATOIRE=1` dans `.env` : si les identifiants venaient à manquer (fichier `.env` incomplet, oubli lors d'un redéploiement), l'API refuse de démarrer avec le message « MONGO_AUTH_OBLIGATOIRE=1 : MongoDB sans authentification refusé » au lieu d'utiliser une base ouverte.
 
 Changer ensuite de mot de passe se fait dans MongoDB (`db.changeUserPassword`) puis dans `.env`, suivi de `docker compose up -d`.
 
@@ -54,8 +56,8 @@ Changer ensuite de mot de passe se fait dans MongoDB (`db.changeUserPassword`) p
 - Dépôt : `https://github.com/bosstkd/math-enfant.git`, branche par défaut `main` (version de référence partagée). Le remote local s'appelle `origin`.
 - Authentification : jeton d'accès personnel GitHub saisi au moment du `git push` et conservé par le gestionnaire d'identifiants (`git config --global credential.helper store` ou le gestionnaire du système). Ne mettez jamais le jeton dans l'URL du remote ni dans un fichier du projet.
 - Envoi : `git pull --rebase origin main` pour intégrer les commits distants, puis `git push origin main`. Jamais de `git push --force` sur `main`.
-- Protection de `main` sur GitHub : un administrateur du dépôt lance une fois `./scripts/proteger-branche-main.sh` (GitHub CLI `gh` authentifié). GitHub refuse alors tout `push --force` et toute suppression de `main`, administrateurs compris ; les envois normaux restent possibles. Le script relit la protection et échoue si elle n'est pas complète.
-- Garde-fou local (chaque clone) : `git config core.hooksPath .githooks` active le hook `pre-push`, qui refuse avant envoi toute réécriture ou suppression de `main`.
+- Protection de `main` sur GitHub : un administrateur du dépôt lance une fois `./scripts/proteger-branche-main.sh` (GitHub CLI `gh` authentifié). GitHub refuse alors tout `push --force` et toute suppression de `main`, administrateurs compris ; les envois normaux restent possibles. Le script relit la protection et échoue si elle n'est pas complète. Tant que ce n'est pas fait, chaque envoi sur `main` affiche un avertissement « Protection de main » dans le résumé de la CI (job `protection-main`, qui lance `./scripts/proteger-branche-main.sh --verifier` en lecture seule ; `PROTECTION_OBLIGATOIRE=1` le transforme en échec).
+- Garde-fou local (chaque clone) : le hook `pre-push` (`.githooks/`) refuse avant envoi toute réécriture ou suppression de `main`. Il est activé automatiquement par `npm ci` / `npm install` dans `client/` ou `server/` (script `prepare` : `git config core.hooksPath .githooks`, sauf si `core.hooksPath` est déjà réglé, sans effet hors dépôt Git) ; à la main : `git config core.hooksPath .githooks`.
 - Avant chaque envoi : `git status` et `git ls-files` ne doivent montrer ni `.env`, ni `node_modules/`, ni `dist/`, ni données MongoDB ; `gitleaks detect --source .` ne doit rien remonter.
 - Le test `server/test/publication.test.js` vérifie à chaque exécution des tests : présence de tout le projet dans les fichiers suivis (client, serveur, Compose, CI, docs, `README.md`, `.gitignore`, `.env.example`), absence de fichiers locaux, aucun fichier suivi exclu par une règle `.gitignore` trop large, URL des remotes sans identifiants, `origin` pointant vers le dépôt du projet. Il est ignoré si le projet n'est pas un dépôt Git (archive).
 - Vérification d'un clone frais : `./scripts/verifier-clone-docker.sh` rejoue le déroulé du `README.md` dans un dossier temporaire (`git clone`, `cp .env.example .env`, `docker compose up --build`), attend l'accueil sur `http://localhost:8080`, vérifie le script de l'interface et `/api/sante` (base connectée), puis supprime conteneurs et volumes. Sans argument, il clone le dépôt GitHub ; avec un chemin, il clone ce dépôt local. La CI l'exécute à chaque envoi (job `clone-docker`).
@@ -89,7 +91,7 @@ Sans droits administrateur, `./scripts/preparer-chromium.sh` prépare Chromium :
 
 ### Tests d'intégration MongoDB
 
-`server/test/mongo.integration.test.js` exerce le dépôt MongoDB et l'API sur une vraie base (index uniques, `$max`, cumul, séries en double, réglages protégés par clé).
+`server/test/mongo.integration.test.js` exerce le dépôt MongoDB et l'API sur une vraie base (index uniques, `$max`, cumul, séries en double par numéro, date de jeu, clé du profil, réglages protégés par clé).
 
 | Variable | Rôle |
 | --- | --- |

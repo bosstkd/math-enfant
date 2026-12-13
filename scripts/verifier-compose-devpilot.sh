@@ -40,14 +40,16 @@ grep -q '"base":"connectee"' <<<"$sante" || echec "base indisponible ($sante)"
 
 echo "5/5 Progression enregistrée dans MongoDB puis relue (via nginx)"
 dc exec -T api node --input-type=module -e '
-const url = "http://web:8080/api/profils/0b6c1f3e-2a4d-4c8e-9f1a-3b5d7e9f1a2c/progression";
+const { randomBytes, randomUUID } = await import("node:crypto");
+const url = `http://web:8080/api/profils/${randomUUID()}/progression`;
+const cle = { "X-Cle-Parent": randomBytes(32).toString("hex") }; // clé du profil (exigée par l API)
 const ecrit = await fetch(`${url}/addition`, {
   method: "PUT",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ niveau: 2, serie: { niveau: 1, bonnes: 5 } }),
+  headers: { "Content-Type": "application/json", ...cle },
+  body: JSON.stringify({ niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } }),
 });
 if (!ecrit.ok) { console.error(`PUT ${ecrit.status}`); process.exit(1); }
-const lu = await (await fetch(url)).json();
+const lu = await (await fetch(url, { headers: cle })).json();
 if (lu.niveaux?.addition !== 2 || lu.series?.addition?.bonnes !== 5) { console.error(JSON.stringify(lu)); process.exit(1); }
 ' || echec "progression non enregistrée"
 

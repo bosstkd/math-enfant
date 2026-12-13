@@ -24,9 +24,16 @@ export function uriMongo(uri, utilisateur, motDePasse) {
 /** Vrai si la chaîne de connexion porte des identifiants (authentification active). */
 export const avecAuthentification = (uri) => Boolean(uri && PREFIXE.exec(uri)?.[2]);
 
-/** Configuration lue depuis l'environnement. */
+/**
+ * Configuration lue depuis l'environnement.
+ * Sans identifiants, la base est utilisée sans authentification (choix par défaut : aucun mot de passe dans le
+ * dépôt, base isolée dans le réseau Compose). MONGO_AUTH_OBLIGATOIRE=1 (production) : `refus` vaut true si une
+ * base est configurée sans authentification, et l'API refuse alors de démarrer.
+ */
 export function configurationMongo(env) {
   const uri = uriMongo(env.MONGODB_URI, env.MONGO_INITDB_ROOT_USERNAME, env.MONGO_INITDB_ROOT_PASSWORD);
   const partiel = Boolean(env.MONGO_INITDB_ROOT_USERNAME) !== Boolean(env.MONGO_INITDB_ROOT_PASSWORD);
-  return { uri, authentification: avecAuthentification(uri), partiel };
+  const authentification = avecAuthentification(uri);
+  const refus = env.MONGO_AUTH_OBLIGATOIRE === '1' && Boolean(uri) && !authentification;
+  return { uri, authentification, partiel, refus };
 }
