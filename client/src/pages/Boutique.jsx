@@ -1,0 +1,102 @@
+import { useState } from 'react';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import Etoiles from '../components/Etoiles.jsx';
+import Exercice from '../components/Exercice.jsx';
+import PorteMonnaie, { Argent } from '../components/PorteMonnaie.jsx';
+import useNiveauOperation from '../hooks/useNiveauOperation.js';
+import { genererSerieBoutique, proposeBoutique, totalPlateau } from '../logique/boutique.js';
+import { operationActive } from './EspaceOperation.jsx';
+
+// Bulle de Pilou au début de chaque énoncé.
+export const MESSAGES_BOUTIQUE = {
+  addition: 'Compose le total !',
+  soustraction: 'Rends la monnaie !',
+};
+
+// Petite boutique (route /operation/:id/boutique) : addition (payer le panier) et soustraction (rendre la monnaie).
+// Uniquement pour une opération proposée par la boutique et activée par le parent ; sinon retour à l'accueil.
+export default function Boutique() {
+  const { id } = useParams();
+  const operation = operationActive(id);
+  if (!operation || !proposeBoutique(operation.id)) return <Navigate to="/" replace />;
+  return <JeuBoutique key={operation.id} operation={operation} />;
+}
+
+function JeuBoutique({ operation }) {
+  const naviguer = useNavigate();
+  // Même niveau et même progression que l'espace de l'opération.
+  const [niveau, finSerie] = useNiveauOperation(operation.id);
+
+  return (
+    <main className="page boutique" style={{ '--couleur': operation.couleur }}>
+      <button type="button" className="bouton-retour" onClick={() => naviguer(`/operation/${operation.id}`)}>
+        <span aria-hidden="true">⬅️</span> {operation.libelle}
+      </button>
+      <div className="boutique__decor" aria-hidden="true">
+        <span className="boutique__store" />
+        <span className="boutique__vitrine">🏪</span>
+      </div>
+      <h1 className="boutique__titre">Petite boutique</h1>
+      <p className="boutique__bandeau" data-testid="argent-pour-jouer">
+        <PieceJouet />
+        Argent pour jouer
+      </p>
+      <Etoiles niveau={niveau} />
+      <Exercice
+        operation={operation}
+        niveau={niveau}
+        onFinSerie={finSerie}
+        generer={genererSerieBoutique}
+        Enonce={EnonceBoutique}
+        messageDebut={MESSAGES_BOUTIQUE[operation.id]}
+      />
+    </main>
+  );
+}
+
+// Illustration : pièce souriante marquée « JEU » (argent pour jouer).
+function PieceJouet() {
+  return (
+    <svg className="boutique__piece-jouet" viewBox="0 0 48 48" role="img" aria-label="Pièce pour jouer">
+      <circle cx="24" cy="24" r="22" fill="#ffd166" stroke="#e09f3e" strokeWidth="3" />
+      <circle cx="17" cy="19" r="2.5" fill="#3d2c1e" />
+      <circle cx="31" cy="19" r="2.5" fill="#3d2c1e" />
+      <path d="M15 27 Q24 35 33 27" fill="none" stroke="#3d2c1e" strokeWidth="2.5" strokeLinecap="round" />
+      <text x="24" y="44" textAnchor="middle" fontSize="8" fontWeight="bold" fill="#3d2c1e">
+        JEU
+      </text>
+    </svg>
+  );
+}
+
+// Un énoncé : articles illustrés avec leur prix, somme donnée (soustraction), porte-monnaie et « Valider ».
+function EnonceBoutique({ exercice, onRepondre }) {
+  const [valeurs, setValeurs] = useState([]);
+  return (
+    <div className="boutique__enonce" data-testid="enonce-boutique">
+      <ul className="boutique__panier" aria-label="Panier">
+        {exercice.articles.map((article) => (
+          <li key={article.id} className="article" data-testid={`article-${article.id}`}>
+            <span className="article__illustration" role="img" aria-label={article.nom}>
+              {article.illustration}
+            </span>
+            <span className="article__nom">{article.nom}</span>
+            <span className="article__prix" data-testid="prix">
+              {article.prix} €
+            </span>
+          </li>
+        ))}
+      </ul>
+      {exercice.operation === 'soustraction' && (
+        <p className="boutique__paye" data-testid="paye">
+          Tu donnes <Argent valeur={exercice.paye} />
+          <span className="visuellement-cache">{exercice.paye} €</span>
+        </p>
+      )}
+      <PorteMonnaie valeurs={valeurs} onChange={setValeurs} />
+      <button type="button" className="bouton-valider" onClick={() => onRepondre(totalPlateau(valeurs))}>
+        Valider
+      </button>
+    </div>
+  );
+}

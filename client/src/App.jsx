@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Accueil from './pages/Accueil.jsx';
+import Boutique from './pages/Boutique.jsx';
 import EspaceOperation from './pages/EspaceOperation.jsx';
 import ModeParent from './pages/ModeParent.jsx';
 import Progression from './pages/Progression.jsx';
@@ -19,6 +20,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Accueil />} />
       <Route path="/operation/:id" element={<EspaceOperation />} />
+      <Route path="/operation/:id/boutique" element={<Boutique />} />
       <Route path="/progression" element={<Progression />} />
       <Route path="/parent" element={<ModeParent />} />
       <Route path="*" element={<Navigate to="/" replace />} />

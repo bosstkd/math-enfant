@@ -40,6 +40,20 @@ Les boutons sont grands pour être faciles à toucher avec le doigt, même sur u
 4. Une rangée de **cinq petits ronds** montre où l'on en est dans la série : un rond se colore à chaque calcul fait.
 5. Après le cinquième calcul, Pilou fait le bilan de la série (voir « Les niveaux » ci-dessous) et propose une nouvelle série de 5 calculs.
 
+## La petite boutique (addition et soustraction)
+
+Dans les espaces **Addition** et **Soustraction**, une carte « 🏪 Petite boutique » ouvre un jeu de marchande. Elle n'apparaît que si le parent a laissé l'opération proposée à l'enfant.
+
+1. Un bandeau « **Argent pour jouer** » (avec une pièce souriante marquée « JEU ») rappelle que l'argent est pour de faux : il n'y a rien à acheter pour de vrai, ni publicité, ni lien vers un autre site.
+2. Des articles illustrés s'affichent avec leur prix en euros entiers (par exemple 🧸 Peluche 12 €). Le catalogue compte 12 articles.
+3. **Addition** — Pilou dit « Compose le total ! » : 2 ou 3 articles sont dans le panier ; l'enfant pose sur le plateau des pièces (1 €, 2 €) et des billets (5 €, 10 €, 20 €, 50 €) pour faire le prix total.
+4. **Soustraction** — Pilou dit « Rends la monnaie ! » : un article et la somme donnée (« Tu donnes 20 € ») s'affichent ; l'enfant pose la monnaie à rendre. La somme donnée est toujours plus grande que le prix.
+5. Toucher une pièce ou un billet de la réserve le pose sur le plateau ; toucher une pièce posée la retire. Le total du plateau n'est pas affiché : c'est à l'enfant de compter.
+6. Le gros bouton **Valider** vérifie la réponse : Pilou encourage et explique le calcul, exactement comme pour les autres calculs (indice, « Réessayer », « Solution », « Suivant »).
+7. Une partie compte 5 achats. Le bilan compte pour le **niveau** et le tableau **Mes progrès** de l'opération, comme une série de calculs.
+
+Au niveau 1, tous les montants (prix, totaux, sommes données) restent inférieurs ou égaux à 20 € ; aux niveaux 2 et 3, ils vont jusqu'à 100 € (niveau 2 : 2 articles ; niveau 3 : 3 articles). Le bouton en haut ramène à l'espace de l'opération.
+
 ## Les niveaux
 
 Chaque opération a **trois niveaux**, affichés sous le titre par **trois étoiles** : les étoiles jaunes montrent le niveau atteint. On commence au niveau 1.
@@ -151,7 +165,7 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 
 ## Sécurité pour l'enfant
 
-- Aucune publicité, aucun achat, aucun lien vers un autre site.
+- Aucune publicité, aucun achat, aucun lien vers un autre site (la petite boutique utilise de l'argent pour jouer, signalé par un bandeau).
 - Aucun champ où l'enfant pourrait écrire son nom, son adresse ou d'autres informations (la seule case à remplir, dans l'espace parent, attend un nombre).
 - Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
 - Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois.

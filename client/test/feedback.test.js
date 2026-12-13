@@ -208,4 +208,14 @@ describe('Indice avant « Réessayer » : le résultat reste caché', () => {
     expect(expliquer({ operation: 'division', a: 12, b: 3, resultat: 4 }).indice).toBe('12 partagés en 3 groupes : compte un groupe !');
     expect(expliquer({ operation: 'division', a: 12, b: 3, resultat: 4 }).question).toBe('12 ÷ 3 = ?');
   });
+
+  it('addition de 3 termes (panier de la boutique) et objet personnalisé', () => {
+    const x = expliquer({ operation: 'addition', a: 3, b: 4, termes: [3, 4, 5], resultat: 12, objet: '🪙' });
+    expect(x.indice).toBe('3, 4 et encore 5 : compte tout !');
+    expect(x.phrase).toBe('3, 4 et encore 5, on compte tout : 12.');
+    expect(x.question).toBe('3 + 4 + 5 = ?');
+    expect(x.solution).toBe('3 + 4 + 5 = 12');
+    expect(x.groupes.map((g) => g.nombre)).toEqual([3, 4, 5]);
+    expect(x.objet).toBe('🪙');
+  });
 });

@@ -37,20 +37,23 @@ export function choisirMessage(correcte, aleatoire = Math.random) {
 const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 const repeter = (n, groupe) => Array.from({ length: n }, () => ({ ...groupe }));
 
-// Explication illustrée d'un exercice { operation, a, b, resultat }.
+// Explication illustrée d'un exercice { operation, a, b, resultat, termes?, objet? }
+// (`termes` : addition de plus de 2 nombres ; `objet` : objet dessiné à la place de celui de l'opération).
 // `phrase` donne le résultat (montrée seulement quand l'enfant demande la solution) ;
 // `indice` guide sans donner le résultat (montré avant « Réessayer »).
 // `groupes` : chaque groupe est une boîte de `nombre` objets dont les `enleves` derniers sont barrés.
 const MODELES = {
-  addition: ({ a, b, resultat }) => ({
-    phrase: `${a} et encore ${b}, on compte tout : ${resultat}.`,
-    indice: `${a} et encore ${b} : compte tout !`,
-    signe: '+',
-    groupes: [
-      { nombre: a, enleves: 0 },
-      { nombre: b, enleves: 0 },
-    ],
-  }),
+  // Addition de 2 termes (a, b) ou plus (`termes`, ex. panier de la petite boutique).
+  addition: ({ resultat, termes }) => {
+    const debut = termes.slice(0, -1).join(', ');
+    const fin = termes[termes.length - 1];
+    return {
+      phrase: `${debut} et encore ${fin}, on compte tout : ${resultat}.`,
+      indice: `${debut} et encore ${fin} : compte tout !`,
+      signe: '+',
+      groupes: termes.map((nombre) => ({ nombre, enleves: 0 })),
+    };
+  },
   soustraction: ({ a, b, resultat }) => ({
     phrase: `On en enlève ${b} sur ${a}, il en reste ${resultat}.`,
     indice: `On en enlève ${b} sur ${a} : compte ceux qui restent !`,
@@ -97,14 +100,15 @@ export function expliquer(exercice) {
   const modele = MODELES[exercice.operation];
   if (!modele) throw new Error(`Opération inconnue : ${exercice.operation}`);
   const { a, b, resultat, operation } = exercice;
-  const base = modele(exercice);
+  const termes = exercice.termes ?? [a, b];
+  const base = modele({ ...exercice, termes });
   const compact = (operation === 'multiplication' || operation === 'division') && totalObjets(base.groupes) > SEUIL_OBJETS;
   const symbole = trouverOperation(operation).symbole;
   return {
     ...base,
     groupes: base.groupes.map((g) => ({ ...g, morceaux: morceauxGroupe(g, compact) })),
-    objet: OBJETS[operation],
-    question: `${a} ${symbole} ${b} = ?`,
-    solution: `${a} ${symbole} ${b} = ${resultat}`,
+    objet: exercice.objet ?? OBJETS[operation],
+    question: `${termes.join(` ${symbole} `)} = ?`,
+    solution: `${termes.join(` ${symbole} `)} = ${resultat}`,
   };
 }

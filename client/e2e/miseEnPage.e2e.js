@@ -1,6 +1,6 @@
 // Mise en page mesurée dans un vrai navigateur (jsdom ne calcule pas les tailles).
 import { expect, test } from '@playwright/test';
-import { deverrouillerParent, resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
+import { composerMontant, deverrouillerParent, montantBoutique, resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
 
 const ECRANS = [
   { nom: 'téléphone 360 px', viewport: { width: 360, height: 640 } },
@@ -67,6 +67,34 @@ for (const { nom, viewport } of ECRANS) {
         const boite = await illustration.boundingBox();
         expect(boite.height, 'illustration plus haute que l’écran').toBeLessThanOrEqual(viewport.height * 0.6);
         await verifierMiseEnPage(page, `${operation} niveau 3 (indice)`);
+      });
+    }
+
+    for (const operation of ['addition', 'soustraction']) {
+      test(`petite boutique ${operation} : carte, achat, correction et fin de série`, async ({ page }) => {
+        await page.goto(`./operation/${operation}`);
+        await page.getByRole('button', { name: /Petite boutique/ }).click();
+        await expect(page.getByTestId('argent-pour-jouer')).toBeVisible();
+        await verifierMiseEnPage(page, `boutique ${operation} (énoncé)`);
+
+        // Réponse à revoir (plateau avec beaucoup de pièces) : indice, puis solution.
+        for (let i = 0; i < 12; i++) await page.getByRole('button', { name: 'Poser 1 €' }).click();
+        await page.getByRole('button', { name: 'Poser 50 €' }).click();
+        await verifierMiseEnPage(page, `boutique ${operation} (plateau rempli)`);
+        await page.getByRole('button', { name: 'Valider' }).click();
+        await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
+        await verifierMiseEnPage(page, `boutique ${operation} (indice)`);
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await page.getByRole('button', { name: 'Suivant' }).click();
+
+        for (let i = 1; i < 5; i++) {
+          await composerMontant(page, await montantBoutique(page));
+          await page.getByRole('button', { name: 'Valider' }).click();
+          await expect(page.getByRole('button', { name: 'Suivant' })).toBeVisible();
+          await page.getByRole('button', { name: 'Suivant' }).click();
+        }
+        await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
+        await verifierMiseEnPage(page, `boutique ${operation} (fin de série)`);
       });
     }
 

@@ -106,3 +106,21 @@ describe('Mode parent', () => {
     expect(regle('.controle-parental__champ').width).toBe('100%');
   });
 });
+
+describe('Petite boutique', () => {
+  it('carte, Valider, pièces et billets : zones tactiles ≥ 64 px (critère : ≥ 48 px)', () => {
+    for (const s of ['.carte-jeu', '.bouton-valider', '.bouton-argent']) {
+      expect(px(regle(s)['min-width']), s).toBeGreaterThanOrEqual(64);
+      expect(px(regle(s)['min-height']), s).toBeGreaterThanOrEqual(64);
+    }
+  });
+
+  it('réserve à 3 colonnes et plateau qui passe à la ligne : rien ne déborde à 360 px', () => {
+    const reserve = regle('.porte-monnaie__reserve');
+    expect(reserve['grid-template-columns']).toBe('repeat(3, minmax(0, 1fr))');
+    expect((360 - 2 * px(regle('.page').padding) - 2 * px(reserve.gap)) / 3).toBeGreaterThanOrEqual(64);
+    expect(regle('.porte-monnaie__plateau')['flex-wrap']).toBe('wrap');
+    expect(regle('.boutique__panier')['flex-wrap']).toBe('wrap');
+    expect(regle('.article')['min-width']).toBe('0');
+  });
+});

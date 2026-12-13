@@ -12,6 +12,7 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 - Le niveau atteint est retrouvé au retour dans l'application, grâce à un profil anonyme (identifiant aléatoire, sans nom) enregistré dans le navigateur et sur le serveur.
 - Un tableau « Mes progrès » : pour chaque opération, le niveau atteint en étoiles et l'état de la notion (« Acquis » si la dernière série est réussie à 4 sur 5 ou plus, « À revoir » sinon, « À découvrir » si elle n'a jamais été jouée), sans classement ni comparaison.
 - Un espace parent, protégé par une question de contrôle (une addition écrite en toutes lettres) : niveau atteint et taux de bonnes réponses par opération, et choix des opérations proposées à l'enfant (au moins une reste toujours proposée).
+- Une « Petite boutique » dans les espaces Addition et Soustraction : payer le panier ou rendre la monnaie avec des pièces et billets pour jouer (euros entiers, montants ≤ 20 € au niveau 1, ≤ 100 € ensuite), comptée dans la progression de l'opération.
 - Après chaque réponse, un encouragement de Pilou ; si la réponse est à revoir, un indice illustré avec des objets à compter (dizaines regroupées pour les grands nombres), sans donner la réponse, et le choix de réessayer ou de voir la solution.
 - Code publiable sans exposer d'information sensible : configuration par variables d'environnement (modèle `.env.example`), aucun secret dans le dépôt (contrôle gitleaks).
 

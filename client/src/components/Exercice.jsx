@@ -12,8 +12,19 @@ export const MESSAGE_DEBUT = 'Trouve la bonne réponse !';
 // Fin de série : bilan (calculs réussis du premier coup) → `onFinSerie({ niveau, issue, bonnes, niveauSerie })`
 // (`niveau` = niveau retenu après la série, `niveauSerie` = niveau auquel la série a été jouée).
 // La série suivante utilise la propriété `niveau` en vigueur (mise à jour par le parent).
-export default function Exercice({ operation, niveau = 1, aleatoire = Math.random, onReponse, onFinSerie }) {
-  const [serie, setSerie] = useState(() => genererSerie(operation.id, niveau, aleatoire));
+// Réutilisable par les jeux (ex. petite boutique) : `generer(operationId, niveau, aleatoire)` fabrique la série,
+// `Enonce({ exercice, onRepondre })` affiche un calcul et appelle `onRepondre(valeur)`, `messageDebut` = bulle de Pilou.
+export default function Exercice({
+  operation,
+  niveau = 1,
+  aleatoire = Math.random,
+  onReponse,
+  onFinSerie,
+  generer = genererSerie,
+  Enonce = EnonceChoix,
+  messageDebut = MESSAGE_DEBUT,
+}) {
+  const [serie, setSerie] = useState(() => generer(operation.id, niveau, aleatoire));
   const [index, setIndex] = useState(0);
   // Réponse en cours de correction : { correcte, numero } ou null. `numero` renouvelle le message.
   const [retour, setRetour] = useState(null);
@@ -45,7 +56,7 @@ export default function Exercice({ operation, niveau = 1, aleatoire = Math.rando
   }
 
   function rejouer() {
-    setSerie(genererSerie(operation.id, bilan?.niveau ?? niveau, aleatoire));
+    setSerie(generer(operation.id, bilan?.niveau ?? niveau, aleatoire));
     setIndex(0);
     setRetour(null);
     setPremiers([]);
@@ -72,7 +83,7 @@ export default function Exercice({ operation, niveau = 1, aleatoire = Math.rando
   const exercice = serie[index];
   return (
     <section className="exercice" aria-label="Exercice">
-      {!retour && <Mascotte message={MESSAGE_DEBUT} />}
+      {!retour && <Mascotte message={messageDebut} />}
       <ol className="exercice__progression" aria-label={`Calcul ${index + 1} sur ${serie.length}`}>
         {serie.map((e, i) => (
           <li
@@ -97,7 +108,8 @@ export default function Exercice({ operation, niveau = 1, aleatoire = Math.rando
   );
 }
 
-function Enonce({ exercice, onRepondre }) {
+// Énoncé par défaut : le calcul et 3 réponses à toucher.
+function EnonceChoix({ exercice, onRepondre }) {
   return (
     <>
       <p className="exercice__enonce" data-testid="enonce">

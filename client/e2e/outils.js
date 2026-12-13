@@ -55,3 +55,23 @@ export async function deverrouillerParent(page) {
   await page.getByLabel('Réponse').fill(String(valeur(m[1]) + valeur(m[2])));
   await page.getByRole('button', { name: 'Valider' }).click();
 }
+
+/** Petite boutique : montant attendu (total du panier, ou monnaie à rendre si une somme est donnée). */
+export async function montantBoutique(page) {
+  const prix = (await page.getByTestId('prix').allTextContents()).map((t) => Number.parseInt(t, 10));
+  const total = prix.reduce((s, p) => s + p, 0);
+  const paye = page.getByTestId('paye');
+  if ((await paye.count()) === 0) return total;
+  return Number((await paye.textContent()).match(/\d+/)[0]) - total;
+}
+
+/** Petite boutique : pose le montant avec le moins de pièces et billets possible. */
+export async function composerMontant(page, montant) {
+  let reste = montant;
+  for (const v of [50, 20, 10, 5, 2, 1]) {
+    while (reste >= v) {
+      await page.getByRole('button', { name: `Poser ${v} €` }).click();
+      reste -= v;
+    }
+  }
+}
