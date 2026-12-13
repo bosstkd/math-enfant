@@ -10,6 +10,11 @@ RUN npm run build
 
 # Étape 2 : service web (nginx) sur le port 8080, relais /api vers le serveur
 FROM nginx:1.27-alpine
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# nginx.conf est un modèle : l'image nginx y substitue API_HOTE/API_PORT au démarrage
+# et écrit le résultat dans /etc/nginx/conf.d/default.conf.
+ENV API_HOTE=api \
+    API_PORT=3000 \
+    NGINX_ENVSUBST_FILTER=^API_
+COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080

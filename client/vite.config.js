@@ -13,7 +13,7 @@ export default defineConfig({
   base: normaliserBase(process.env.BASE_HREF),
   plugins: [react()],
   server: {
-    proxy: { '/api': 'http://localhost:3000' },
+    proxy: { '/api': `http://localhost:${Number(process.env.PORT) || 3000}` },
   },
   test: {
     environment: 'jsdom',

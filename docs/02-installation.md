@@ -12,6 +12,8 @@
 | `client/` | Interface React (servie par nginx en production) |
 | `server/` | API Node.js / Express |
 | `docs/` | Documentation |
+| `scripts/` | Exploitation : activation de l'authentification MongoDB, vérification d'un clone frais, protection de `main` |
+| `.githooks/` | Hook Git `pre-push` (refuse le `push --force` sur `main`) |
 
 ## Variables d'environnement
 
@@ -23,13 +25,21 @@ cp .env.example .env
 
 | Variable | Où | Rôle | Défaut |
 | --- | --- | --- | --- |
-| `PORT` | serveur | Port d'écoute de l'API | `3000` |
+| `PORT` | serveur, Compose (`api` et relais nginx de `web`) | Port d'écoute de l'API ; sous Compose, nginx relaie `/api/` vers ce même port | `3000` |
 | `MONGODB_URI` | serveur | Adresse de la base MongoDB (ex. `mongodb://mongo:27017/maths-en-jouant`) | hors Compose : aucune, l'API démarre sans base ; avec Compose : `mongodb://mongo:27017/maths-en-jouant` |
 | `BASE_HREF` | build du client | Préfixe d'URL sous lequel l'interface est publiée (ex. `/test/les-maths-en-jouant/`) | `/` |
-| `MONGO_INITDB_ROOT_USERNAME` | Compose (`mongo`) | Compte administrateur MongoDB créé au premier démarrage | vide (pas d'authentification) |
-| `MONGO_INITDB_ROOT_PASSWORD` | Compose (`mongo`) | Mot de passe de ce compte | vide (pas d'authentification) |
+| `MONGO_INITDB_ROOT_USERNAME` | Compose (`mongo` et `api`) | Compte administrateur MongoDB ; l'API l'utilise pour se connecter | vide (pas d'authentification) |
+| `MONGO_INITDB_ROOT_PASSWORD` | Compose (`mongo` et `api`) | Mot de passe de ce compte | vide (pas d'authentification) |
 
-Par défaut, MongoDB n'exige pas d'authentification : il n'est joignable que depuis le réseau interne de Docker Compose (aucun port publié). Pour activer l'authentification, renseignez les deux variables `MONGO_INITDB_ROOT_*` **avant le premier démarrage** (elles ne sont lues qu'à la création de la base) et reportez-les dans `MONGODB_URI`, par exemple `mongodb://<utilisateur>:<mot-de-passe>@mongo:27017/maths-en-jouant?authSource=admin`. Générez un mot de passe aléatoire (`openssl rand -hex 24`).
+### Authentification MongoDB
+
+Par défaut, MongoDB n'exige pas d'authentification : il n'est joignable que depuis le réseau interne de Docker Compose (aucun port publié). En production, activez-la :
+
+1. Générez un mot de passe aléatoire (`openssl rand -hex 24`) et renseignez `MONGO_INITDB_ROOT_USERNAME` et `MONGO_INITDB_ROOT_PASSWORD` dans `.env`. Inutile de modifier `MONGODB_URI` : l'API ajoute elle-même ces identifiants à la chaîne de connexion (avec `authSource=admin`) et indique au démarrage « authentification active ».
+2. **Nouvelle base** (premier démarrage, volume vide) : `docker compose up -d` suffit, le compte est créé à l'initialisation.
+3. **Base existante** (créée sans authentification) : lancez `./scripts/activer-auth-mongo.sh` (ajoutez `-f docker-compose.devpilot.yml` pour l'environnement de test). Le script redémarre MongoDB avec authentification, crée le compte depuis l'intérieur du conteneur (les identifiants ne passent jamais en ligne de commande), puis redémarre l'API. Les données sont conservées. Relancer le script avec les mêmes identifiants est sans effet.
+
+Changer ensuite de mot de passe se fait dans MongoDB (`db.changeUserPassword`) puis dans `.env`, suivi de `docker compose up -d`.
 
 ## Secrets et publication du code
 
@@ -44,9 +54,11 @@ Par défaut, MongoDB n'exige pas d'authentification : il n'est joignable que dep
 - Dépôt : `https://github.com/bosstkd/math-enfant.git`, branche par défaut `main` (version de référence partagée). Le remote local s'appelle `origin`.
 - Authentification : jeton d'accès personnel GitHub saisi au moment du `git push` et conservé par le gestionnaire d'identifiants (`git config --global credential.helper store` ou le gestionnaire du système). Ne mettez jamais le jeton dans l'URL du remote ni dans un fichier du projet.
 - Envoi : `git pull --rebase origin main` pour intégrer les commits distants, puis `git push origin main`. Jamais de `git push --force` sur `main`.
+- Protection de `main` sur GitHub : un administrateur du dépôt lance une fois `./scripts/proteger-branche-main.sh` (GitHub CLI `gh` authentifié). GitHub refuse alors tout `push --force` et toute suppression de `main`, administrateurs compris ; les envois normaux restent possibles. Le script relit la protection et échoue si elle n'est pas complète.
+- Garde-fou local (chaque clone) : `git config core.hooksPath .githooks` active le hook `pre-push`, qui refuse avant envoi toute réécriture ou suppression de `main`.
 - Avant chaque envoi : `git status` et `git ls-files` ne doivent montrer ni `.env`, ni `node_modules/`, ni `dist/`, ni données MongoDB ; `gitleaks detect --source .` ne doit rien remonter.
 - Le test `server/test/publication.test.js` vérifie à chaque exécution des tests : présence de tout le projet dans les fichiers suivis (client, serveur, Compose, CI, docs, `README.md`, `.gitignore`, `.env.example`), absence de fichiers locaux, aucun fichier suivi exclu par une règle `.gitignore` trop large, URL des remotes sans identifiants, `origin` pointant vers le dépôt du projet. Il est ignoré si le projet n'est pas un dépôt Git (archive).
-- Vérification d'un clone frais : suivez la section « Démarrage avec Docker Compose » dans un dossier vide ; l'accueil doit s'afficher sur `http://localhost:8080`.
+- Vérification d'un clone frais : `./scripts/verifier-clone-docker.sh` rejoue le déroulé du `README.md` dans un dossier temporaire (`git clone`, `cp .env.example .env`, `docker compose up --build`), attend l'accueil sur `http://localhost:8080`, vérifie le script de l'interface et `/api/sante` (base connectée), puis supprime conteneurs et volumes. Sans argument, il clone le dépôt GitHub ; avec un chemin, il clone ce dépôt local. La CI l'exécute à chaque envoi (job `clone-docker`).
 
 ## Démarrage en développement
 
@@ -55,7 +67,7 @@ cd server && npm ci && npm start      # API sur http://localhost:3000
 cd client && npm ci && npm run dev    # Interface sur http://localhost:5173
 ```
 
-Le serveur de développement du client relaie `/api` vers `http://localhost:3000`.
+Le serveur de développement du client relaie `/api` vers `http://localhost:3000` (ou le port indiqué par `PORT`).
 
 ## Tests
 
@@ -63,7 +75,7 @@ Le serveur de développement du client relaie `/api` vers `http://localhost:3000
 ./devpilot-verify.sh
 ```
 
-Ce script installe les dépendances, lance tous les tests (Vitest) du serveur et du client, puis construit le client avec le préfixe `/test/les-maths-en-jouant/`. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code.
+Ce script installe les dépendances, lance tous les tests (Vitest) du serveur et du client, puis construit le client avec le préfixe `/test/les-maths-en-jouant/`. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker et la recherche de secrets.
 
 ## Démarrage avec Docker Compose
 
@@ -81,7 +93,7 @@ Ne publiez jamais le fichier `.env`.
 L'application est alors disponible sur `http://localhost:8080`. Trois services sont lancés :
 
 - `web` : nginx sur le port 8080, sert l'interface et relaie `/api/` vers `api` ;
-- `api` : serveur Node.js sur le port 3000 ;
+- `api` : serveur Node.js sur le port `PORT` (3000 par défaut) ; le relais nginx suit automatiquement cette valeur ;
 - `mongo` : base MongoDB 7, données dans le volume nommé `donnees-mongo`.
 
 ## Déploiement sous un préfixe d'URL

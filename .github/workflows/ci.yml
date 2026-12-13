@@ -25,6 +25,16 @@ jobs:
       - if: matrix.module == 'client'
         run: npm run build
 
+  # Déroulé du README sur un clone frais (git clone → cp .env.example .env → docker compose up --build → accueil).
+  clone-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Clone frais lancé avec Docker Compose
+        run: bash scripts/verifier-clone-docker.sh "$GITHUB_WORKSPACE"
+
   secrets:
     runs-on: ubuntu-latest
     env:

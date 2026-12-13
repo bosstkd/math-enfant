@@ -5,7 +5,7 @@
 | Composant | Technologie | Rôle |
 | --- | --- | --- |
 | Interface (`client/`) | React 19, Vite, React Router | Application monopage destinée à l'enfant |
-| Service web | nginx | Sert l'interface sur le port 8080 et relaie `/api/` vers l'API |
+| Service web | nginx | Sert l'interface sur le port 8080 et relaie `/api/` vers l'API (`API_HOTE`:`API_PORT`, substitués au démarrage) |
 | API (`server/`) | Node.js 22, Express 5 | Points d'accès HTTP sous `/api` |
 | Base de données | MongoDB 7 | Progression et réglages parent par profil anonyme |
 
@@ -63,7 +63,7 @@ Une série identifiée déjà reçue n'est pas recomptée : le filtre `idsSeries
 
 MongoDB, collection `reglages` : un document par profil, `{ profilId, operationsActives, version, misAJourLe, empreinteCleParent }`, index unique sur `profilId`. Sans document, toutes les opérations sont actives. L'enregistrement est atomique : filtre « pas encore de clé ou même empreinte », `$set` de l'empreinte, `$inc` de `version` ; une autre clé provoque une insertion en double (11000) → `403`.
 
-Côté serveur (`server/src/`) : `reglages.js` (validation des opérations actives, mise en forme `reglagesDepuis`), `progression.js` (validation, dépôt MongoDB `creerDepotMongo`, dépôt mémoire `creerDepotMemoire` pour les tests), `app.js` (routes, dépôt injecté par `obtenirDepot`), `index.js` (connexion avec plusieurs tentatives ; tant que la base n'est pas connectée, les routes de progression répondent `503` et l'interface continue avec le stockage local).
+Côté serveur (`server/src/`) : `reglages.js` (validation des opérations actives, mise en forme `reglagesDepuis`), `progression.js` (validation, dépôt MongoDB `creerDepotMongo`, dépôt mémoire `creerDepotMemoire` pour les tests), `app.js` (routes, dépôt injecté par `obtenirDepot`), `configuration.js` (chaîne de connexion : identifiants `MONGO_INITDB_ROOT_*` ajoutés à `MONGODB_URI` s'ils sont fournis), `index.js` (connexion avec plusieurs tentatives ; tant que la base n'est pas connectée, les routes de progression répondent `503` et l'interface continue avec le stockage local).
 
 ## Choix techniques
 
@@ -77,5 +77,8 @@ Côté serveur (`server/src/`) : `reglages.js` (validation des opérations activ
 - **Règle de niveau côté interface** : la règle est appliquée dans le navigateur (logique pure testée) ; le serveur valide le niveau (entier 1–3) et ne le laisse jamais baisser.
 - **Tests** : Vitest partout. Côté interface, Testing Library vérifie le contenu, l'absence de liens externes ou de champs de saisie dans l'espace enfant, la navigation et le parcours parent complet. jsdom ne calculant pas la mise en page, les tailles minimales sont vérifiées sur les règles CSS.
 - **Configuration par l'environnement** : aucune valeur sensible dans le code ni dans les fichiers Compose (variables `${VAR}`, modèle `.env.example`) ; données MongoDB dans le volume nommé `donnees-mongo`.
-- **Intégration continue** : GitHub Actions lance les tests du client et du serveur, construit l'interface et recherche les secrets avec gitleaks (fichiers et historique).
+- **Relais nginx paramétré** : `client/nginx.conf` est un modèle installé dans `/etc/nginx/templates/` ; l'image nginx y remplace `${API_HOTE}` et `${API_PORT}` au démarrage (filtre `NGINX_ENVSUBST_FILTER=^API_`, les variables nginx comme `$host` restent intactes). Compose transmet `PORT` à l'API et, sous le nom `API_PORT`, au service web.
+- **Authentification MongoDB** : désactivée par défaut (base isolée dans le réseau Compose) ; activée en renseignant `MONGO_INITDB_ROOT_*`, partagées par `mongo` et `api`. `scripts/activer-auth-mongo.sh` l'active sur une base existante.
+- **Intégration continue** : GitHub Actions lance les tests du client et du serveur, construit l'interface, vérifie un clone frais sous Docker (`scripts/verifier-clone-docker.sh`) et recherche les secrets avec gitleaks (fichiers et historique).
+- **Protection de `main`** : `scripts/proteger-branche-main.sh` (administrateur, via `gh`) interdit sur GitHub le `push --force` et la suppression ; le hook `.githooks/pre-push` fait de même localement.
 - **Dépôt de référence** : code publié sur GitHub (`bosstkd/math-enfant`, branche par défaut `main`) ; le contenu suivi par Git est contrôlé par `server/test/publication.test.js`.

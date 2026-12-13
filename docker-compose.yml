@@ -8,13 +8,17 @@ services:
         BASE_HREF: ${BASE_HREF:-/}
     ports:
       - "8080:8080"
+    environment:
+      API_PORT: ${PORT:-3000}
     depends_on:
       - api
   api:
     build: ./server
     environment:
-      PORT: "3000"
+      PORT: ${PORT:-3000}
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
     depends_on:
       - mongo
   mongo:

@@ -1,0 +1,246 @@
+// Scripts d'exploitation (scripts/, .githooks/) exécutés avec des commandes simulées (docker, gh, git, curl).
+import { execFileSync, spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
+const temporaires = [];
+
+function dossierTemporaire() {
+  const d = mkdtempSync(join(tmpdir(), 'maths-scripts-'));
+  temporaires.push(d);
+  return d;
+}
+
+afterEach(() => {
+  while (temporaires.length) rmSync(temporaires.pop(), { recursive: true, force: true });
+});
+
+/** Crée des commandes simulées (bash) dans un dossier placé en tête du PATH ; chaque appel est journalisé. */
+function simuler(commandes) {
+  const bin = dossierTemporaire();
+  const journal = join(bin, 'journal.log');
+  writeFileSync(journal, '');
+  for (const [nom, corps] of Object.entries(commandes)) {
+    const chemin = join(bin, nom);
+    // Une ligne de journal par appel (retours à la ligne des arguments remplacés par des espaces).
+    writeFileSync(chemin, `#!/usr/bin/env bash\nnl=$'\\n'; a="$*"; echo "${nom} \${a//$nl/ }" >> "${journal}"\n${corps}\n`);
+    chmodSync(chemin, 0o755);
+  }
+  const appels = () => readFileSync(journal, 'utf8').trim().split('\n').filter(Boolean);
+  return { bin, journal, appels };
+}
+
+function executer(script, args, { bin, cwd, env = {}, entree } = {}) {
+  const base = { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME };
+  return spawnSync('bash', [join(racine, script), ...args], { cwd, env: { ...base, ...env }, encoding: 'utf8', input: entree });
+}
+
+describe('scripts/activer-auth-mongo.sh (base existante)', () => {
+  const docker = 'exit 0';
+
+  it('refuse de démarrer sans identifiants, sans toucher aux conteneurs', () => {
+    const sim = simuler({ docker });
+    const r = executer('scripts/activer-auth-mongo.sh', [], { bin: sim.bin, cwd: dossierTemporaire() });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/MONGO_INITDB_ROOT_USERNAME/);
+    expect(sim.appels()).toEqual([]);
+  });
+
+  it('identifiants lus dans .env : recrée mongo, crée le compte, puis recrée api', () => {
+    const sim = simuler({ docker });
+    const cwd = dossierTemporaire();
+    writeFileSync(join(cwd, '.env'), 'MONGO_INITDB_ROOT_USERNAME=admin\nMONGO_INITDB_ROOT_PASSWORD="fictif"\n');
+    const r = executer('scripts/activer-auth-mongo.sh', ['-f', 'docker-compose.devpilot.yml'], { bin: sim.bin, cwd });
+    expect(r.status, r.stderr).toBe(0);
+    const appels = sim.appels();
+    expect(appels[0]).toBe('docker compose -f docker-compose.devpilot.yml up -d --force-recreate --no-deps mongo');
+    expect(appels[1]).toMatch(/^docker compose -f docker-compose\.devpilot\.yml exec -T mongo mongosh --quiet --eval/);
+    expect(appels.some((a) => /exec -T mongo mongosh admin .*createUser/s.test(a))).toBe(true);
+    expect(appels.at(-1)).toBe('docker compose -f docker-compose.devpilot.yml up -d --force-recreate --no-deps api');
+  });
+
+  it('les identifiants ne passent jamais en ligne de commande', () => {
+    const sim = simuler({ docker });
+    const r = executer('scripts/activer-auth-mongo.sh', [], {
+      bin: sim.bin,
+      cwd: dossierTemporaire(),
+      env: { MONGO_INITDB_ROOT_USERNAME: 'compte-fictif', MONGO_INITDB_ROOT_PASSWORD: 'valeur-fictive-123' },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    const journal = readFileSync(sim.journal, 'utf8');
+    expect(journal).not.toContain('valeur-fictive-123');
+    expect(journal).toContain('process.env.MONGO_INITDB_ROOT_PASSWORD');
+  });
+
+  it('s’arrête si la création du compte échoue (autre compte existant)', () => {
+    const sim = simuler({ docker: 'case "$*" in *createUser*) exit 2 ;; esac; exit 0' });
+    const r = executer('scripts/activer-auth-mongo.sh', [], {
+      bin: sim.bin,
+      cwd: dossierTemporaire(),
+      env: { MONGO_INITDB_ROOT_USERNAME: 'a', MONGO_INITDB_ROOT_PASSWORD: 'b' },
+    });
+    expect(r.status).not.toBe(0);
+    expect(sim.appels().some((a) => / api$/.test(a))).toBe(false);
+  });
+});
+
+describe('scripts/verifier-clone-docker.sh (clone frais sous Docker)', () => {
+  const git = 'if [ "$1" = clone ]; then mkdir -p "$4"; printf "PORT=3000\\n" > "$4/.env.example"; touch "$4/docker-compose.yml"; fi';
+  const curlOk = `case "$*" in
+  *api/sante*) echo '{"statut":"ok","base":"connectee"}' ;;
+  *-o*) exit 0 ;;
+  *) echo '<!doctype html><title>Les Maths en Jouant</title><script type="module" src="/assets/index-abc.js"></script><div id="root"></div>' ;;
+esac`;
+
+  it('suit le déroulé du README dans l’ordre puis nettoie', () => {
+    const sim = simuler({ git, docker: 'exit 0', curl: curlOk, sleep: 'exit 0' });
+    const r = executer('scripts/verifier-clone-docker.sh', ['/chemin/du/depot'], { bin: sim.bin, cwd: dossierTemporaire() });
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toMatch(/^OK : clone frais/m);
+    const appels = sim.appels();
+    const index = (motif) => appels.findIndex((a) => motif.test(a));
+    expect(appels[0]).toMatch(/^git clone --quiet \/chemin\/du\/depot .*\/math-enfant$/);
+    expect(index(/^docker compose -p maths-clone-\d+ up --build -d$/)).toBeGreaterThan(0);
+    expect(appels).toContain('curl -fsS http://localhost:8080/');
+    expect(appels).toContain('curl -fsS -o /dev/null http://localhost:8080/assets/index-abc.js');
+    expect(appels).toContain('curl -fsS http://localhost:8080/api/sante');
+    expect(appels.at(-1)).toMatch(/^docker compose -p maths-clone-\d+ down -v --remove-orphans$/);
+  });
+
+  it('dépôt par défaut : celui du README', () => {
+    const sim = simuler({ git, docker: 'exit 0', curl: curlOk, sleep: 'exit 0' });
+    executer('scripts/verifier-clone-docker.sh', [], { bin: sim.bin, cwd: dossierTemporaire() });
+    expect(sim.appels()[0]).toContain('git clone --quiet https://github.com/bosstkd/math-enfant.git ');
+    expect(lire('README.md')).toContain('git clone https://github.com/bosstkd/math-enfant.git');
+  });
+
+  it('échoue si l’accueil ne répond pas, et nettoie quand même', () => {
+    const sim = simuler({ git, docker: 'exit 0', curl: 'exit 7', sleep: 'exit 0' });
+    const r = executer('scripts/verifier-clone-docker.sh', [], { bin: sim.bin, cwd: dossierTemporaire() });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/ÉCHEC : l'accueil ne répond pas/);
+    expect(sim.appels().at(-1)).toMatch(/down -v/);
+  });
+
+  it('échoue si l’API ou la base est indisponible', () => {
+    const curl = curlOk.replace('"base":"connectee"', '"base":"indisponible"');
+    const sim = simuler({ git, docker: 'exit 0', curl, sleep: 'exit 0' });
+    const r = executer('scripts/verifier-clone-docker.sh', [], { bin: sim.bin, cwd: dossierTemporaire() });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/API ou base indisponible/);
+  });
+
+  it('est exécuté par la CI sur le commit en cours', () => {
+    const ci = lire('.github/workflows/ci.yml');
+    expect(ci).toMatch(/^  clone-docker:\n/m);
+    expect(ci).toContain('bash scripts/verifier-clone-docker.sh "$GITHUB_WORKSPACE"');
+  });
+});
+
+describe('scripts/proteger-branche-main.sh (protection GitHub)', () => {
+  const gh = `if [ "$2" = "--method" ]; then cat > "$(dirname "$0")/corps.json"; exit 0; fi
+echo "\${ETAT_PROTECTION:-false,false,true}"`;
+
+  it('interdit push --force et suppression de main, admins compris', () => {
+    const sim = simuler({ gh });
+    const r = executer('scripts/proteger-branche-main.sh', ['bosstkd/math-enfant'], { bin: sim.bin, cwd: dossierTemporaire() });
+    expect(r.status, r.stderr).toBe(0);
+    expect(sim.appels()[0]).toMatch(/^gh api --method PUT .* repos\/bosstkd\/math-enfant\/branches\/main\/protection --input -$/);
+    const corps = JSON.parse(readFileSync(join(sim.bin, 'corps.json'), 'utf8'));
+    expect(corps).toEqual({
+      required_status_checks: null,
+      enforce_admins: true,
+      required_pull_request_reviews: null,
+      restrictions: null,
+      allow_force_pushes: false,
+      allow_deletions: false,
+    });
+    expect(sim.appels()[1]).toMatch(/^gh api repos\/bosstkd\/math-enfant\/branches\/main\/protection --jq/);
+  });
+
+  it('échoue si la protection relue est incomplète', () => {
+    const sim = simuler({ gh });
+    const r = executer('scripts/proteger-branche-main.sh', ['bosstkd/math-enfant'], {
+      bin: sim.bin,
+      cwd: dossierTemporaire(),
+      env: { ETAT_PROTECTION: 'true,false,true' },
+    });
+    expect(r.status).toBe(1);
+  });
+
+  it.each([
+    'https://github.com/bosstkd/math-enfant.git',
+    'git@github.com:bosstkd/math-enfant.git',
+    'ssh://git@github.com/bosstkd/math-enfant',
+  ])('déduit le dépôt du remote origin %s', (url) => {
+    const sim = simuler({ gh });
+    const cwd = dossierTemporaire();
+    execFileSync('git', ['init', '-q', cwd]);
+    execFileSync('git', ['-C', cwd, 'remote', 'add', 'origin', url]);
+    const r = executer('scripts/proteger-branche-main.sh', [], { bin: sim.bin, cwd });
+    expect(r.status, r.stderr).toBe(0);
+    expect(sim.appels()[0]).toContain(' repos/bosstkd/math-enfant/branches/main/protection ');
+  });
+
+  it('refuse un dépôt non GitHub', () => {
+    const sim = simuler({ gh });
+    const r = executer('scripts/proteger-branche-main.sh', ['pas un depot'], { bin: sim.bin, cwd: dossierTemporaire() });
+    expect(r.status).toBe(1);
+    expect(sim.appels()).toEqual([]);
+  });
+});
+
+describe('.githooks/pre-push (garde-fou local)', () => {
+  const g = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const identite = ['-c', 'user.name=Test', '-c', 'user.email=test@exemple.invalid'];
+
+  function depots() {
+    const d = dossierTemporaire();
+    const distant = join(d, 'distant.git');
+    const local = join(d, 'local');
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', distant]);
+    execFileSync('git', ['init', '-q', '-b', 'main', local]);
+    g(local, 'remote', 'add', 'origin', distant);
+    g(local, 'config', 'core.hooksPath', join(racine, '.githooks'));
+    g(local, ...identite, 'commit', '-q', '--allow-empty', '-m', 'un');
+    g(local, 'push', '-q', 'origin', 'main');
+    return { local, distant };
+  }
+  const pousser = (cwd, ...args) => spawnSync('git', ['push', '-q', ...args], { cwd, encoding: 'utf8' });
+
+  it('laisse passer un envoi normal (avance rapide)', () => {
+    const { local } = depots();
+    g(local, ...identite, 'commit', '-q', '--allow-empty', '-m', 'deux');
+    expect(pousser(local, 'origin', 'main').status).toBe(0);
+  });
+
+  it('refuse un push --force qui réécrit main', () => {
+    const { local, distant } = depots();
+    const avant = g(distant, 'rev-parse', 'main');
+    g(local, ...identite, 'commit', '-q', '--amend', '--allow-empty', '-m', 'réécrit');
+    const r = pousser(local, '--force', 'origin', 'main');
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/push --force interdit/);
+    expect(g(distant, 'rev-parse', 'main')).toBe(avant);
+  });
+
+  it('refuse la suppression de main', () => {
+    const { local } = depots();
+    const r = pousser(local, 'origin', ':main');
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/suppression de main refusée/);
+  });
+
+  it('n’entrave pas le push --force sur une autre branche', () => {
+    const { local } = depots();
+    g(local, 'checkout', '-q', '-b', 'travail');
+    g(local, 'push', '-q', 'origin', 'travail');
+    g(local, ...identite, 'commit', '-q', '--amend', '--allow-empty', '-m', 'réécrit');
+    expect(pousser(local, '--force', 'origin', 'travail').status).toBe(0);
+  });
+});
