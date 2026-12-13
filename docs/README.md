@@ -17,6 +17,9 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 
 ## Sommaire
 
+Le fichier `README.md` à la racine du dépôt résume le projet et son lancement rapide avec Docker Compose.
+
+
 - [Guide utilisateur](01-guide-utilisateur.md) : utilisation de l'application pas à pas.
 - [Installation](02-installation.md) : prérequis, configuration, démarrage, déploiement et sauvegarde.
 - [Architecture](03-architecture.md) : composants, données et choix techniques.

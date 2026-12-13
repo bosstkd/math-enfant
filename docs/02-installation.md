@@ -58,9 +58,16 @@ Ce script installe les dépendances, lance tous les tests (Vitest) du serveur et
 
 ## Démarrage avec Docker Compose
 
+À partir d'un clone du dépôt (même procédure que dans le `README.md` racine) :
+
 ```bash
+git clone https://github.com/bosstkd/math-enfant.git
+cd math-enfant
+cp .env.example .env
 docker compose up --build
 ```
+
+Ne publiez jamais le fichier `.env`.
 
 L'application est alors disponible sur `http://localhost:8080`. Trois services sont lancés :
 

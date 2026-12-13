@@ -48,4 +48,5 @@ Application web éducative (maths, enfants 6–10 ans), entièrement en françai
 - Serveur : `cd server && npm ci && npm test` ; `MONGODB_URI=... npm start`.
 
 ## Docs
+`README.md` racine : présentation courte (objectif 2–3 lignes, technologies, pré-requis, lancement `git clone` → `cp .env.example .env` → `docker compose up --build`, URL `http://localhost:8080`, tests, rappel `.env`) ; cohérence avec `docker-compose.yml` / `package.json` et absence de lien tiers testées par `server/test/readme.test.js`.
 `docs/` (README, guide utilisateur, installation, architecture, API) — à maintenir à chaque story.
