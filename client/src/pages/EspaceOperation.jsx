@@ -3,7 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import Exercice from '../components/Exercice.jsx';
 import IconeOperation from '../components/IconeOperation.jsx';
 import { trouverOperation } from '../data/operations.js';
-import { NIVEAU_MAX } from '../logique/progression.js';
+import Etoiles from '../components/Etoiles.jsx';
 import { enregistrerNiveau, niveauLocal, synchroniserNiveaux } from '../services/progression.js';
 
 // Espace d'une opération : série d'exercices au niveau atteint par l'enfant (1 à 3).
@@ -31,7 +31,7 @@ function Espace({ operation }) {
 
   function finSerie(bilan) {
     setNiveau((n) => Math.max(n, bilan.niveau));
-    enregistrerNiveau(operation.id, bilan.niveau);
+    enregistrerNiveau(operation.id, bilan.niveau, { niveau: bilan.niveauSerie, bonnes: bilan.bonnes });
   }
 
   return (
@@ -43,21 +43,8 @@ function Espace({ operation }) {
         <IconeOperation operation={operation} taille={96} />
         <span>{operation.libelle}</span>
       </h1>
-      <IndicateurNiveau niveau={niveau} />
+      <Etoiles niveau={niveau} />
       <Exercice operation={operation} niveau={niveau} onFinSerie={finSerie} />
     </main>
-  );
-}
-
-// Niveau sous forme d'étoiles (pleines jusqu'au niveau atteint).
-function IndicateurNiveau({ niveau }) {
-  return (
-    <p className="niveau" role="img" aria-label={`Niveau ${niveau} sur ${NIVEAU_MAX}`} data-testid="niveau">
-      {Array.from({ length: NIVEAU_MAX }, (_, i) => (
-        <span key={i} aria-hidden="true" className={`niveau__etoile${i < niveau ? ' niveau__etoile--pleine' : ''}`}>
-          ★
-        </span>
-      ))}
-    </p>
   );
 }

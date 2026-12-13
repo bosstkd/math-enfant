@@ -79,3 +79,16 @@ describe('Correction', () => {
     expect(regle('.illustration__groupe')['max-width']).toBe('100%');
   });
 });
+
+describe('Tableau de progression', () => {
+  it('le bouton « Mes progrès » mesure au moins 64×64 px', () => {
+    const bouton = regle('.bouton-progres');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+  });
+
+  it('une seule colonne souple : pas de défilement horizontal à 360 px', () => {
+    expect(regle('.tableau-progression')['grid-template-columns']).toBe('minmax(0, 1fr)');
+    expect(regle('.tableau-progression__ligne')['grid-template-columns']).toBe('auto minmax(0, 1fr)');
+  });
+});

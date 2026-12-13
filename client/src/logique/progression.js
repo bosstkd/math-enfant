@@ -40,3 +40,45 @@ export const BOUTONS_FIN = {
   continue: 'Rejouer',
   rejouer: 'Rejouer',
 };
+
+// Tableau de progression : état d'une notion (une opération) d'après sa dernière série.
+// 'acquise' si la dernière série est réussie à 4 sur 5 ou plus, 'a-revoir' sinon, 'a-decouvrir' si jamais jouée.
+export const SEUIL_ACQUISE = SEUIL_MONTEE;
+export const TAILLE_SERIE = 5;
+
+export function etatNotion(serie) {
+  if (!serie) return 'a-decouvrir';
+  return serie.bonnes >= SEUIL_ACQUISE ? 'acquise' : 'a-revoir';
+}
+
+// Ramène une série enregistrée à { niveau, bonnes, le } ou null si illisible.
+export function serieValide(serie) {
+  if (!serie || typeof serie !== 'object') return null;
+  const bonnes = Number(serie.bonnes);
+  if (!Number.isInteger(bonnes) || bonnes < 0 || bonnes > TAILLE_SERIE) return null;
+  const n = Number(serie.niveau);
+  if (!Number.isInteger(n) || n < NIVEAU_MIN || n > NIVEAU_MAX) return null;
+  const le = typeof serie.le === 'string' && !Number.isNaN(Date.parse(serie.le)) ? serie.le : null;
+  return { niveau: n, bonnes, le };
+}
+
+// La plus récente de deux séries (date `le`) ; une série datée l'emporte sur une série sans date.
+export function serieLaPlusRecente(a, b) {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  const ta = a.le ? Date.parse(a.le) : -Infinity;
+  const tb = b.le ? Date.parse(b.le) : -Infinity;
+  return tb > ta ? b : a;
+}
+
+// Libellés courts affichés à l'enfant (aucun mot négatif).
+export const LIBELLES_NOTION = {
+  acquise: 'Acquis',
+  'a-revoir': 'À revoir',
+  'a-decouvrir': 'À découvrir',
+};
+export const ICONES_NOTION = {
+  acquise: '✅',
+  'a-revoir': '🔁',
+  'a-decouvrir': '🌱',
+};

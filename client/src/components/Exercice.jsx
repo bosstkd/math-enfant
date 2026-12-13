@@ -2,14 +2,15 @@ import { useState } from 'react';
 import Feedback from './Feedback.jsx';
 import Mascotte from './Mascotte.jsx';
 import { genererSerie } from '../logique/generateur.js';
-import { BOUTONS_FIN, MESSAGES_FIN, bilanSerie } from '../logique/progression.js';
+import { BOUTONS_FIN, MESSAGES_FIN, bilanSerie, niveauValide } from '../logique/progression.js';
 
 export const MESSAGE_DEBUT = 'Trouve la bonne réponse !';
 
 // Série de 5 calculs : l'enfant touche une des 3 réponses, reçoit une correction encourageante
 // (<Feedback>), puis réessaie ou passe au calcul suivant. Aucun score d'erreurs n'est affiché.
 // Pas de chronomètre : on avance uniquement au rythme de l'enfant.
-// Fin de série : bilan (calculs réussis du premier coup) → `onFinSerie({ niveau, issue, bonnes })`.
+// Fin de série : bilan (calculs réussis du premier coup) → `onFinSerie({ niveau, issue, bonnes, niveauSerie })`
+// (`niveau` = niveau retenu après la série, `niveauSerie` = niveau auquel la série a été jouée).
 // La série suivante utilise la propriété `niveau` en vigueur (mise à jour par le parent).
 export default function Exercice({ operation, niveau = 1, aleatoire = Math.random, onReponse, onFinSerie }) {
   const [serie, setSerie] = useState(() => genererSerie(operation.id, niveau, aleatoire));
@@ -37,7 +38,7 @@ export default function Exercice({ operation, niveau = 1, aleatoire = Math.rando
     setIndex(index + 1);
     if (index + 1 >= serie.length) {
       const bonnes = premiers.filter(Boolean).length;
-      const resultat = { ...bilanSerie(niveau, bonnes), bonnes };
+      const resultat = { ...bilanSerie(niveau, bonnes), bonnes, niveauSerie: niveauValide(niveau) };
       setBilan(resultat);
       onFinSerie?.(resultat);
     }

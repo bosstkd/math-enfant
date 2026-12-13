@@ -348,3 +348,88 @@ body {
   font-size: 4rem;
   text-align: center;
 }
+
+/* Accueil : accès au tableau de progression. */
+.bouton-progres {
+  min-width: 64px;
+  min-height: 64px;
+  padding: 8px 24px;
+  border: none;
+  border-radius: 32px;
+  background: #8338ec;
+  color: #fff;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+  touch-action: manipulation;
+}
+
+.bouton-progres:focus-visible {
+  outline: 4px solid #3d2c1e;
+  outline-offset: 3px;
+}
+
+/* Tableau de progression : une carte par opération (icône, nom, étoiles, état de la notion). */
+.tableau-progression {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.tableau-progression__ligne {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 12px;
+  background: #fff;
+  border-left: 8px solid var(--couleur);
+  border-radius: 20px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+.tableau-progression__ligne .icone-operation {
+  grid-row: span 3;
+}
+
+.tableau-progression__libelle {
+  font-size: 1.25rem;
+  font-weight: bold;
+  color: #3d2c1e;
+  overflow-wrap: anywhere;
+}
+
+.tableau-progression__etoiles {
+  text-align: left;
+  font-size: 1.75rem;
+}
+
+.notion {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: 16px;
+  font-size: 1.125rem;
+  font-weight: bold;
+}
+
+.notion--acquise {
+  background: #d8f5dd;
+  color: #1f6b2c;
+}
+
+.notion--a-revoir {
+  background: #fff0c2;
+  color: #7a5200;
+}
+
+.notion--a-decouvrir {
+  background: #ece4ff;
+  color: #4b2a8a;
+}

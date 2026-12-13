@@ -1,5 +1,5 @@
 import { OPERATIONS } from '../data/operations.js';
-import { NIVEAU_MIN, niveauValide } from '../logique/progression.js';
+import { NIVEAU_MIN, niveauValide, serieLaPlusRecente, serieValide } from '../logique/progression.js';
 
 // Progression de l'enfant, par profil anonyme et par opération.
 // - Le profil est un identifiant aléatoire (UUID) gardé dans le navigateur : aucun nom, aucune donnée personnelle.
@@ -8,6 +8,7 @@ import { NIVEAU_MIN, niveauValide } from '../logique/progression.js';
 
 export const CLE_PROFIL = 'maths-en-jouant.profil';
 export const CLE_NIVEAUX = 'maths-en-jouant.niveaux';
+export const CLE_SERIES = 'maths-en-jouant.series'; // dernière série par opération : { niveau, bonnes, le }
 
 // Chemin relatif au préfixe de l'application (BASE_HREF), jamais d'URL absolue.
 const BASE_API = `${import.meta.env.BASE_URL}api`;
@@ -80,30 +81,65 @@ function retenirLocal(operation, niveau) {
   return retenu;
 }
 
-const urlProgression = (profil) => `${BASE_API}/profils/${profil}/progression`;
-
-// Récupère les niveaux enregistrés sur le serveur et les fusionne avec ceux du navigateur.
-// En cas d'échec réseau, renvoie simplement les niveaux locaux.
-export async function synchroniserNiveaux() {
+// Dernière série jouée pour chaque opération (null si jamais jouée).
+export function seriesLocales() {
+  let brut = {};
   try {
-    const rep = await fetch(urlProgression(obtenirProfil()), { headers: { Accept: 'application/json' } });
-    if (!rep.ok) return niveauxLocaux();
-    const { niveaux = {} } = await rep.json();
-    for (const op of OPERATIONS) if (niveaux[op.id] != null) retenirLocal(op.id, niveaux[op.id]);
+    brut = JSON.parse(lire(CLE_SERIES) ?? '{}') ?? {};
   } catch {
-    // hors ligne ou API indisponible : on continue avec les niveaux locaux
+    brut = {};
   }
-  return niveauxLocaux();
+  return Object.fromEntries(OPERATIONS.map((op) => [op.id, serieValide(brut[op.id])]));
 }
 
-// Enregistre le niveau atteint (localement tout de suite, puis sur le serveur).
-export async function enregistrerNiveau(operation, niveau) {
+// Garde la plus récente des deux séries ; `remplacer` : la série vient d'être jouée, elle remplace la précédente.
+function retenirSerie(operation, serie, remplacer = false) {
+  const series = seriesLocales();
+  const nouvelle = serieValide(serie);
+  const retenue = remplacer && nouvelle ? nouvelle : serieLaPlusRecente(series[operation], nouvelle);
+  ecrire(CLE_SERIES, JSON.stringify({ ...series, [operation]: retenue }));
+  return retenue;
+}
+
+export const progressionLocale = () => ({ niveaux: niveauxLocaux(), series: seriesLocales() });
+
+const urlProgression = (profil) => `${BASE_API}/profils/${profil}/progression`;
+
+// Récupère la progression enregistrée sur le serveur et la fusionne avec celle du navigateur
+// (niveau : le plus haut ; dernière série : la plus récente). En cas d'échec réseau, renvoie la progression locale.
+export async function synchroniserProgression() {
+  try {
+    const rep = await fetch(urlProgression(obtenirProfil()), { headers: { Accept: 'application/json' } });
+    if (!rep.ok) return progressionLocale();
+    const { niveaux = {}, series = {} } = (await rep.json()) ?? {};
+    for (const op of OPERATIONS) {
+      if (niveaux?.[op.id] != null) retenirLocal(op.id, niveaux[op.id]);
+      if (series?.[op.id] != null) retenirSerie(op.id, series[op.id]);
+    }
+  } catch {
+    // hors ligne ou API indisponible : on continue avec la progression locale
+  }
+  return progressionLocale();
+}
+
+export async function synchroniserNiveaux() {
+  return (await synchroniserProgression()).niveaux;
+}
+
+// Enregistre le niveau atteint et, si fourni, le bilan de la série jouée `{ niveau, bonnes }`
+// (localement tout de suite, puis sur le serveur).
+export async function enregistrerNiveau(operation, niveau, serie) {
   const retenu = retenirLocal(operation, niveau);
+  const corps = { niveau: retenu };
+  if (serie) {
+    retenirSerie(operation, { ...serie, le: new Date().toISOString() }, true);
+    corps.serie = { niveau: serie.niveau, bonnes: serie.bonnes };
+  }
   try {
     await fetch(`${urlProgression(obtenirProfil())}/${operation}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ niveau: retenu }),
+      body: JSON.stringify(corps),
     });
   } catch {
     // sera renvoyé à la prochaine fin de série (le serveur garde le maximum)

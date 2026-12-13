@@ -45,7 +45,7 @@ describe('Progression de niveau adaptative', () => {
     expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).addition).toBe(2);
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
     expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/addition`);
-    expect(JSON.parse(put[1].body)).toEqual({ niveau: 2 });
+    expect(JSON.parse(put[1].body)).toEqual({ niveau: 2, serie: { niveau: 1, bonnes: 4 } });
 
     await utilisateur.click(screen.getByRole('button', { name: 'Continuer' }));
     expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
@@ -108,5 +108,28 @@ describe('Progression de niveau adaptative', () => {
     rendreApp('/operation/multiplication');
     expect(await screen.findByRole('img', { name: 'Niveau 3 sur 3' })).toBeInTheDocument();
     expect(fetch.mock.calls[0][0]).toBe(`/api/profils/${obtenirProfil()}/progression`);
+  });
+});
+
+describe('Tableau de progression après une série', () => {
+  async function jouerPuisVoir(bonnes) {
+    const utilisateur = userEvent.setup();
+    const espace = rendreApp('/operation/addition');
+    await jouerSerie(utilisateur, bonnes);
+    espace.unmount();
+    rendreApp('/progression');
+    const ligne = screen.getByTestId('progres-addition');
+    return {
+      etoiles: within(ligne).getByRole('img').getAttribute('aria-label'),
+      etat: ligne.querySelector('.notion').dataset.etat,
+    };
+  }
+
+  it('4 sur 5 : niveau 2 et notion acquise', async () => {
+    expect(await jouerPuisVoir(4)).toEqual({ etoiles: 'Niveau 2 sur 3', etat: 'acquise' });
+  });
+
+  it('3 sur 5 : niveau 1 et notion à revoir', async () => {
+    expect(await jouerPuisVoir(3)).toEqual({ etoiles: 'Niveau 1 sur 3', etat: 'a-revoir' });
   });
 });

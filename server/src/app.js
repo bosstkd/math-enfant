@@ -1,5 +1,5 @@
 import express from 'express';
-import { niveauValide, operationValide, profilValide } from './progression.js';
+import { niveauValide, operationValide, profilValide, serieValide } from './progression.js';
 
 // Crée l'application Express.
 // - `etatBase` renvoie true si MongoDB est joignable.
@@ -38,7 +38,7 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
-      res.json({ profilId, niveaux: await depot.lire(profilId) });
+      res.json({ profilId, ...(await depot.lire(profilId)) });
     } catch (err) {
       next(err);
     }
@@ -49,10 +49,14 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     if (!operationValide(operation)) return res.status(400).json({ erreur: 'Opération inconnue' });
     const niveau = req.body?.niveau;
     if (!niveauValide(niveau)) return res.status(400).json({ erreur: 'Niveau invalide (entier de 1 à 3)' });
+    const serie = req.body?.serie;
+    if (serie !== undefined && !serieValide(serie)) {
+      return res.status(400).json({ erreur: 'Série invalide ({ niveau: 1 à 3, bonnes: 0 à 5 })' });
+    }
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
-      res.json({ profilId, operation, niveau: await depot.enregistrer(profilId, operation, niveau) });
+      res.json({ profilId, operation, niveau: await depot.enregistrer(profilId, operation, niveau, serie) });
     } catch (err) {
       next(err);
     }

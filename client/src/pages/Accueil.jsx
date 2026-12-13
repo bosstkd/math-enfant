@@ -26,6 +26,9 @@ export default function Accueil() {
           </button>
         ))}
       </nav>
+      <button type="button" className="bouton-progres" onClick={() => naviguer('/progression')}>
+        <span aria-hidden="true">⭐</span> Mes progrès
+      </button>
     </main>
   );
 }

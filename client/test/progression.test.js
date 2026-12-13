@@ -5,8 +5,12 @@ import {
   MESSAGES_FIN,
   NIVEAU_MAX,
   NIVEAU_MIN,
+  LIBELLES_NOTION,
   bilanSerie,
+  etatNotion,
   niveauValide,
+  serieLaPlusRecente,
+  serieValide,
 } from '../src/logique/progression.js';
 import { NIVEAUX } from '../src/logique/generateur.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
@@ -60,5 +64,41 @@ describe('Règle de passage de niveau', () => {
       expect(MESSAGES_FIN[issue].length).toBeLessThanOrEqual(40);
       expect(BOUTONS_FIN[issue].split(' ').length).toBeLessThanOrEqual(2);
     }
+  });
+});
+
+describe('État des notions (tableau de progression)', () => {
+  it('acquise à 4 sur 5 ou plus, à revoir en dessous, à découvrir si jamais jouée', () => {
+    expect(etatNotion({ niveau: 1, bonnes: 4 })).toBe('acquise');
+    expect(etatNotion({ niveau: 3, bonnes: 5 })).toBe('acquise');
+    expect(etatNotion({ niveau: 2, bonnes: 3 })).toBe('a-revoir');
+    expect(etatNotion({ niveau: 1, bonnes: 0 })).toBe('a-revoir');
+    expect(etatNotion(null)).toBe('a-decouvrir');
+  });
+
+  it('libellés courts (1–2 mots) sans mot négatif', () => {
+    for (const l of Object.values(LIBELLES_NOTION)) {
+      expect(l).not.toMatch(MOTS_NEGATIFS);
+      expect(l.split(/\s+/).length).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it('serieValide : bornes et date', () => {
+    expect(serieValide({ niveau: 2, bonnes: 5, le: '2026-12-01T10:00:00Z' })).toEqual({ niveau: 2, bonnes: 5, le: '2026-12-01T10:00:00Z' });
+    expect(serieValide({ niveau: 2, bonnes: 3, le: 'hier' })).toEqual({ niveau: 2, bonnes: 3, le: null });
+    expect(serieValide({ niveau: 4, bonnes: 3 })).toBeNull();
+    expect(serieValide({ niveau: 1, bonnes: 6 })).toBeNull();
+    expect(serieValide({ niveau: 1, bonnes: 1.5 })).toBeNull();
+    expect(serieValide(null)).toBeNull();
+  });
+
+  it('serieLaPlusRecente : compare les dates', () => {
+    const vieille = { niveau: 1, bonnes: 5, le: '2026-12-01T10:00:00Z' };
+    const recente = { niveau: 1, bonnes: 2, le: '2026-12-02T10:00:00Z' };
+    expect(serieLaPlusRecente(vieille, recente)).toBe(recente);
+    expect(serieLaPlusRecente(recente, vieille)).toBe(recente);
+    expect(serieLaPlusRecente(null, vieille)).toBe(vieille);
+    expect(serieLaPlusRecente(vieille, null)).toBe(vieille);
+    expect(serieLaPlusRecente({ niveau: 1, bonnes: 1, le: null }, vieille)).toBe(vieille);
   });
 });

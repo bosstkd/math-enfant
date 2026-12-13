@@ -17,7 +17,7 @@ describe('Navigation vers les espaces des opérations', () => {
     const utilisateur = userEvent.setup();
     rendreApp('/operation/division');
     await utilisateur.click(screen.getByRole('button', { name: /accueil/i }));
-    expect(screen.getAllByRole('button')).toHaveLength(4);
+    expect(screen.getByRole('navigation', { name: 'Choisir une opération' })).toBeInTheDocument();
   });
 
   it("une opération inconnue renvoie à l'accueil", () => {

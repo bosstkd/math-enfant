@@ -21,6 +21,8 @@ La page d'accueil présente :
 | Multiplication | × | vert |
 | Division | ÷ | orange |
 
+Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas).
+
 Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté.
 
 ## Choisir une opération
@@ -83,6 +85,23 @@ Les calculs proposés selon le niveau :
 | Division | exacte, par 1 à 5 | exacte, par 2 à 7 | exacte, par 6 à 10 |
 
 Le résultat d'une soustraction n'est jamais négatif ; les multiplications vont de × 1 à × 10 ; les divisions tombent toujours juste (sans reste), avec un résultat de 1 à 10.
+
+## Voir mes progrès
+
+1. Sur la page d'accueil, touchez le bouton **« ⭐ Mes progrès »**.
+2. Pilou dit : « Regarde tous tes progrès ! ». En dessous, une carte par opération montre :
+   - le **niveau atteint** avec trois étoiles (les étoiles jaunes = niveau atteint) ;
+   - l'**état de la notion**, d'après la **dernière série** jouée dans cette opération :
+
+| Étiquette | Signification |
+| --- | --- |
+| ✅ Acquis | la dernière série a été réussie à 4 sur 5 ou plus (calculs réussis du premier coup) |
+| 🔁 À revoir | la dernière série a été réussie à moins de 4 sur 5 : c'est l'opération à travailler |
+| 🌱 À découvrir | aucune série n'a encore été jouée dans cette opération |
+
+3. Touchez **« Accueil »** pour revenir à la page d'accueil et choisir une opération.
+
+Le tableau ne montre que les progrès de l'enfant : aucun score, aucun classement, aucune comparaison avec d'autres enfants. Il est retenu de la même façon que les niveaux (dans le navigateur et sur le serveur).
 
 ## Revenir à l'accueil
 

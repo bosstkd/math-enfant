@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   CLE_NIVEAUX,
   CLE_PROFIL,
+  CLE_SERIES,
+  seriesLocales,
+  synchroniserProgression,
   enregistrerNiveau,
   niveauLocal,
   niveauxLocaux,
@@ -84,5 +87,54 @@ describe('Niveaux enregistrés', () => {
     } finally {
       espion.mockRestore();
     }
+  });
+});
+
+describe('Dernière série par opération', () => {
+  it('aucune série par défaut ; valeurs illisibles ignorées', () => {
+    expect(seriesLocales()).toEqual({ addition: null, soustraction: null, multiplication: null, division: null });
+    localStorage.setItem(CLE_SERIES, JSON.stringify({ addition: { niveau: 1, bonnes: 9 }, division: 'x' }));
+    expect(seriesLocales().addition).toBeNull();
+    localStorage.setItem(CLE_SERIES, 'pas du json');
+    expect(seriesLocales().addition).toBeNull();
+  });
+
+  it('enregistrerNiveau avec série : gardée localement (datée) et envoyée à l’API', async () => {
+    fetch.mockImplementation(() => reponseJson({ niveau: 2 }));
+    await enregistrerNiveau('addition', 2, { niveau: 1, bonnes: 4 });
+    expect(seriesLocales().addition).toMatchObject({ niveau: 1, bonnes: 4 });
+    expect(Number.isNaN(Date.parse(seriesLocales().addition.le))).toBe(false);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ niveau: 2, serie: { niveau: 1, bonnes: 4 } });
+  });
+
+  it('la dernière série remplace la précédente', async () => {
+    await enregistrerNiveau('addition', 2, { niveau: 1, bonnes: 5 });
+    await enregistrerNiveau('addition', 2, { niveau: 2, bonnes: 1 });
+    expect(seriesLocales().addition).toMatchObject({ niveau: 2, bonnes: 1 });
+  });
+
+  it('synchroniserProgression garde la série la plus récente (serveur ou navigateur)', async () => {
+    localStorage.setItem(
+      CLE_SERIES,
+      JSON.stringify({
+        addition: { niveau: 1, bonnes: 2, le: '2026-12-05T10:00:00.000Z' },
+        division: { niveau: 1, bonnes: 2, le: '2026-12-01T10:00:00.000Z' },
+      }),
+    );
+    fetch.mockImplementation(() =>
+      reponseJson({
+        niveaux: {},
+        series: {
+          addition: { niveau: 1, bonnes: 5, le: '2026-12-01T10:00:00.000Z' },
+          division: { niveau: 1, bonnes: 5, le: '2026-12-03T10:00:00.000Z' },
+          multiplication: { niveau: 1, bonnes: 4, le: '2026-12-03T10:00:00.000Z' },
+        },
+      }),
+    );
+    const { series } = await synchroniserProgression();
+    expect(series.addition.bonnes).toBe(2); // locale plus récente
+    expect(series.division.bonnes).toBe(5); // serveur plus récent
+    expect(series.multiplication.bonnes).toBe(4);
+    expect(series.soustraction).toBeNull();
   });
 });

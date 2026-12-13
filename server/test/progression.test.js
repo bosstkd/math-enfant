@@ -1,10 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
-import { COLLECTION, creerDepotMemoire, creerDepotMongo, niveauxParOperation } from '../src/progression.js';
+import {
+  COLLECTION,
+  creerDepotMemoire,
+  creerDepotMongo,
+  etatNotion,
+  niveauxParOperation,
+  progressionParOperation,
+} from '../src/progression.js';
 
 const PROFIL = '3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b';
 const AUTRE = '0a1b2c3d-4e5f-4a6b-9c8d-7e6f5a4b3c2d';
 const DEFAUT = { addition: 1, soustraction: 1, multiplication: 1, division: 1 };
+const SANS_SERIE = { addition: null, soustraction: null, multiplication: null, division: null };
+const A_DECOUVRIR = { addition: 'a-decouvrir', soustraction: 'a-decouvrir', multiplication: 'a-decouvrir', division: 'a-decouvrir' };
 
 let serveur;
 async function demarrer(options) {
@@ -22,7 +31,7 @@ describe('API de progression', () => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
     const rep = await fetch(`${url}/api/profils/${PROFIL}/progression`);
     expect(rep.status).toBe(200);
-    expect(await rep.json()).toEqual({ profilId: PROFIL, niveaux: DEFAUT });
+    expect(await rep.json()).toEqual({ profilId: PROFIL, niveaux: DEFAUT, series: SANS_SERIE, notions: A_DECOUVRIR });
   });
 
   it('enregistre le niveau par profil et par opération, puis le retrouve', async () => {
@@ -56,11 +65,45 @@ describe('API de progression', () => {
     ['niveau en texte', PROFIL, 'addition', { niveau: '2' }],
     ['niveau absent', PROFIL, 'addition', {}],
     ['JSON illisible', PROFIL, 'addition', '{niveau'],
+    ['série non objet', PROFIL, 'addition', { niveau: 2, serie: 4 }],
+    ['série : bonnes > 5', PROFIL, 'addition', { niveau: 2, serie: { niveau: 1, bonnes: 6 } }],
+    ['série : bonnes négatives', PROFIL, 'addition', { niveau: 2, serie: { niveau: 1, bonnes: -1 } }],
+    ['série : niveau absent', PROFIL, 'addition', { niveau: 2, serie: { bonnes: 4 } }],
   ])('PUT refusé (400) : %s', async (_cas, profil, operation, corps) => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
     const rep = await put(`${url}/api/profils/${profil}/progression/${operation}`, corps);
     expect(rep.status).toBe(400);
     expect((await rep.json()).erreur).toBeTruthy();
+  });
+
+  it('lecture de la progression : dernière série et notions acquises / à revoir', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const rep = await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 2, serie: { niveau: 1, bonnes: 4 } });
+    expect(rep.status).toBe(200);
+    await put(`${url}/api/profils/${PROFIL}/progression/division`, { niveau: 1, serie: { niveau: 1, bonnes: 5 } });
+    // la dernière série compte : 5/5 puis 3/5 → à revoir
+    await put(`${url}/api/profils/${PROFIL}/progression/division`, { niveau: 1, serie: { niveau: 1, bonnes: 3 } });
+
+    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    expect(lu.niveaux).toEqual({ ...DEFAUT, addition: 2 });
+    expect(lu.series.addition).toMatchObject({ niveau: 1, bonnes: 4 });
+    expect(Number.isNaN(Date.parse(lu.series.addition.le))).toBe(false);
+    expect(lu.series.division).toMatchObject({ niveau: 1, bonnes: 3 });
+    expect(lu.series.soustraction).toBeNull();
+    expect(lu.notions).toEqual({ addition: 'acquise', soustraction: 'a-decouvrir', multiplication: 'a-decouvrir', division: 'a-revoir' });
+    // aucun classement, aucune donnée d'un autre profil
+    expect(Object.keys(lu).sort()).toEqual(['niveaux', 'notions', 'profilId', 'series']);
+  });
+
+  it('PUT sans série : la dernière série connue est conservée', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 2 } });
+    await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 2 });
+    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    expect(lu.series.addition.bonnes).toBe(2);
+    expect(lu.niveaux.addition).toBe(2);
   });
 
   it('GET refusé (400) pour un identifiant de profil invalide', async () => {
@@ -113,6 +156,15 @@ describe('Modèle MongoDB de progression', () => {
     expect(maj.$set.misAJourLe).toBeInstanceOf(Date);
     expect(maj.$setOnInsert.creeLe).toBeInstanceOf(Date);
     expect(options).toEqual({ upsert: true, returnDocument: 'after' });
+    expect(maj.$set.derniereSerie).toBeUndefined();
+  });
+
+  it('enregistrer avec série : $set de la dernière série datée', async () => {
+    const col = fausseCollection();
+    await creerDepotMongo(fausseBase(col)).enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4 });
+    const [, maj] = col.findOneAndUpdate.mock.calls[0];
+    expect(maj.$set.derniereSerie).toMatchObject({ niveau: 1, bonnes: 4 });
+    expect(maj.$set.derniereSerie.le).toBeInstanceOf(Date);
   });
 
   it('lire : niveaux du profil, 1 par défaut, valeurs invalides ignorées', async () => {
@@ -121,8 +173,28 @@ describe('Modèle MongoDB de progression', () => {
       { operation: 'division', niveau: 7 },
       { operation: 'racine', niveau: 2 },
     ]);
-    expect(await creerDepotMongo(fausseBase(col)).lire(PROFIL)).toEqual({ ...DEFAUT, addition: 3 });
+    expect((await creerDepotMongo(fausseBase(col)).lire(PROFIL)).niveaux).toEqual({ ...DEFAUT, addition: 3 });
     expect(col.find.mock.calls[0][0]).toEqual({ profilId: PROFIL });
+  });
+
+  it('progressionParOperation : séries valides datées, notions calculées, séries invalides ignorées', () => {
+    const le = new Date('2026-12-01T10:00:00Z');
+    const p = progressionParOperation([
+      { operation: 'addition', niveau: 2, derniereSerie: { niveau: 1, bonnes: 5, le } },
+      { operation: 'multiplication', niveau: 1, derniereSerie: { niveau: 1, bonnes: 9, le } },
+    ]);
+    expect(p.series.addition).toEqual({ niveau: 1, bonnes: 5, le: le.toISOString() });
+    expect(p.series.multiplication).toBeNull();
+    expect(p.notions.addition).toBe('acquise');
+    expect(p.notions.multiplication).toBe('a-decouvrir');
+  });
+
+  it('etatNotion : acquise à 4 sur 5 ou plus, sinon à revoir', () => {
+    expect(etatNotion({ niveau: 1, bonnes: 4 })).toBe('acquise');
+    expect(etatNotion({ niveau: 3, bonnes: 5 })).toBe('acquise');
+    expect(etatNotion({ niveau: 1, bonnes: 3 })).toBe('a-revoir');
+    expect(etatNotion({ niveau: 1, bonnes: 0 })).toBe('a-revoir');
+    expect(etatNotion(null)).toBe('a-decouvrir');
   });
 
   it('niveauxParOperation : aucune donnée → niveau 1 partout', () => {
