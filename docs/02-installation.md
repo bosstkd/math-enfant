@@ -44,7 +44,7 @@ Changer ensuite de mot de passe se fait dans MongoDB (`db.changeUserPassword`) p
 ## Secrets et publication du code
 
 - Aucun mot de passe, jeton ni chaîne de connexion avec identifiants n'est écrit dans le dépôt : le code lit `process.env` (serveur) et la configuration Vite (client) ; les fichiers Compose utilisent des variables `${VAR}`.
-- Le fichier `.gitignore` exclut les dépendances (`node_modules/`), les résultats de build (`dist/`, `build/`, `coverage/`), les fichiers `.env` et `.env.*` (sauf `.env.example`) et les dossiers de données locales MongoDB (`/data/`, `/mongo-data/`, à la racine uniquement). Les fichiers `.dockerignore` excluent aussi les `.env` des images.
+- Le fichier `.gitignore` exclut les dépendances (`node_modules/`), les résultats de build (`dist/`, `build/`, `coverage/`), les fichiers `.env` et `.env.*` (sauf `.env.example`) et les dossiers de données locales MongoDB (`/data/`, `/mongo-data/`, à la racine uniquement). Le fichier `.dockerignore` (racine) exclut aussi des images les `.env`, les dépendances, les builds et `.git`.
 - Les données MongoDB sont stockées dans le volume Docker nommé `donnees-mongo`, jamais dans un dossier du dépôt.
 - Contrôle : `gitleaks detect --no-git --source .` (fichiers) et `gitleaks detect --source .` (historique Git) ne doivent remonter aucun secret. Ils sont lancés par la CI GitHub Actions et par `./devpilot-verify.sh` si `gitleaks` est installé ; le test `server/test/secrets.test.js` vérifie en plus ces règles à chaque exécution des tests.
 - Si un vrai secret est découvert (dans un fichier ou dans l'historique), prévenez l'équipe : il doit être considéré comme compromis, révoqué et remplacé par un nouveau ; le retirer du dépôt ne suffit pas.
@@ -125,6 +125,8 @@ L'application est alors disponible sur `http://localhost:8080`. Trois services s
 Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` attend que `mongo` réponde au `ping`, puis `web` attend que `api` soit prête (`node src/verifierSante.js` : `/api/sante` répond avec la base connectée — ou l'API seule si `MONGODB_URI` est vide). `docker compose ps` affiche l'état `healthy` de chaque service ; `docker compose up -d --wait` rend la main une fois tout prêt. L'API garde en plus ses essais de reconnexion (10 essais, toutes les 3 secondes).
 
 ## Déploiement sous un préfixe d'URL
+
+Les deux images (`client/Dockerfile`, `server/Dockerfile`) sont construites depuis la **racine du dépôt** (contexte `.`) : elles embarquent le référentiel commun `partage/`. Pour construire une image à la main : `docker build -f server/Dockerfile .` (depuis la racine).
 
 Le fichier `docker-compose.devpilot.yml` construit l'interface avec `BASE_HREF=/test/les-maths-en-jouant/`. Le proxy placé devant doit retirer ce préfixe avant de transmettre les requêtes au service `web` (port 8080). Pour un autre préfixe, modifiez l'argument de build `BASE_HREF`.
 

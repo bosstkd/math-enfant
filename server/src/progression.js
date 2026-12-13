@@ -7,11 +7,13 @@
 // `idsSeries` = identifiants des dernières séries reçues (100 au plus) : une série renvoyée (même `id`) n'est comptée qu'une fois.
 import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
+import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
-export const OPERATIONS = ['addition', 'soustraction', 'multiplication', 'division'];
+// Listes communes au client (source unique : partage/referentiel.js).
 // Notions suivies dans la progression : les quatre opérations + le jeu « Dizaines et unités » (`dizaines`).
 // Les réglages parent ne portent que sur OPERATIONS.
-export const NOTIONS = [...OPERATIONS, 'dizaines'];
+export const OPERATIONS = IDS_OPERATIONS;
+export const NOTIONS = IDS_NOTIONS;
 export const NIVEAU_MIN = 1;
 export const NIVEAU_MAX = 3;
 export const COLLECTION = 'progressions';

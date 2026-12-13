@@ -25,7 +25,7 @@ describe('Composant Feedback', () => {
     const illustration = screen.getByRole('img', { name: '3 et encore 4 : compte tout !' });
     const groupes = within(illustration).getAllByTestId('groupe');
     expect(groupes.map((g) => g.children.length)).toEqual([3, 4]);
-    expect(illustration.textContent).toContain('🍎');
+    expect(illustration.querySelectorAll('svg[data-dessin="pomme"]')).toHaveLength(7);
     expect(illustration.textContent).toContain('+');
     expect(screen.getByText('3 et encore 4 : compte tout !')).toBeInTheDocument();
     expect(screen.getByTestId('solution')).toHaveTextContent('3 + 4 = ?');
@@ -51,7 +51,7 @@ describe('Composant Feedback', () => {
     const { container } = render(<Feedback exercice={ex} correcte={false} />);
     const paquets = [...container.querySelectorAll('.illustration__paquet')];
     expect(paquets).toHaveLength(3);
-    expect(paquets.every((p) => p.dataset.valeur === '10' && p.textContent === '🍎10')).toBe(true);
+    expect(paquets.every((p) => p.dataset.valeur === '10' && p.textContent === '10' && p.querySelector('svg[data-dessin="pomme"]'))).toBe(true);
     expect(container.querySelectorAll('.illustration__objet')).toHaveLength(3 + 5);
   });
 
@@ -137,8 +137,21 @@ describe('Correction avec retenue (barres et cubes)', () => {
     expect(apres).toHaveAttribute('data-tour', '1');
   });
 
+  it('« Solution » rejoue l’animation d’elle-même (nouvelle scène, compteur « Revoir » remis à zéro)', async () => {
+    render(<Feedback exercice={retenueSous} correcte={false} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Revoir' }));
+    const indice = screen.getByTestId('retenue');
+    expect(indice).toHaveAttribute('data-tour', '1');
+    await userEvent.click(screen.getByRole('button', { name: 'Solution' }));
+    const solution = screen.getByTestId('retenue');
+    expect(solution).not.toBe(indice);
+    expect(indice.isConnected).toBe(false);
+    expect(solution).toHaveAttribute('data-tour', '0');
+    expect(solution).toHaveAccessibleName('52 − 17 = 35');
+  });
+
   it('petite boutique : addition de plusieurs articles avec retenue', () => {
-    const ex = { operation: 'addition', contexte: 'boutique', termes: [7, 6, 4], a: 7, b: 6, resultat: 17, objet: '🪙' };
+    const ex = { operation: 'addition', contexte: 'boutique', termes: [7, 6, 4], a: 7, b: 6, resultat: 17, objet: 'piece' };
     render(<Feedback exercice={ex} correcte={false} />);
     expect(within(screen.getByTestId('retenue')).getAllByTestId('assemblage')).toHaveLength(3);
   });

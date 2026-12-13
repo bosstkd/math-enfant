@@ -12,6 +12,7 @@ import {
   simulerApi,
   verifierMiseEnPage,
 } from './outils.js';
+import { hasardAvecRetenue } from './hasard.js';
 
 const ECRANS = [
   { nom: 'téléphone 360 px', viewport: { width: 360, height: 640 } },
@@ -82,14 +83,16 @@ for (const { nom, viewport } of ECRANS) {
       });
     }
 
-    // Hasard figé à 0,5 : 5 + 5 (addition) et 10 − 5 (soustraction), deux calculs avec retenue.
+    // Hasard figé à une valeur calculée avec le vrai générateur (e2e/hasard.js) : calcul avec retenue garanti.
     for (const [operation, type] of [['addition', 'regroupement'], ['soustraction', 'echange']]) {
       test(`${operation} avec retenue : barres et cubes animés, « Revoir », moins de 5 s`, async ({ page }) => {
-        await page.addInitScript(() => {
-          Math.random = () => 0.5;
-        });
+        const { valeur, exercice } = hasardAvecRetenue(operation, type);
+        await page.addInitScript((v) => {
+          Math.random = () => v;
+        }, valeur);
         await page.goto(`./operation/${operation}`);
         const bonne = await resultatAffiche(page);
+        expect(bonne).toBe(exercice.resultat);
         const reponses = page.getByRole('group', { name: 'Réponses' }).getByRole('button');
         const textes = await reponses.allTextContents();
         await reponses.nth(textes.findIndex((t) => Number(t) !== bonne)).click();
@@ -106,7 +109,12 @@ for (const { nom, viewport } of ECRANS) {
         await page.getByRole('button', { name: 'Revoir' }).click();
         await expect(scene).toHaveAttribute('data-tour', '1');
         await page.getByRole('button', { name: 'Solution' }).click();
-        await expect(page.getByTestId('retenue')).toBeVisible();
+        // La solution remonte la scène : l'animation repart d'elle-même (compteur « Revoir » remis à zéro).
+        await expect(page.getByTestId('retenue')).toHaveAttribute('data-tour', '0');
+        const animations = await page
+          .getByTestId('retenue')
+          .evaluate((s) => [s, ...s.querySelectorAll('*')].flatMap((el) => el.getAnimations()).length);
+        expect(animations).toBeGreaterThan(0);
         await verifierMiseEnPage(page, `${operation} avec retenue (solution)`);
       });
     }
@@ -232,6 +240,10 @@ for (const { nom, viewport } of ECRANS) {
       await expect(page.getByRole('heading', { name: 'Mon album' })).toBeVisible();
       await expect(page.getByRole('listitem')).toHaveCount(24);
       await expect(page.locator('[data-etat=obtenu]')).toHaveCount(3);
+      // Dessins SVG (pas d'émoji) : visibles et carrés, quelle que soit la police du système.
+      const dessin = await page.locator('[data-testid=autocollant-licorne] svg[data-dessin=licorne]').boundingBox();
+      expect(dessin.width).toBeGreaterThan(20);
+      expect(Math.abs(dessin.width - dessin.height)).toBeLessThan(1);
       await verifierMiseEnPage(page, 'mon album');
     });
 
@@ -256,6 +268,9 @@ for (const { nom, viewport } of ECRANS) {
       await verifierMiseEnPage(page, 'parent (question)');
       await deverrouillerParent(page);
       await expect(page.getByTestId('parent-addition')).toBeVisible();
+      // Jeu des dizaines : ligne en lecture seule (niveau et taux, sans case à cocher).
+      await expect(page.getByTestId('parent-dizaines')).toBeVisible();
+      await expect(page.getByTestId('parent-dizaines').getByRole('checkbox')).toHaveCount(0);
       await verifierMiseEnPage(page, 'parent (tableau)');
     });
   });

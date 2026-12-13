@@ -1,9 +1,11 @@
+# Construit depuis la racine du dépôt (contexte « . ») : l'interface importe le référentiel commun partage/.
 # Étape 1 : build de l'interface React
 FROM node:22-alpine AS build
-WORKDIR /app
-COPY package.json package-lock.json ./
+WORKDIR /app/client
+COPY client/package.json client/package-lock.json ./
 RUN npm ci
-COPY . .
+COPY partage /app/partage
+COPY client ./
 ARG BASE_HREF=/
 ENV BASE_HREF=${BASE_HREF}
 RUN npm run build
@@ -15,6 +17,6 @@ FROM nginx:1.27-alpine
 ENV API_HOTE=api \
     API_PORT=3000 \
     NGINX_ENVSUBST_FILTER=^API_
-COPY nginx.conf /etc/nginx/templates/default.conf.template
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY client/nginx.conf /etc/nginx/templates/default.conf.template
+COPY --from=build /app/client/dist /usr/share/nginx/html
 EXPOSE 8080

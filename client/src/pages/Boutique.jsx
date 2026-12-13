@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import Etoiles from '../components/Etoiles.jsx';
+import Dessin from '../components/Dessin.jsx';
 import Exercice from '../components/Exercice.jsx';
 import Partage from '../components/Partage.jsx';
 import PresentationJeu from '../components/PresentationJeu.jsx';
@@ -98,7 +99,7 @@ function Achat({ exercice, onRepondre }) {
         {exercice.articles.map((article, i) => (
           <li key={i} className="article" data-testid={`article-${article.id}`}>
             <span className="article__illustration" role="img" aria-label={article.nom}>
-              {article.illustration}
+              <Dessin nom={article.dessin} />
             </span>
             <span className="article__nom">{article.nom}</span>
             <span className="article__prix" data-testid="prix">

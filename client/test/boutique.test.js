@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
+  OBJET_ARGENT,
   ARTICLES,
   BILLETS,
   PIECES,
@@ -16,6 +17,7 @@ import {
   totalPlateau,
 } from '../src/logique/boutique.js';
 import { MORCEAUX_MAX, expliquer } from '../src/logique/feedback.js';
+import { DESSINS } from '../src/components/Dessin.jsx';
 
 const N = 2000;
 
@@ -38,7 +40,7 @@ describe('Petite boutique — catalogue et argent', () => {
     for (const a of ARTICLES) {
       expect(a.nom.length).toBeGreaterThan(0);
       expect(a.nom.split(' ')).toHaveLength(1);
-      expect(a.illustration).toMatch(/\p{Extended_Pictographic}/u);
+      expect(DESSINS[a.dessin], a.dessin).toBeTypeOf('function');
       expect(Number.isInteger(a.prix)).toBe(true);
       expect(a.prix).toBeGreaterThan(0);
       expect(a.prix).toBeLessThanOrEqual(100);
@@ -133,7 +135,7 @@ describe.each([1, 2, 3])('Petite boutique — niveau %i', (niveau) => {
         expect(niveau).toBe(1);
         expect(e.parts[0]).toBe(1);
         expect(e.unite).toBe('');
-        expect(e.objet).toBe(e.article.illustration);
+        expect(e.objet).toBe(e.article.dessin);
       } else {
         expect(e.nature).toBe('argent');
         expect(e.unite).toBe('€');
@@ -148,7 +150,7 @@ describe.each([1, 2, 3])('Petite boutique — niveau %i', (niveau) => {
         const x = expliquer(e);
         const morceaux = x.groupes.reduce((s, g) => s + g.morceaux.length, 0);
         expect(morceaux).toBeLessThanOrEqual(MORCEAUX_MAX);
-        expect(x.objet).toBe('🪙');
+        expect(x.objet).toBe(OBJET_ARGENT);
         expect(x.solution).toBe(`${e.termes ? e.termes.join(' + ') : `${e.a} − ${e.b}`} = ${e.resultat}`);
         expect(x.question).toBe(x.solution.replace(/\d+$/, '?'));
         expect(x.phrase).toContain(String(e.resultat));
@@ -165,7 +167,7 @@ describe.each([1, 2, 3])('Petite boutique — niveau %i', (niveau) => {
       const x = expliquer(e);
       expect(x.groupes.reduce((s, g) => s + g.morceaux.length, 0)).toBeLessThanOrEqual(MORCEAUX_MAX);
       expect(x.groupes).toHaveLength(e.a);
-      expect(x.objet).toBe('🪙');
+      expect(x.objet).toBe(OBJET_ARGENT);
       expect(x.phrase).toBe(`${Array(e.a).fill(e.b).join(' + ')} = ${e.resultat} €.`);
       expect(x.question).toBe(`${e.a} × ${e.b} = ?`);
       expect(x.solution).toBe(`${e.a} × ${e.b} = ${e.resultat}`);

@@ -6,25 +6,27 @@
 
 import { TAILLE_SERIE, propositions } from './generateur.js';
 import { niveauValide } from './progression.js';
+import { IDS_OPERATIONS } from '../../../partage/referentiel.js';
 
-export const OPERATIONS_BOUTIQUE = ['addition', 'soustraction', 'multiplication', 'division'];
+// La boutique est proposée pour les quatre opérations (référentiel commun partage/referentiel.js).
+export const OPERATIONS_BOUTIQUE = IDS_OPERATIONS;
 export const proposeBoutique = (operationId) => OPERATIONS_BOUTIQUE.includes(operationId);
 
-// Catalogue unique : nom court, illustration (emoji), prix en euros entiers.
+// Catalogue unique : nom court, dessin SVG (nom dans components/Dessin.jsx), prix en euros entiers.
 // Prix choisis pour que l'illustration de la correction reste lisible (≤ MORCEAUX_MAX éléments, testé).
 export const ARTICLES = [
-  { id: 'pomme', nom: 'Pomme', illustration: '🍎', prix: 1 },
-  { id: 'crayon', nom: 'Crayon', illustration: '✏️', prix: 2 },
-  { id: 'jus', nom: 'Jus', illustration: '🧃', prix: 3 },
-  { id: 'yoyo', nom: 'Yoyo', illustration: '🪀', prix: 4 },
-  { id: 'cahier', nom: 'Cahier', illustration: '📒', prix: 5 },
-  { id: 'gateau', nom: 'Gâteau', illustration: '🍰', prix: 6 },
-  { id: 'livre', nom: 'Livre', illustration: '📕', prix: 10 },
-  { id: 'peluche', nom: 'Peluche', illustration: '🧸', prix: 12 },
-  { id: 'ballon', nom: 'Ballon', illustration: '⚽', prix: 15 },
-  { id: 'robot', nom: 'Robot', illustration: '🤖', prix: 20 },
-  { id: 'trottinette', nom: 'Trottinette', illustration: '🛴', prix: 30 },
-  { id: 'guitare', nom: 'Guitare', illustration: '🎸', prix: 50 },
+  { id: 'pomme', nom: 'Pomme', dessin: 'pomme', prix: 1 },
+  { id: 'crayon', nom: 'Crayon', dessin: 'crayon', prix: 2 },
+  { id: 'jus', nom: 'Jus', dessin: 'jus', prix: 3 },
+  { id: 'yoyo', nom: 'Yoyo', dessin: 'yoyo', prix: 4 },
+  { id: 'cahier', nom: 'Cahier', dessin: 'cahier', prix: 5 },
+  { id: 'gateau', nom: 'Gâteau', dessin: 'part-de-gateau', prix: 6 },
+  { id: 'livre', nom: 'Livre', dessin: 'livre', prix: 10 },
+  { id: 'peluche', nom: 'Peluche', dessin: 'peluche', prix: 12 },
+  { id: 'ballon', nom: 'Ballon', dessin: 'ballon-de-foot', prix: 15 },
+  { id: 'robot', nom: 'Robot', dessin: 'robot', prix: 20 },
+  { id: 'trottinette', nom: 'Trottinette', dessin: 'trottinette', prix: 30 },
+  { id: 'guitare', nom: 'Guitare', dessin: 'guitare', prix: 50 },
 ];
 
 // Pièces et billets du porte-monnaie (euros).
@@ -40,8 +42,8 @@ export const plafond = (niveau) => PLAFONDS[niveauValide(niveau)];
 // Sommes données par l'enfant pour payer (soustraction), par niveau, toutes ≤ plafond.
 export const SOMMES_PAYEES = { 1: [5, 10, 20], 2: [20, 50], 3: [50, 100] };
 
-// Objet dessiné dans l'illustration de la correction.
-export const OBJET_ARGENT = '🪙';
+// Objet dessiné dans l'illustration de la correction (nom de dessin SVG).
+export const OBJET_ARGENT = 'piece';
 
 const entier = (min, max, al) => min + Math.floor(al() * (max - min + 1));
 const choisir = (liste, al) => liste[Math.min(liste.length - 1, Math.floor(al() * liste.length))];
@@ -199,7 +201,7 @@ function enonceDivision(niveau, al) {
     resultat: chacun,
     propositions: propositions(chacun, al),
     enonce: `${article?.id ?? 'argent'}:${total}/${enfants}`,
-    objet: article?.illustration ?? OBJET_ARGENT,
+    objet: article?.dessin ?? OBJET_ARGENT,
   };
 }
 

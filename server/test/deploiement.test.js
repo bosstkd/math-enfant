@@ -34,7 +34,7 @@ describe('nginx.conf (modèle)', () => {
 
   it('le Dockerfile installe le modèle et fixe les défauts api:3000 et le filtre API_', () => {
     const dockerfile = lire('client/Dockerfile');
-    expect(dockerfile).toMatch(/COPY nginx\.conf \/etc\/nginx\/templates\/default\.conf\.template/);
+    expect(dockerfile).toMatch(/COPY client\/nginx\.conf \/etc\/nginx\/templates\/default\.conf\.template/);
     expect(dockerfile).not.toMatch(/conf\.d\/default\.conf\s*$/m);
     expect(ENV_DOCKERFILE).toEqual({ API_HOTE: 'api', API_PORT: '3000', NGINX_ENVSUBST_FILTER: '^API_' });
   });
@@ -119,7 +119,11 @@ describe('docker-compose.devpilot.yml (environnement DevPilot)', () => {
   const { services } = parse(lire('docker-compose.devpilot.yml'));
 
   it('web : construit avec le préfixe, port 8080 exposé, aucun port publié', () => {
-    expect(services.web.build).toEqual({ context: './client', args: { BASE_HREF: '/test/les-maths-en-jouant/' } });
+    expect(services.web.build).toEqual({
+      context: '.',
+      dockerfile: 'client/Dockerfile',
+      args: { BASE_HREF: '/test/les-maths-en-jouant/' },
+    });
     expect(services.web.expose).toEqual(['8080']);
     for (const s of Object.values(services)) expect(s.ports).toBeUndefined();
   });
@@ -128,8 +132,20 @@ describe('docker-compose.devpilot.yml (environnement DevPilot)', () => {
 describe('Dockerfiles et contrôles de santé', () => {
   it('l’image api embarque src/ (donc src/verifierSante.js) et lance node', () => {
     const dockerfile = lire('server/Dockerfile');
-    expect(dockerfile).toMatch(/^COPY src \.\/src$/m);
-    expect(dockerfile).toMatch(/^WORKDIR \/app$/m);
+    expect(dockerfile).toMatch(/^COPY server\/src \.\/src$/m);
+    expect(dockerfile).toMatch(/^WORKDIR \/app\/server$/m);
+  });
+
+  it('référentiel commun : les deux images sont construites depuis la racine et embarquent partage/', () => {
+    // server/src importe ../../partage (→ /app/partage) ; client/src/data importe ../../../partage (build).
+    expect(lire('server/Dockerfile')).toMatch(/^COPY partage \/app\/partage$/m);
+    expect(lire('client/Dockerfile')).toMatch(/^COPY partage \/app\/partage$/m);
+    expect(lire('client/Dockerfile')).toMatch(/^WORKDIR \/app\/client$/m);
+    for (const fichier of COMPOSE) {
+      const { services } = parse(lire(fichier));
+      expect(services.web.build, fichier).toMatchObject({ context: '.', dockerfile: 'client/Dockerfile' });
+      expect(services.api.build, fichier).toEqual({ context: '.', dockerfile: 'server/Dockerfile' });
+    }
   });
 
   it('les deux images sont construites en plusieurs étapes', () => {

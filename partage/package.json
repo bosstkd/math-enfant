@@ -1,0 +1,6 @@
+{
+  "name": "les-maths-en-jouant-partage",
+  "private": true,
+  "description": "Référentiel commun au client et au serveur (identifiants des opérations, notions et autocollants).",
+  "type": "module"
+}

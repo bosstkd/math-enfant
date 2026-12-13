@@ -22,12 +22,12 @@ export const MESSAGES_ENCOURAGEMENT = [
   'Bonne idée de chercher ! Voyons ça.',
 ];
 
-// Objet dessiné dans l'illustration, par opération.
+// Objet dessiné dans l'illustration, par opération (nom de dessin SVG, voir components/Dessin.jsx).
 export const OBJETS = {
-  addition: '🍎',
-  soustraction: '🍪',
-  multiplication: '⭐',
-  division: '🍬',
+  addition: 'pomme',
+  soustraction: 'biscuit',
+  multiplication: 'etoile',
+  division: 'bonbon',
 };
 
 export function choisirMessage(correcte, aleatoire = Math.random) {

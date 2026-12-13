@@ -1,4 +1,6 @@
-// Un autocollant de l'album : pastille de couleur + illustration. `obtenu` faux → silhouette grise
+import Dessin from './Dessin.jsx';
+
+// Un autocollant de l'album : pastille de couleur + dessin SVG (<Dessin>). `obtenu` faux → silhouette grise
 // (emplacement à remplir), sans nom ni chiffre. `grand` : version agrandie (écran de gain).
 export default function Autocollant({ autocollant, obtenu = true, grand = false }) {
   const classes = ['autocollant', obtenu ? 'autocollant--obtenu' : 'autocollant--silhouette', grand ? 'autocollant--grand' : '']
@@ -13,7 +15,7 @@ export default function Autocollant({ autocollant, obtenu = true, grand = false 
       data-autocollant={autocollant.id}
     >
       <span className="autocollant__dessin" aria-hidden="true">
-        {autocollant.dessin}
+        <Dessin nom={autocollant.dessin} />
       </span>
     </span>
   );

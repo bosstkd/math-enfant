@@ -36,6 +36,9 @@ const FICHIERS_ATTENDUS = [
   'server/package-lock.json',
   'server/Dockerfile',
   'server/src/app.js',
+  'partage/package.json',
+  'partage/referentiel.js',
+  '.dockerignore',
   'server/src/index.js',
 ];
 

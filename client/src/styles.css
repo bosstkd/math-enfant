@@ -285,6 +285,15 @@ body {
   border-radius: 16px;
 }
 
+/* Dessins SVG (components/Dessin.jsx) : carré de 1em, taille réglée par le texte du parent. */
+.dessin {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+
 .illustration__objet {
   font-size: 1.5rem;
   line-height: 1;
@@ -558,6 +567,12 @@ body {
 .tableau-parent__choix input {
   width: 28px;
   height: 28px;
+}
+
+/* Ligne en lecture seule (jeu des dizaines) : aucune case, simple rappel. */
+.tableau-parent__note {
+  font-style: italic;
+  color: #6b5a4a;
 }
 
 /* Texte lu par les lecteurs d'écran seulement. */

@@ -39,10 +39,9 @@ describe('.gitignore racine', () => {
 });
 
 describe('.dockerignore', () => {
-  it.each(['client', 'server'])('%s exclut les fichiers .env du contexte de build', (module) => {
-    const regles = lireRacine(`${module}/.dockerignore`).split('\n');
-    expect(regles).toContain('.env');
-    expect(regles).toContain('.env.*');
+  it('racine (contexte de build des deux images) : exclut les .env, dépendances et .git', () => {
+    const regles = lireRacine('.dockerignore').split('\n');
+    for (const r of ['.env', '.env.*', '**/.env', '**/.env.*', '**/node_modules', '.git']) expect(regles).toContain(r);
   });
 });
 

@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { MESSAGE_AUTRE_QUESTION } from '../src/components/ControleParental.jsx';
+import { NOTE_DIZAINES } from '../src/components/TableauParent.jsx';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
 import { CLE_NIVEAUX, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES, operationsActivesLocales } from '../src/services/reglages.js';
@@ -75,6 +76,30 @@ describe('Consultation des progrès', () => {
     expect(within(ligne('division')).getByTestId('taux')).toHaveTextContent('40 %');
     expect(within(ligne('soustraction')).getByTestId('niveau')).toHaveTextContent('Niveau 1 sur 3');
     expect(within(ligne('soustraction')).getByTestId('taux')).toHaveTextContent('Pas encore pratiquée');
+  });
+
+  it('jeu « Dizaines et unités » : ligne en lecture seule avec niveau et taux, sans case à cocher', async () => {
+    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ dizaines: 2 }));
+    localStorage.setItem(CLE_TOTAUX, JSON.stringify({ dizaines: { bonnes: 9, exercices: 10 } }));
+    const utilisateur = await ouvrirModeParent();
+    await resoudre(utilisateur);
+    const lignes = within(screen.getByRole('list', { name: 'Progrès par opération' })).getAllByRole('listitem');
+    expect(lignes.map((l) => l.dataset.testid)).toEqual([
+      'parent-addition',
+      'parent-soustraction',
+      'parent-multiplication',
+      'parent-division',
+      'parent-dizaines',
+    ]);
+    const dizaines = screen.getByTestId('parent-dizaines');
+    expect(dizaines).toHaveTextContent('Dizaines et unités');
+    expect(within(dizaines).getByTestId('niveau')).toHaveTextContent('Niveau 2 sur 3');
+    expect(within(dizaines).getByTestId('taux')).toHaveTextContent('Bonnes réponses : 90 % (9 sur 10)');
+    expect(within(dizaines).getByTestId('note')).toHaveTextContent(NOTE_DIZAINES);
+    expect(within(dizaines).queryByRole('checkbox')).toBeNull();
+    expect(dizaines.dataset.reglable).toBe('false');
+    // Les 4 opérations gardent leur case ; les dizaines ne sont jamais envoyées dans les réglages.
+    expect(screen.getAllByRole('checkbox')).toHaveLength(4);
   });
 });
 

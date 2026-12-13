@@ -119,7 +119,7 @@ Pour les grands nombres, l'image reste lisible sur téléphone : chaque **dizain
 - **Addition** : les deux nombres en barres et cubes, puis **10 cubes se regroupent en une barre** (« Dix cubes font une barre de dix : regroupe-les ! ») ;
 - **Soustraction** : une **barre se transforme en 10 cubes**, puis les barres et cubes enlevés pâlissent (« Échange une barre contre dix cubes, puis enlève ! »).
 
-Le bouton **« Revoir »** rejoue l'animation autant de fois que souhaité. Cela vaut aussi pour la Petite boutique (addition et soustraction). Les calculs sans retenue gardent les objets à compter. Si l'appareil demande de réduire les animations, la scène s'affiche directement dans son état final.
+Le bouton **« Revoir »** rejoue l'animation autant de fois que souhaité ; en touchant **« Solution »**, l'animation repart aussi d'elle-même depuis le début. Cela vaut aussi pour la Petite boutique (addition et soustraction). Les calculs sans retenue gardent les objets à compter. Si l'appareil demande de réduire les animations, la scène s'affiche directement dans son état final.
 
 Ensuite, l'enfant choisit :
 
@@ -193,16 +193,16 @@ Cette question (lire des nombres écrits en lettres et additionner deux nombres 
 
 ### Consulter les progrès
 
-Une fois la question résolue, une carte par opération indique :
+Une fois la question résolue, une carte par opération, puis une carte « Dizaines et unités », indiquent :
 
 - le **niveau atteint** : « Niveau 2 sur 3 » ;
 - le **taux de bonnes réponses** : la part des calculs réussis du premier coup, sur toutes les séries jouées dans cette opération, par exemple « Bonnes réponses : 72 % (18 sur 25) ». Une opération jamais jouée indique « Pas encore pratiquée ».
 
-Le jeu « Dizaines et unités » n'a pas de carte dans l'espace parent : ses progrès se consultent dans « Mes progrès ».
+La carte « Dizaines et unités » se consulte seulement (niveau et taux de bonnes réponses) : elle n'a pas de case à cocher, car ce jeu est proposé automatiquement dès que l'addition ou la soustraction l'est (rappel affiché sur la carte).
 
 ### Choisir les opérations à travailler
 
-1. Sur chaque carte, la case **« Proposée à l'enfant »** est cochée quand l'opération apparaît sur la page d'accueil de l'enfant.
+1. Sur chaque carte d'opération, la case **« Proposée à l'enfant »** est cochée quand l'opération apparaît sur la page d'accueil de l'enfant.
 2. Décochez la case pour retirer l'opération : elle disparaît aussitôt de la page d'accueil (et son adresse renvoie à l'accueil). Cochez-la de nouveau pour la remettre.
 3. Il reste toujours au moins une opération : la case de la dernière opération proposée ne peut pas être décochée.
 

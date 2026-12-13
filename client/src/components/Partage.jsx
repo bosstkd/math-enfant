@@ -1,15 +1,16 @@
 import { useState } from 'react';
+import Dessin from './Dessin.jsx';
 import { Argent } from './PorteMonnaie.jsx';
 
-// Enfants illustrés (2 à 5 par partage), sans prénom.
-export const VISAGES = ['👧', '👦', '🧒', '👧🏽', '👦🏾'];
+// Enfants illustrés (2 à 5 par partage), sans prénom : noms de dessins SVG (components/Dessin.jsx).
+export const VISAGES = ['enfant-1', 'enfant-2', 'enfant-3', 'enfant-4', 'enfant-5'];
 
-// Une part dessinée : un article (emoji) ou une pièce / un billet.
+// Une part dessinée : un article (dessin SVG) ou une pièce / un billet.
 function DessinPart({ exercice, valeur, mini = false }) {
   if (exercice.nature === 'articles') {
     return (
       <span aria-hidden="true" className={mini ? 'part part--mini' : 'part'}>
-        {exercice.article.illustration}
+        <Dessin nom={exercice.article.dessin} />
       </span>
     );
   }
@@ -57,7 +58,7 @@ export default function Partage({ exercice, onRepondre }) {
         {Array.from({ length: exercice.enfants }, (_, enfant) => (
           <li key={enfant} className="partage__enfant" data-testid="enfant">
             <button type="button" className="bouton-enfant" aria-label={`Enfant ${enfant + 1}`} onClick={() => donner(enfant)}>
-              <span aria-hidden="true">{VISAGES[enfant]}</span>
+              <Dessin nom={VISAGES[enfant]} className="enfant__visage" />
             </button>
             <span className="partage__recu" data-testid="recu">
               {exercice.parts.map((valeur, i) =>

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { AUTOCOLLANTS, IDS_AUTOCOLLANTS } from '../src/data/autocollants.js';
+import { DESSINS } from '../src/components/Dessin.jsx';
 import {
   NOMBRE_AUTOCOLLANTS,
   ajouterAutocollant,
@@ -21,7 +22,7 @@ describe('Collection d’autocollants', () => {
     expect(new Set(IDS_AUTOCOLLANTS).size).toBe(24);
     for (const a of AUTOCOLLANTS) {
       expect(a.id).toMatch(/^[a-z-]+$/);
-      expect(a.dessin.length).toBeGreaterThan(0);
+      expect(DESSINS[a.dessin], a.id).toBeTypeOf('function');
       expect(a.nom.length).toBeGreaterThan(0);
       expect(a.couleur).toMatch(/^#[0-9a-f]{6}$/);
     }

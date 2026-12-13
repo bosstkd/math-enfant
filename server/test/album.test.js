@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AUTOCOLLANTS as AUTOCOLLANTS_CLIENT } from '../../client/src/data/autocollants.js';
+import { IDS_AUTOCOLLANTS } from '../../partage/referentiel.js';
 import { AUTOCOLLANTS, albumDepuis, attributionValide, autocollantValide } from '../src/album.js';
 import { creerApp } from '../src/app.js';
 import { creerDepotMemoire } from '../src/progression.js';
@@ -18,8 +19,9 @@ const put = (url, corps) =>
   fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
 
 describe('Album : modèle', () => {
-  it('mêmes 24 autocollants que le client', () => {
-    expect(AUTOCOLLANTS).toEqual(AUTOCOLLANTS_CLIENT.map((a) => a.id));
+  it('mêmes 24 autocollants que le client (référentiel commun, aucune liste recopiée)', () => {
+    expect(AUTOCOLLANTS).toBe(IDS_AUTOCOLLANTS);
+    expect(AUTOCOLLANTS_CLIENT.map((a) => a.id)).toEqual(IDS_AUTOCOLLANTS);
     expect(AUTOCOLLANTS).toHaveLength(24);
   });
 

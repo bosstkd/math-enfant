@@ -4,7 +4,8 @@
 services:
   web:
     build:
-      context: ./client
+      context: .
+      dockerfile: client/Dockerfile
       args:
         BASE_HREF: /test/les-maths-en-jouant/
     expose:
@@ -22,7 +23,9 @@ services:
       start_period: 10s
     restart: unless-stopped
   api:
-    build: ./server
+    build:
+      context: .
+      dockerfile: server/Dockerfile
     environment:
       PORT: ${PORT:-3000}
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}

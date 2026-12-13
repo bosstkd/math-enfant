@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Assemblage from './Assemblage.jsx';
+import Dessin from './Dessin.jsx';
 import CorrectionRetenue from './CorrectionRetenue.jsx';
 import Mascotte from './Mascotte.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
@@ -10,13 +11,13 @@ function Morceau({ objet, valeur, enleve }) {
   if (valeur === 1) {
     return (
       <span aria-hidden="true" className={`illustration__objet${classe}`}>
-        {objet}
+        <Dessin nom={objet} />
       </span>
     );
   }
   return (
     <span aria-hidden="true" className={`illustration__paquet${classe}`} data-valeur={valeur}>
-      {objet}
+      <Dessin nom={objet} />
       <span className="illustration__nombre">{valeur}</span>
     </span>
   );
@@ -54,7 +55,8 @@ export function Illustration({ explication, libelle = explication.solution }) {
 // Jeu « Dizaines et unités » (`explication.assemblage`) : le bon assemblage de barres et de cubes est dessiné
 // avec la solution (tout de suite si la réponse est juste), jamais pendant l'indice.
 // Addition / soustraction avec retenue (`explication.retenue`) : <CorrectionRetenue> (barres et cubes animés,
-// bouton « Revoir ») remplace les objets à compter, pendant l'indice comme avec la solution.
+// bouton « Revoir ») remplace les objets à compter, pendant l'indice comme avec la solution ; la scène est
+// remontée (`key`) à l'affichage de la solution, donc l'animation repart d'elle-même depuis le début.
 export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
   const [solutionVue, setSolutionVue] = useState(false);
@@ -68,7 +70,11 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
       {!correcte && (
         <>
           {explication.retenue && (
-            <CorrectionRetenue retenue={explication.retenue} libelle={indice ? explication.indice : explication.solution} />
+            <CorrectionRetenue
+              key={indice ? 'indice' : 'solution'}
+              retenue={explication.retenue}
+              libelle={indice ? explication.indice : explication.solution}
+            />
           )}
           {!explication.assemblage && !explication.retenue && (
             <Illustration explication={explication} libelle={indice ? explication.indice : explication.solution} />

@@ -3,12 +3,10 @@
 // creeLe, misAJourLe }. Chaque autocollant gagné (fin de série, choisi par le client) arrive avec un identifiant
 // d'attribution : un renvoi (réponse perdue) n'est compté qu'une fois. Aucun score n'est reçu ni stocké.
 
-// Identifiants des 24 autocollants (mêmes que client/src/data/autocollants.js, vérifié par les tests).
-export const AUTOCOLLANTS = [
-  'soleil', 'arc-en-ciel', 'etoile', 'lune', 'fusee', 'planete', 'chat', 'chien', 'lapin', 'panda', 'renard', 'tortue',
-  'papillon', 'coccinelle', 'poisson', 'dauphin', 'licorne', 'dinosaure', 'fleur', 'arbre', 'fraise', 'gateau', 'ballon',
-  'couronne',
-];
+// Identifiants des 24 autocollants : source unique partage/referentiel.js (commune avec le client).
+import { IDS_AUTOCOLLANTS } from '../../partage/referentiel.js';
+
+export const AUTOCOLLANTS = IDS_AUTOCOLLANTS;
 export const COLLECTION_ALBUMS = 'albums';
 export const IDS_ATTRIBUTIONS_GARDES = 100;
 

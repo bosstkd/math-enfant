@@ -13,6 +13,8 @@ export default defineConfig({
   base: normaliserBase(process.env.BASE_HREF),
   plugins: [react()],
   server: {
+    // Référentiel commun client/serveur (../partage) : lisible par le serveur de développement.
+    fs: { allow: ['.', '../partage'] },
     proxy: { '/api': `http://localhost:${Number(process.env.PORT) || 3000}` },
   },
   test: {
