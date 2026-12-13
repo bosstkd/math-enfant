@@ -18,7 +18,9 @@ Le champ `base` vaut `connectee` ou `indisponible`. Ce point d'accès sert aussi
 
 Renvoie la progression d'un profil anonyme (lecture du tableau de progression). `profilId` est un UUID v4 généré par le navigateur. Une opération sans enregistrement est au niveau 1, sans série.
 
-- `niveaux` : niveau atteint par opération (1 à 3).
+Les clés de `niveaux`, `series` et `totaux` sont les **notions** : les quatre opérations et `dizaines` (jeu « Dizaines et unités »).
+
+- `niveaux` : niveau atteint par notion (1 à 3).
 - `series` : dernière série jouée par opération (`niveau` de la série, `bonnes` = calculs réussis du premier coup sur 5, `le` = date ISO de réception par le serveur, indicative : le client ne la compare jamais à son horloge, il choisit la série d'après `totaux` et ses envois en attente), ou `null`.
 - `totaux` : cumul de toutes les séries par opération, `{ bonnes, exercices }` (`bonnes` = calculs réussis du premier coup ; 5 calculs par série) ; sert au taux de bonnes réponses de l'espace parent.
 L'état des notions (« Acquis », « À revoir », « À découvrir ») n'est pas renvoyé : l'interface le déduit de `series` (règle unique côté client).
@@ -30,25 +32,27 @@ Réponse `200` :
 ```json
 {
   "profilId": "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b",
-  "niveaux": { "addition": 2, "soustraction": 1, "multiplication": 1, "division": 3 },
+  "niveaux": { "addition": 2, "soustraction": 1, "multiplication": 1, "division": 3, "dizaines": 1 },
   "series": {
     "addition": { "niveau": 1, "bonnes": 4, "le": "2026-12-13T09:30:00.000Z" },
     "soustraction": null,
     "multiplication": null,
-    "division": { "niveau": 3, "bonnes": 2, "le": "2026-12-12T17:05:00.000Z" }
+    "division": { "niveau": 3, "bonnes": 2, "le": "2026-12-12T17:05:00.000Z" },
+    "dizaines": null
   },
   "totaux": {
     "addition": { "bonnes": 9, "exercices": 10 },
     "soustraction": { "bonnes": 0, "exercices": 0 },
     "multiplication": { "bonnes": 0, "exercices": 0 },
-    "division": { "bonnes": 2, "exercices": 5 }
+    "division": { "bonnes": 2, "exercices": 5 },
+    "dizaines": { "bonnes": 0, "exercices": 0 }
   }
 }
 ```
 
 ## PUT /api/profils/{profilId}/progression/{operation}
 
-Enregistre le niveau atteint pour une opération (`addition`, `soustraction`, `multiplication`, `division`) et, facultativement, le bilan de la série qui vient d'être jouée. Le serveur **recalcule la règle de passage** : le niveau n'est relevé que si la série fournie compte au moins 4 bonnes réponses sur 5 et a été jouée au niveau déjà enregistré (pas au-dessus) ; il passe alors au niveau suivant (3 au plus), sans dépasser le `niveau` envoyé. Sans série, ou avec une série insuffisante, le niveau enregistré est conservé (réponse `200`, pas d'erreur). Un niveau ne baisse jamais. La série fournie remplace la dernière série enregistrée (datée par le serveur) et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs).
+Enregistre le niveau atteint pour une notion (`addition`, `soustraction`, `multiplication`, `division` ou `dizaines`) et, facultativement, le bilan de la série qui vient d'être jouée. Le serveur **recalcule la règle de passage** : le niveau n'est relevé que si la série fournie compte au moins 4 bonnes réponses sur 5 et a été jouée au niveau déjà enregistré (pas au-dessus) ; il passe alors au niveau suivant (3 au plus), sans dépasser le `niveau` envoyé. Sans série, ou avec une série insuffisante, le niveau enregistré est conservé (réponse `200`, pas d'erreur). Un niveau ne baisse jamais. La série fournie remplace la dernière série enregistrée (datée par le serveur) et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs).
 
 Corps (`serie` facultatif : `niveau` entier 1–3, `bonnes` entier 0–5, `id` UUID v4 facultatif) :
 
@@ -81,7 +85,7 @@ Réponse `200` :
 
 ## PUT /api/profils/{profilId}/reglages
 
-Enregistre les opérations actives. La liste doit contenir **au moins une** opération connue, sans doublon ; elle est renvoyée dans l'ordre addition, soustraction, multiplication, division, avec la nouvelle `version` et la date d'enregistrement (`le`).
+Enregistre les opérations actives. La liste doit contenir **au moins une** des quatre opérations (`dizaines` n'en est pas une), sans doublon ; elle est renvoyée dans l'ordre addition, soustraction, multiplication, division, avec la nouvelle `version` et la date d'enregistrement (`le`).
 
 **Clé parent obligatoire** : en-tête `X-Cle-Parent` (64 caractères hexadécimaux, secret aléatoire créé et gardé par le navigateur du parent). La première clé reçue pour un profil le protège (seule son empreinte SHA-256 est stockée) ; toute modification ultérieure doit présenter la même clé. Connaître l'identifiant du profil ne suffit donc plus pour changer ses réglages.
 

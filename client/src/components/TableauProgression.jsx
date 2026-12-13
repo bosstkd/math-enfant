@@ -1,15 +1,15 @@
 import Etoiles from './Etoiles.jsx';
 import IconeOperation from './IconeOperation.jsx';
-import { OPERATIONS } from '../data/operations.js';
+import { NOTIONS } from '../data/operations.js';
 import { ICONES_NOTION, LIBELLES_NOTION, NIVEAU_MIN, etatNotion } from '../logique/progression.js';
 
-// Tableau de progression de l'enfant : pour chaque opération, le niveau atteint (étoiles)
+// Tableau de progression de l'enfant : pour chaque notion (4 opérations + « Dizaines et unités »), le niveau atteint (étoiles)
 // et l'état de la notion (acquise / à revoir / à découvrir). Uniquement ses propres progrès :
 // aucun classement, aucun score, aucune comparaison.
 export default function TableauProgression({ niveaux = {}, series = {} }) {
   return (
     <ul className="tableau-progression" aria-label="Mes progrès">
-      {OPERATIONS.map((op) => {
+      {NOTIONS.map((op) => {
         const etat = etatNotion(series[op.id]);
         return (
           <li key={op.id} className="tableau-progression__ligne" style={{ '--couleur': op.couleur }} data-testid={`progres-${op.id}`}>

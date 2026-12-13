@@ -138,3 +138,28 @@ describe('Petite boutique', () => {
     expect(regle('.partage__enfant')['min-width']).toBe('0');
   });
 });
+
+describe('Dizaines et unités', () => {
+  it('boutons du jeu (modes, réserve, pièces posées, compteurs) d’au moins 64×64 px', () => {
+    for (const s of ['.bouton-mode', '.bouton-reserve', '.bouton-piece', '.bouton-compteur']) {
+      expect(px(regle(s)['min-width']), s).toBeGreaterThanOrEqual(64);
+      expect(px(regle(s)['min-height']), s).toBeGreaterThanOrEqual(64);
+    }
+  });
+
+  it('les 3 modes et la réserve tiennent dans 360 px ; plateau et assemblage passent à la ligne', () => {
+    const padding = px(regle('.page').padding);
+    const modes = regle('.dizaines__modes');
+    expect(modes['grid-template-columns']).toBe('repeat(3, minmax(0, 1fr))');
+    expect((360 - 2 * padding - 2 * px(modes.gap)) / 3).toBeGreaterThanOrEqual(64);
+    const reserve = regle('.plateau-dizaines__reserve');
+    expect(reserve['grid-template-columns']).toBe('repeat(2, minmax(0, 1fr))');
+    expect(regle('.plateau-dizaines__zone')['flex-wrap']).toBe('wrap');
+    expect(regle('.assemblage')['flex-wrap']).toBe('wrap');
+    // compteur : libellé + bouton 64 + valeur 48 + bouton 64, marges et espaces compris
+    const compteur = regle('.compteur');
+    expect(compteur['grid-template-columns']).toBe('minmax(0, 1fr) 64px 48px 64px');
+    const fixe = 64 + 48 + 64 + 3 * px(compteur.gap) + 2 * px(compteur.padding);
+    expect(360 - 2 * padding - fixe).toBeGreaterThanOrEqual(100);
+  });
+});

@@ -12,10 +12,10 @@ import {
 
 const PROFIL = '3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b';
 const AUTRE = '0a1b2c3d-4e5f-4a6b-9c8d-7e6f5a4b3c2d';
-const DEFAUT = { addition: 1, soustraction: 1, multiplication: 1, division: 1 };
-const SANS_SERIE = { addition: null, soustraction: null, multiplication: null, division: null };
+const DEFAUT = { addition: 1, soustraction: 1, multiplication: 1, division: 1, dizaines: 1 };
+const SANS_SERIE = { addition: null, soustraction: null, multiplication: null, division: null, dizaines: null };
 const ZERO = { bonnes: 0, exercices: 0 };
-const SANS_TOTAUX = { addition: ZERO, soustraction: ZERO, multiplication: ZERO, division: ZERO };
+const SANS_TOTAUX = { addition: ZERO, soustraction: ZERO, multiplication: ZERO, division: ZERO, dizaines: ZERO };
 
 let serveur;
 async function demarrer(options) {
@@ -55,6 +55,17 @@ describe('API de progression', () => {
     expect(lu.niveaux).toEqual({ ...DEFAUT, addition: 2, division: 3 });
     const autre = await (await fetch(`${url}/api/profils/${AUTRE}/progression`)).json();
     expect(autre.niveaux).toEqual(DEFAUT);
+  });
+
+  it('notion « Dizaines et unités » : progression enregistrée comme une opération', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const rep = await put(`${url}/api/profils/${PROFIL}/progression/dizaines`, { niveau: 2, serie: { niveau: 1, bonnes: 5 } });
+    expect(rep.status).toBe(200);
+    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    expect(lu.niveaux.dizaines).toBe(2);
+    expect(lu.series.dizaines).toMatchObject({ niveau: 1, bonnes: 5 });
+    expect(lu.totaux.dizaines).toEqual({ bonnes: 5, exercices: 5 });
   });
 
   it('jamais de rétrogradation : un niveau plus bas est ignoré', async () => {

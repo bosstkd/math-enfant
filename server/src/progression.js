@@ -8,6 +8,9 @@
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
 
 export const OPERATIONS = ['addition', 'soustraction', 'multiplication', 'division'];
+// Notions suivies dans la progression : les quatre opérations + le jeu « Dizaines et unités » (`dizaines`).
+// Les réglages parent ne portent que sur OPERATIONS.
+export const NOTIONS = [...OPERATIONS, 'dizaines'];
 export const NIVEAU_MIN = 1;
 export const NIVEAU_MAX = 3;
 export const COLLECTION = 'progressions';
@@ -19,6 +22,7 @@ const FORMAT_PROFIL = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[
 
 export const profilValide = (id) => typeof id === 'string' && FORMAT_PROFIL.test(id);
 export const operationValide = (op) => OPERATIONS.includes(op);
+export const notionValide = (n) => NOTIONS.includes(n);
 export const niveauValide = (n) => Number.isInteger(n) && n >= NIVEAU_MIN && n <= NIVEAU_MAX;
 export const bonnesValide = (n) => Number.isInteger(n) && n >= 0 && n <= TAILLE_SERIE;
 // Identifiant de série facultatif (UUID v4, créé par le navigateur) pour ignorer les renvois.
@@ -47,8 +51,8 @@ const DOUBLON = 11000; // code MongoDB « clé en double »
 
 // Niveaux de toutes les opérations (niveau 1 si rien n'est enregistré).
 export function niveauxParOperation(documents) {
-  const niveaux = Object.fromEntries(OPERATIONS.map((op) => [op, NIVEAU_MIN]));
-  for (const d of documents) if (operationValide(d.operation) && niveauValide(d.niveau)) niveaux[d.operation] = d.niveau;
+  const niveaux = Object.fromEntries(NOTIONS.map((op) => [op, NIVEAU_MIN]));
+  for (const d of documents) if (notionValide(d.operation) && niveauValide(d.niveau)) niveaux[d.operation] = d.niveau;
   return niveaux;
 }
 
@@ -59,15 +63,15 @@ const totalValide = (n) => Number.isInteger(n) && n >= 0;
 // côté client (`etatNotion`, client/src/logique/progression.js), seule source de cette règle.
 export function progressionParOperation(documents) {
   const niveaux = niveauxParOperation(documents);
-  const series = Object.fromEntries(OPERATIONS.map((op) => [op, null]));
-  const totaux = Object.fromEntries(OPERATIONS.map((op) => [op, { bonnes: 0, exercices: 0 }]));
+  const series = Object.fromEntries(NOTIONS.map((op) => [op, null]));
+  const totaux = Object.fromEntries(NOTIONS.map((op) => [op, { bonnes: 0, exercices: 0 }]));
   for (const d of documents) {
     const t = d.totaux;
-    if (operationValide(d.operation) && t && totalValide(t.bonnes) && totalValide(t.exercices) && t.bonnes <= t.exercices) {
+    if (notionValide(d.operation) && t && totalValide(t.bonnes) && totalValide(t.exercices) && t.bonnes <= t.exercices) {
       totaux[d.operation] = { bonnes: t.bonnes, exercices: t.exercices };
     }
     const s = d.derniereSerie;
-    if (operationValide(d.operation) && serieValide(s)) {
+    if (notionValide(d.operation) && serieValide(s)) {
       const le = s.le instanceof Date ? s.le.toISOString() : typeof s.le === 'string' ? s.le : null;
       series[d.operation] = { niveau: s.niveau, bonnes: s.bonnes, le };
     }

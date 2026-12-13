@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Mascotte from '../components/Mascotte.jsx';
 import IconeOperation from '../components/IconeOperation.jsx';
-import { OPERATIONS } from '../data/operations.js';
+import { JEU_DIZAINES, OPERATIONS } from '../data/operations.js';
+import { proposeDizaines } from '../logique/dizaines.js';
 import { operationsActivesLocales, synchroniserReglages } from '../services/reglages.js';
 
 export const MESSAGE_BIENVENUE = 'Coucou, choisis ton jeu !';
@@ -38,6 +39,14 @@ export default function Accueil() {
           </button>
         ))}
       </nav>
+      {proposeDizaines(actives) && (
+        <button type="button" className="carte-jeu" style={{ '--couleur': JEU_DIZAINES.couleur }} onClick={() => naviguer('/dizaines')}>
+          <span className="carte-jeu__icone" aria-hidden="true">
+            🧱
+          </span>
+          {JEU_DIZAINES.libelle}
+        </button>
+      )}
       <button type="button" className="bouton-progres" onClick={() => naviguer('/progression')}>
         <span aria-hidden="true">⭐</span> Mes progrès
       </button>

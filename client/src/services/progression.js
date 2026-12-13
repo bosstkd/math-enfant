@@ -1,4 +1,4 @@
-import { OPERATIONS } from '../data/operations.js';
+import { NOTIONS } from '../data/operations.js';
 import {
   NIVEAU_MIN,
   TAILLE_SERIE,
@@ -10,7 +10,7 @@ import {
   totauxValides,
 } from '../logique/progression.js';
 
-// Progression de l'enfant, par profil anonyme et par opération.
+// Progression de l'enfant, par profil anonyme et par notion (les 4 opérations + « Dizaines et unités », `NOTIONS`).
 // - Le profil est un identifiant aléatoire (UUID) gardé dans le navigateur : aucun nom, aucune donnée personnelle.
 // - Les niveaux sont gardés localement (affichage immédiat, fonctionne sans réseau) et envoyés à l'API.
 // - Un niveau ne descend jamais : on garde toujours le plus haut connu.
@@ -79,7 +79,7 @@ export function niveauxLocaux() {
   } catch {
     brut = {};
   }
-  return Object.fromEntries(OPERATIONS.map((op) => [op.id, niveauValide(brut[op.id] ?? NIVEAU_MIN)]));
+  return Object.fromEntries(NOTIONS.map((op) => [op.id, niveauValide(brut[op.id] ?? NIVEAU_MIN)]));
 }
 
 export function niveauLocal(operation) {
@@ -102,7 +102,7 @@ export function seriesLocales() {
   } catch {
     brut = {};
   }
-  return Object.fromEntries(OPERATIONS.map((op) => [op.id, serieValide(brut[op.id])]));
+  return Object.fromEntries(NOTIONS.map((op) => [op.id, serieValide(brut[op.id])]));
 }
 
 function ecrireSerie(operation, serie) {
@@ -117,7 +117,7 @@ export function totauxLocaux() {
   } catch {
     brut = {};
   }
-  return Object.fromEntries(OPERATIONS.map((op) => [op.id, totauxValides(brut[op.id])]));
+  return Object.fromEntries(NOTIONS.map((op) => [op.id, totauxValides(brut[op.id])]));
 }
 
 function ecrireTotaux(operation, totaux) {
@@ -130,7 +130,7 @@ export function envoisEnAttente() {
     const brut = JSON.parse(lire(CLE_ENVOIS) ?? '[]');
     if (!Array.isArray(brut)) return [];
     return brut.filter(
-      (e) => e && FORMAT_UUID.test(e.id) && OPERATIONS.some((op) => op.id === e.operation) && (!e.serie || serieValide(e.serie)),
+      (e) => e && FORMAT_UUID.test(e.id) && NOTIONS.some((op) => op.id === e.operation) && (!e.serie || serieValide(e.serie)),
     );
   } catch {
     return [];
@@ -198,7 +198,7 @@ export async function synchroniserProgression() {
     const { niveaux = {}, series = {}, totaux = {} } = (await rep.json()) ?? {};
     const locaux = totauxLocaux();
     const seriesLoc = seriesLocales();
-    for (const op of OPERATIONS) {
+    for (const op of NOTIONS) {
       const enAttente = totauxEnAttente(op.id);
       if (series?.[op.id] != null) {
         const comptes = { totalLocal: locaux[op.id], totalServeur: totaux?.[op.id], enAttente };

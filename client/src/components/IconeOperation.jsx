@@ -1,4 +1,4 @@
-// Icône d'une opération : le symbole mathématique dans une pastille colorée.
+// Icône d'une opération (ou du jeu des dizaines) : le symbole dans une pastille colorée.
 export default function IconeOperation({ operation, taille = 64 }) {
   return (
     <svg
@@ -16,7 +16,7 @@ export default function IconeOperation({ operation, taille = 64 }) {
         y="33"
         textAnchor="middle"
         dominantBaseline="central"
-        fontSize="38"
+        fontSize={String(operation.symbole).length > 1 ? 30 : 38}
         fontWeight="bold"
         fill="#fff"
       >

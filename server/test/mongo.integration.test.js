@@ -63,7 +63,7 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
 
   it('profil inconnu : niveau 1, sans série', async () => {
     const lu = await depot.lire(profil());
-    expect(lu.niveaux).toEqual({ addition: 1, soustraction: 1, multiplication: 1, division: 1 });
+    expect(lu.niveaux).toEqual({ addition: 1, soustraction: 1, multiplication: 1, division: 1, dizaines: 1 });
     expect(lu.series.addition).toBeNull();
     expect(lu).not.toHaveProperty('notions');
   });
@@ -75,7 +75,7 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(await depot.enregistrer(p, 'addition', 3, { niveau: 2, bonnes: 5 })).toBe(3);
     await depot.enregistrer(p, 'division', 2, { niveau: 1, bonnes: 5 });
     expect(await db.collection(COLLECTION).countDocuments({ profilId: p })).toBe(2);
-    expect((await depot.lire(p)).niveaux).toEqual({ addition: 3, soustraction: 1, multiplication: 1, division: 2 });
+    expect((await depot.lire(p)).niveaux).toEqual({ addition: 3, soustraction: 1, multiplication: 1, division: 2, dizaines: 1 });
   });
 
   it('série : dernière série datée, cumul $inc', async () => {

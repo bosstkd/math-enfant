@@ -9,3 +9,10 @@ export const OPERATIONS = [
 export function trouverOperation(id) {
   return OPERATIONS.find((op) => op.id === id);
 }
+
+// Jeu « Dizaines et unités » : suivi dans la progression comme une notion à part entière (`id` = clé de progression),
+// mais ce n'est pas une opération (pas de réglage parent propre : proposé si l'addition ou la soustraction est active).
+export const JEU_DIZAINES = { id: 'dizaines', libelle: 'Dizaines et unités', symbole: '10', couleur: '#b388eb' };
+
+// Notions du tableau de progression (et clés de progression) : les quatre opérations puis le jeu des dizaines.
+export const NOTIONS = [...OPERATIONS, JEU_DIZAINES];

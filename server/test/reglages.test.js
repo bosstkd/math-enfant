@@ -53,6 +53,7 @@ describe('API des réglages (opérations actives)', () => {
     ['aucune opération active', { operationsActives: [] }],
     ['opération inconnue', { operationsActives: ['addition', 'racine'] }],
     ['doublon', { operationsActives: ['addition', 'addition'] }],
+    ['notion de jeu (pas une opération)', { operationsActives: ['addition', 'dizaines'] }],
     ['pas une liste', { operationsActives: 'addition' }],
     ['champ absent', {}],
     ['JSON illisible', '{operations'],

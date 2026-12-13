@@ -95,3 +95,20 @@ export async function distribuerParts(page) {
 
 /** Bouton de réponse « n » ou « n € ». */
 export const boutonReponse = (page, n) => page.getByRole('group', { name: 'Réponses' }).getByRole('button', { name: new RegExp(`^${n}( €)?$`) });
+
+/** Dizaines et unités : répond juste à l'énoncé affiché (Composer, Lire ou Décomposer). */
+export async function repondreDizaines(page) {
+  const enonce = page.getByTestId('enonce-dizaines');
+  const assemblage = enonce.getByTestId('assemblage');
+  if ((await assemblage.count()) > 0) {
+    const n = 10 * (await assemblage.getByTestId('barre').count()) + (await assemblage.getByTestId('cube').count());
+    await boutonReponse(page, n).click();
+    return;
+  }
+  const n = Number(await page.getByTestId('nombre-cible').textContent());
+  const decomposer = (await page.getByRole('group', { name: 'Dizaines' }).count()) > 0;
+  const [barre, cube] = decomposer ? ['Ajouter une dizaine', 'Ajouter une unité'] : ['Poser une barre', 'Poser un cube'];
+  for (let i = 0; i < Math.floor(n / 10); i++) await page.getByRole('button', { name: barre }).click();
+  for (let i = 0; i < n % 10; i++) await page.getByRole('button', { name: cube }).click();
+  await page.getByRole('button', { name: 'Valider' }).click();
+}

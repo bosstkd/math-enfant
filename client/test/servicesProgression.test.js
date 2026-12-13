@@ -36,7 +36,7 @@ describe('Profil anonyme', () => {
 
 describe('Niveaux enregistrés', () => {
   it('niveau 1 par défaut pour chaque opération', () => {
-    expect(niveauxLocaux()).toEqual({ addition: 1, soustraction: 1, multiplication: 1, division: 1 });
+    expect(niveauxLocaux()).toEqual({ addition: 1, soustraction: 1, multiplication: 1, division: 1, dizaines: 1 });
   });
 
   it('valeurs corrompues : ramenées entre 1 et 3', () => {
@@ -71,7 +71,7 @@ describe('Niveaux enregistrés', () => {
   it('synchroniserNiveaux récupère le niveau du serveur et garde le plus haut', async () => {
     localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 3 }));
     fetch.mockImplementation(() => reponseJson({ niveaux: { addition: 1, multiplication: 2 } }));
-    expect(await synchroniserNiveaux()).toEqual({ addition: 3, soustraction: 1, multiplication: 2, division: 1 });
+    expect(await synchroniserNiveaux()).toEqual({ addition: 3, soustraction: 1, multiplication: 2, division: 1, dizaines: 1 });
     expect(fetch.mock.calls[0][0]).toBe(`/api/profils/${obtenirProfil()}/progression`);
   });
 
@@ -97,7 +97,7 @@ describe('Niveaux enregistrés', () => {
 
 describe('Dernière série par opération', () => {
   it('aucune série par défaut ; valeurs illisibles ignorées', () => {
-    expect(seriesLocales()).toEqual({ addition: null, soustraction: null, multiplication: null, division: null });
+    expect(seriesLocales()).toEqual({ addition: null, soustraction: null, multiplication: null, division: null, dizaines: null });
     localStorage.setItem(CLE_SERIES, JSON.stringify({ addition: { niveau: 1, bonnes: 9 }, division: 'x' }));
     expect(seriesLocales().addition).toBeNull();
     localStorage.setItem(CLE_SERIES, 'pas du json');

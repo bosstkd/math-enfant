@@ -113,7 +113,32 @@ export function morceauxGroupe({ nombre, enleves }, compact = false) {
 
 const totalObjets = (groupes) => groupes.reduce((s, g) => s + g.nombre, 0);
 
+// Jeu « Dizaines et unités » : la correction montre le bon assemblage (`assemblage` : barres de dix et cubes),
+// dessiné par <Assemblage> au lieu de l'illustration à objets (`groupes` vide).
+// L'indice et la question ne donnent pas la décomposition ; elle n'apparaît qu'avec la solution.
+const INDICES_DIZAINES = {
+  composer: 'Une barre vaut 10, un cube vaut 1 : regarde chaque chiffre !',
+  lire: 'Compte les barres de dix, puis les cubes !',
+  decomposer: 'Le premier chiffre compte les dizaines, le second les unités !',
+};
+
+export function expliquerDizaines({ mode, nombre, dizaines, unites }) {
+  const barres = pluriel(dizaines, 'barre') + ' de dix';
+  const cubes = pluriel(unites, 'cube');
+  return {
+    phrase: unites > 0 ? `${barres} et ${cubes}, ça fait ${nombre}.` : `${barres}, ça fait ${nombre}.`,
+    indice: INDICES_DIZAINES[mode] ?? INDICES_DIZAINES.lire,
+    question: mode === 'lire' ? '? dizaines + ? unités = ?' : `${nombre} = ? dizaines + ? unités`,
+    solution: `${nombre} = ${pluriel(dizaines, 'dizaine')} + ${pluriel(unites, 'unité')}`,
+    assemblage: { dizaines, unites },
+    objet: null,
+    signe: null,
+    groupes: [],
+  };
+}
+
 export function expliquer(exercice) {
+  if (exercice.operation === 'dizaines') return expliquerDizaines(exercice);
   const modele = (exercice.contexte === 'boutique' && MODELES_BOUTIQUE[exercice.operation]) || MODELES[exercice.operation];
   if (!modele) throw new Error(`Opération inconnue : ${exercice.operation}`);
   const { a, b, resultat, operation } = exercice;

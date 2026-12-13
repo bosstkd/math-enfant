@@ -23,6 +23,8 @@ La page d'accueil présente :
 
 Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas), et un petit bouton discret **« 🔒 Parents »** ouvre l'espace parent (voir « L'espace parent »).
 
+Sous les opérations, une carte violette **« 🧱 Dizaines et unités »** ouvre le jeu des dizaines (voir plus bas). Elle est visible dès que l'addition ou la soustraction est proposée à l'enfant.
+
 Si le parent a retiré certaines opérations, seules les opérations choisies apparaissent sur la page d'accueil.
 
 Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté.
@@ -55,6 +57,20 @@ Dans chacun des quatre espaces (**Addition**, **Soustraction**, **Multiplication
 9. Une partie compte 5 achats ou partages. Le bilan compte pour le **niveau** et le tableau **Mes progrès** de l'opération, comme une série de calculs.
 
 Au niveau 1, tous les montants (prix, totaux, sommes données, sommes ou articles à partager) restent inférieurs ou égaux à 20 ; aux niveaux 2 et 3, ils vont jusqu'à 100 € (addition : 2 articles au niveau 2, 3 au niveau 3 ; multiplication : 2 à 5 articles identiques aux niveaux 1 et 2, 6 à 9 au niveau 3 ; division : 21 à 50 € au niveau 2, 51 à 100 € au niveau 3, en pièces ou billets de même valeur, 20 parts au plus). Le bouton en haut ramène à l'espace de l'opération.
+
+## Le jeu « Dizaines et unités »
+
+Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
+
+1. Sur la page d'accueil, touchez la carte **« 🧱 Dizaines et unités »**. Si le parent a retiré à la fois l'addition et la soustraction, la carte n'apparaît pas.
+2. Trois gros boutons choisissent le mode de jeu (le mode choisi est coloré) :
+   - **Composer** — Pilou dit « Construis ce nombre ! » : un nombre s'affiche en grand. Touchez « Barre » ou « Cube » dans la réserve pour les poser sur le plateau ; touchez une barre ou un cube posé pour le retirer. Le plateau contient au plus 9 barres et 9 cubes (le bouton de la réserve devient pâle une fois la limite atteinte). Le nombre construit n'est pas affiché : c'est à l'enfant de compter. Touchez **Valider**.
+   - **Lire** — Pilou dit « Quel est ce nombre ? » : des barres et des cubes s'affichent ; touchez le bon nombre parmi 3 gros boutons.
+   - **Décomposer** — Pilou dit « Combien de dizaines et d'unités ? » : un nombre s'affiche ; avec les boutons **−** et **+**, indiquez le nombre de dizaines puis le nombre d'unités (de 0 à 9), puis touchez **Valider**.
+3. Après chaque réponse, Pilou encourage. Si la réponse est juste, le bon assemblage de barres et de cubes s'affiche avec le calcul (« 47 = 4 dizaines + 7 unités »). Sinon, un indice est donné d'abord (par exemple « Une barre vaut 10, un cube vaut 1 : regarde chaque chiffre ! »), avec « Réessayer » ou « Solution » ; la solution montre le bon assemblage.
+4. Une série compte 5 nombres. Changer de mode commence une nouvelle série.
+
+Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de 10 à 50 ; aux niveaux 2 et 3, de 10 à 99. Comme pour les opérations, 4 réussites du premier coup sur 5 débloquent le niveau suivant. Aucun chronomètre, aucune pénalité. Le bouton « Accueil » ramène à la page d'accueil.
 
 ## Les niveaux
 
@@ -114,7 +130,7 @@ Le résultat d'une soustraction n'est jamais négatif ; les multiplications vont
 ## Voir mes progrès
 
 1. Sur la page d'accueil, touchez le bouton **« ⭐ Mes progrès »**.
-2. Pilou dit : « Regarde tous tes progrès ! ». En dessous, une carte par opération montre :
+2. Pilou dit : « Regarde tous tes progrès ! ». En dessous, une carte par opération, plus une carte **« Dizaines et unités »** pour le jeu des dizaines, montre :
    - le **niveau atteint** avec trois étoiles (les étoiles jaunes = niveau atteint) ;
    - l'**état de la notion**, d'après la **dernière série** jouée dans cette opération :
 
@@ -147,6 +163,8 @@ Une fois la question résolue, une carte par opération indique :
 
 - le **niveau atteint** : « Niveau 2 sur 3 » ;
 - le **taux de bonnes réponses** : la part des calculs réussis du premier coup, sur toutes les séries jouées dans cette opération, par exemple « Bonnes réponses : 72 % (18 sur 25) ». Une opération jamais jouée indique « Pas encore pratiquée ».
+
+Le jeu « Dizaines et unités » n'a pas de carte dans l'espace parent : ses progrès se consultent dans « Mes progrès ».
 
 ### Choisir les opérations à travailler
 

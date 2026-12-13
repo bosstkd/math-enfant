@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import Assemblage from './Assemblage.jsx';
 import Mascotte from './Mascotte.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
 
@@ -48,6 +49,8 @@ export function Illustration({ explication, libelle = explication.solution }) {
 // Retour après une réponse : message de Pilou. Si la réponse est à revoir, d'abord un indice
 // (illustration + phrase, sans le résultat) avec « Réessayer » ou « Solution » ; la solution
 // n'apparaît qu'à la demande, suivie de « Suivant ». Aucun score affiché.
+// Jeu « Dizaines et unités » (`explication.assemblage`) : le bon assemblage de barres et de cubes est dessiné
+// avec la solution (tout de suite si la réponse est juste), jamais pendant l'indice.
 export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
   const [solutionVue, setSolutionVue] = useState(false);
@@ -57,9 +60,12 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
   return (
     <section className={`feedback feedback--${correcte ? 'bravo' : 'aide'}`} aria-label="Correction">
       <Mascotte message={message} />
+      {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
       {!correcte && (
         <>
-          <Illustration explication={explication} libelle={indice ? explication.indice : explication.solution} />
+          {!explication.assemblage && (
+            <Illustration explication={explication} libelle={indice ? explication.indice : explication.solution} />
+          )}
           <p className="feedback__phrase">{indice ? explication.indice : explication.phrase}</p>
         </>
       )}

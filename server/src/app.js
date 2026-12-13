@@ -1,5 +1,5 @@
 import express from 'express';
-import { niveauValide, operationValide, profilValide, serieValide } from './progression.js';
+import { niveauValide, notionValide, profilValide, serieValide } from './progression.js';
 import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides } from './reglages.js';
 
 // Crée l'application Express.
@@ -47,7 +47,7 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
 
   app.put('/api/profils/:profilId/progression/:operation', async (req, res, next) => {
     const { profilId, operation } = req.params;
-    if (!operationValide(operation)) return res.status(400).json({ erreur: 'Opération inconnue' });
+    if (!notionValide(operation)) return res.status(400).json({ erreur: 'Opération inconnue' });
     const niveau = req.body?.niveau;
     if (!niveauValide(niveau)) return res.status(400).json({ erreur: 'Niveau invalide (entier de 1 à 3)' });
     const serie = req.body?.serie;

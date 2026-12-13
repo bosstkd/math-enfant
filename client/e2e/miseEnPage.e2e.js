@@ -7,6 +7,7 @@ import {
   distribuerParts,
   montantBoutique,
   partageBoutique,
+  repondreDizaines,
   resultatAffiche,
   simulerApi,
   verifierMiseEnPage,
@@ -157,6 +158,39 @@ for (const { nom, viewport } of ECRANS) {
         await verifierMiseEnPage(page, `boutique division niv. ${niveau} (fin de série)`);
       });
     }
+
+    test('dizaines et unités : carte, plateau plein (9 + 9), correction et fin de série', async ({ page }) => {
+      await page.goto('./');
+      await page.getByRole('button', { name: /Dizaines et unités/ }).click();
+      await expect(page.getByTestId('nombre-cible')).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (composer)');
+      for (let i = 0; i < 9; i++) {
+        await page.getByRole('button', { name: 'Poser une barre' }).click();
+        await page.getByRole('button', { name: 'Poser un cube' }).click();
+      }
+      await expect(page.getByRole('button', { name: 'Poser une barre' })).toBeDisabled();
+      await verifierMiseEnPage(page, 'dizaines (plateau plein)');
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (indice)');
+      await page.getByRole('button', { name: 'Solution' }).click();
+      await expect(page.getByTestId('assemblage')).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (solution)');
+      await page.getByRole('button', { name: 'Suivant' }).click();
+
+      for (const [mode, ecran] of [['Lire', 'lire'], ['Décomposer', 'décomposer']]) {
+        await page.getByRole('button', { name: new RegExp(mode) }).click();
+        await expect(page.getByTestId('enonce-dizaines')).toBeVisible();
+        await verifierMiseEnPage(page, `dizaines (${ecran})`);
+      }
+      for (let i = 0; i < 5; i++) {
+        await repondreDizaines(page);
+        await expect(page.getByTestId('assemblage')).toBeVisible();
+        await page.getByRole('button', { name: 'Suivant' }).click();
+      }
+      await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (fin de série)');
+    });
 
     test('mes progrès : pas de défilement horizontal', async ({ page }) => {
       await page.goto('./progression');
