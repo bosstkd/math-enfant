@@ -224,3 +224,4 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 - Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
 - Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois.
 - Aucun chronomètre ni classement ; les autocollants ne sont ni comptés ni partagés.
+- La progression et l'album sont rattachés à un identifiant anonyme créé par l'appareil, sans aucune information personnelle : le serveur les sauvegarde sans mot de passe, et seuls les réglages de l'espace parent demandent la clé du navigateur du parent.

@@ -2,6 +2,22 @@
 
 L'API est exposée sous le chemin `/api`. Depuis l'interface, elle est appelée par des chemins relatifs, via le service web qui la relaie.
 
+## Accès
+
+Le profil de l'enfant est anonyme : un UUID v4 aléatoire créé par le navigateur, jamais affiché ni partagé. Les données de jeu (progression, album d'autocollants) ne contiennent **aucune donnée personnelle** (ni nom, ni âge, ni score dans l'album) : leurs routes sont **ouvertes**, sans authentification. Toute personne qui connaît l'identifiant du profil peut les lire ou y ajouter des données ; c'est un choix assumé pour ces données de jeu. Seule la modification des réglages de l'espace parent exige la clé parent (en-tête `X-Cle-Parent`) ; sur les routes ouvertes, cet en-tête est ignoré.
+
+| Route | Accès |
+| --- | --- |
+| `GET /api/sante` | ouvert |
+| `GET /api/profils/{profilId}/progression` | ouvert |
+| `PUT /api/profils/{profilId}/progression/{operation}` | ouvert |
+| `GET /api/profils/{profilId}/reglages` | ouvert |
+| `PUT /api/profils/{profilId}/reglages` | cle-parent |
+| `GET /api/profils/{profilId}/album` | ouvert |
+| `PUT /api/profils/{profilId}/album/{autocollant}` | ouvert |
+
+Ce tableau est la copie de `server/src/acces.js` (vérifiée par les tests) : toute nouvelle route doit y être classée. Les garde-fous des routes ouvertes : identifiants validés (UUID v4, autocollant et notion connus), corps limité à 10 Ko, renvois dédoublonnés par identifiant, niveau recalculé par le serveur (jamais de baisse).
+
 ## GET /api/sante
 
 Indique si l'API fonctionne et si la base de données est joignable.
