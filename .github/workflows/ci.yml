@@ -24,6 +24,11 @@ jobs:
       - run: npm test
       - if: matrix.module == 'client'
         run: npm run build
+      # Tests dans un vrai navigateur (Chromium) : tailles mesurées à 360 et 768 px, parcours complet.
+      - if: matrix.module == 'client'
+        run: npx playwright install --with-deps chromium
+      - if: matrix.module == 'client'
+        run: npm run test:e2e
 
   # Déroulé du README sur un clone frais (git clone → cp .env.example .env → docker compose up --build → accueil).
   clone-docker:
@@ -34,6 +39,14 @@ jobs:
           fetch-depth: 0
       - name: Clone frais lancé avec Docker Compose
         run: bash scripts/verifier-clone-docker.sh "$GITHUB_WORKSPACE"
+
+  # Environnement DevPilot : images construites, healthchecks, préfixe, API et MongoDB vérifiés.
+  compose-devpilot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construction et démarrage de docker-compose.devpilot.yml
+        run: bash scripts/verifier-compose-devpilot.sh
 
   secrets:
     runs-on: ubuntu-latest

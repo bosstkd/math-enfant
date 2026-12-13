@@ -142,6 +142,62 @@ esac`;
   });
 });
 
+describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Docker)', () => {
+  const html = '<!doctype html><title>Les Maths en Jouant</title><script type="module" src="/test/les-maths-en-jouant/assets/index-abc.js"></script><div id="root"></div>';
+  const docker = `case "$*" in
+  *" up "*) exit \${UP_CODE:-0} ;;
+  *"exec -T web wget"*api/sante*) echo "\${SANTE:-{\\"statut\\":\\"ok\\",\\"base\\":\\"connectee\\"}}" ;;
+  *"exec -T web wget"*assets*) exit 0 ;;
+  *"exec -T web wget"*) echo '${html}' ;;
+  *"exec -T api node"*) exit \${NODE_CODE:-0} ;;
+  *) exit 0 ;;
+esac`;
+  const lancer = (env = {}) => {
+    const sim = simuler({ docker });
+    const r = executer('scripts/verifier-compose-devpilot.sh', [], { bin: sim.bin, cwd: dossierTemporaire(), env });
+    return { r, appels: sim.appels() };
+  };
+
+  it('valide, construit, attend les healthchecks, puis vérifie accueil, préfixe, API et MongoDB', () => {
+    const { r, appels } = lancer();
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toMatch(/^OK : environnement DevPilot/m);
+    const dc = /^docker compose -p maths-devpilot-\d+ -f docker-compose\.devpilot\.yml /;
+    expect(appels.every((a) => dc.test(a))).toBe(true);
+    const sans = appels.map((a) => a.replace(dc, ''));
+    expect(sans[0]).toBe('config --quiet');
+    expect(sans[1]).toBe('up --build -d --wait --wait-timeout 300');
+    expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/');
+    // Le script référencé sous le préfixe est demandé sans le préfixe (retiré par le proxy DevPilot).
+    expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/assets/index-abc.js');
+    expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/api/sante');
+    const node = sans.find((a) => a.startsWith('exec -T api node'));
+    expect(node).toMatch(/method: "PUT"/);
+    expect(node).toContain('http://web:8080/api/profils/');
+    expect(sans.at(-1)).toBe('down -v --remove-orphans');
+  });
+
+  it('échoue (et nettoie) si un service ne devient pas sain', () => {
+    const { r, appels } = lancer({ UP_CODE: '1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/ÉCHEC : services non sains/);
+    expect(appels.at(-1)).toMatch(/down -v --remove-orphans$/);
+  });
+
+  it('échoue si la base est indisponible ou si la progression n’est pas relue', () => {
+    expect(lancer({ SANTE: '{"statut":"ok","base":"indisponible"}' }).r.stderr).toMatch(/base indisponible/);
+    const { r } = lancer({ NODE_CODE: '1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/progression non enregistrée/);
+  });
+
+  it('est exécuté par la CI', () => {
+    const ci = lire('.github/workflows/ci.yml');
+    expect(ci).toMatch(/^  compose-devpilot:\n/m);
+    expect(ci).toContain('bash scripts/verifier-compose-devpilot.sh');
+  });
+});
+
 describe('scripts/proteger-branche-main.sh (protection GitHub)', () => {
   const gh = `if [ "$2" = "--method" ]; then cat > "$(dirname "$0")/corps.json"; exit 0; fi
 echo "\${ETAT_PROTECTION:-false,false,true}"`;

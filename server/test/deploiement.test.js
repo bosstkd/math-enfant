@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -74,5 +75,68 @@ describe.each(COMPOSE)('%s', (fichier) => {
 describe('vite (développement)', () => {
   it('le proxy /api suit PORT', () => {
     expect(lire('client/vite.config.js')).toMatch(/process\.env\.PORT/);
+  });
+});
+
+// Démarrage ordonné : chaque service attend que sa dépendance soit réellement prête (healthcheck),
+// au lieu de compter sur les seuls essais de reconnexion de l'API.
+describe.each(COMPOSE)('%s : healthchecks et ordre de démarrage', (fichier) => {
+  const { services, volumes } = parse(lire(fichier));
+
+  it('le YAML décrit web, api et mongo, avec un volume nommé pour les données', () => {
+    expect(Object.keys(services).sort()).toEqual(['api', 'mongo', 'web']);
+    expect(services.mongo.volumes).toEqual(['donnees-mongo:/data/db']);
+    expect(volumes).toHaveProperty('donnees-mongo');
+  });
+
+  it.each([
+    ['mongo', ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]],
+    ['api', ['CMD', 'node', 'src/verifierSante.js']],
+    ['web', ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/']],
+  ])('%s a un healthcheck', (nom, commande) => {
+    const sante = services[nom].healthcheck;
+    expect(sante.test).toEqual(commande);
+    for (const cle of ['interval', 'timeout', 'start_period']) expect(sante[cle], cle).toMatch(/^\d+s$/);
+    expect(sante.retries).toBeGreaterThanOrEqual(5);
+  });
+
+  it('api attend mongo prêt, web attend api prête', () => {
+    expect(services.api.depends_on).toEqual({ mongo: { condition: 'service_healthy' } });
+    expect(services.web.depends_on).toEqual({ api: { condition: 'service_healthy' } });
+    expect(services.mongo.depends_on).toBeUndefined();
+  });
+
+  it('aucun dossier hôte monté, ni privileged, ni network_mode host', () => {
+    for (const [nom, s] of Object.entries(services)) {
+      for (const v of s.volumes ?? []) expect(String(v), nom).not.toMatch(/^[./~]/);
+      expect(s.privileged, nom).toBeUndefined();
+      expect(s.network_mode, nom).toBeUndefined();
+    }
+  });
+});
+
+describe('docker-compose.devpilot.yml (environnement DevPilot)', () => {
+  const { services } = parse(lire('docker-compose.devpilot.yml'));
+
+  it('web : construit avec le préfixe, port 8080 exposé, aucun port publié', () => {
+    expect(services.web.build).toEqual({ context: './client', args: { BASE_HREF: '/test/les-maths-en-jouant/' } });
+    expect(services.web.expose).toEqual(['8080']);
+    for (const s of Object.values(services)) expect(s.ports).toBeUndefined();
+  });
+});
+
+describe('Dockerfiles et contrôles de santé', () => {
+  it('l’image api embarque src/ (donc src/verifierSante.js) et lance node', () => {
+    const dockerfile = lire('server/Dockerfile');
+    expect(dockerfile).toMatch(/^COPY src \.\/src$/m);
+    expect(dockerfile).toMatch(/^WORKDIR \/app$/m);
+  });
+
+  it('les deux images sont construites en plusieurs étapes', () => {
+    for (const f of ['client/Dockerfile', 'server/Dockerfile']) expect(lire(f).match(/^FROM /gm).length, f).toBe(2);
+  });
+
+  it('l’image web est basée sur nginx alpine (wget de busybox disponible pour le healthcheck)', () => {
+    expect(lire('client/Dockerfile')).toMatch(/^FROM nginx:[\d.]+-alpine$/m);
   });
 });

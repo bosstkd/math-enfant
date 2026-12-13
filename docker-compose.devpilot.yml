@@ -1,4 +1,5 @@
 # Environnement de test DevPilot : interface servie sous /test/les-maths-en-jouant/
+# Démarrage ordonné : mongo prêt (ping) → api prête (/api/sante, base connectée) → web.
 # Configuration : variables d'environnement (modèle : .env.example). Aucun secret ici.
 services:
   web:
@@ -11,7 +12,14 @@ services:
     environment:
       API_PORT: ${PORT:-3000}
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
   api:
     build: ./server
@@ -23,7 +31,14 @@ services:
     expose:
       - ${PORT:-3000}
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "src/verifierSante.js"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     restart: unless-stopped
   mongo:
     image: mongo:7
@@ -32,6 +47,12 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
     volumes:
       - donnees-mongo:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
     restart: unless-stopped
 
 volumes:

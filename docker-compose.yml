@@ -1,4 +1,5 @@
 # Lancement local : docker compose up --build  →  http://localhost:8080
+# Démarrage ordonné : mongo prêt (ping) → api prête (/api/sante, base connectée) → web.
 # Configuration : variables d'environnement ou fichier .env (modèle : .env.example). Aucun secret ici.
 services:
   web:
@@ -11,7 +12,14 @@ services:
     environment:
       API_PORT: ${PORT:-3000}
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
   api:
     build: ./server
     environment:
@@ -20,7 +28,14 @@ services:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
     depends_on:
-      - mongo
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "src/verifierSante.js"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
   mongo:
     image: mongo:7
     environment:
@@ -28,6 +43,12 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
     volumes:
       - donnees-mongo:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
 volumes:
   donnees-mongo:

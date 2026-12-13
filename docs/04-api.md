@@ -12,7 +12,7 @@ Réponse `200` :
 { "statut": "ok", "base": "connectee" }
 ```
 
-Le champ `base` vaut `connectee` ou `indisponible`.
+Le champ `base` vaut `connectee` ou `indisponible`. Ce point d'accès sert aussi au contrôle de santé du conteneur `api` (`node src/verifierSante.js`) : le service est déclaré prêt quand `statut` vaut `ok` et, si `MONGODB_URI` est défini, quand `base` vaut `connectee`.
 
 ## GET /api/profils/{profilId}/progression
 

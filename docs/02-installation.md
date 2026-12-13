@@ -75,7 +75,17 @@ Le serveur de développement du client relaie `/api` vers `http://localhost:3000
 ./devpilot-verify.sh
 ```
 
-Ce script installe les dépendances, lance tous les tests (Vitest) du serveur et du client, puis construit le client avec le préfixe `/test/les-maths-en-jouant/`. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker et la recherche de secrets.
+Ce script installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans un vrai navigateur. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
+
+### Tests dans un vrai navigateur
+
+Les tests Playwright (`client/e2e/*.e2e.js`) ouvrent l'interface dans Chromium, aux largeurs 360 px (téléphone) et 768 px (tablette), sous le préfixe `/test/les-maths-en-jouant/` (`vite build` puis `vite preview` sur le port 4173). Ils **mesurent** la taille de chaque bouton (au moins 64 × 64 px, 48 px pour le bouton discret « Parents ») et l'absence de défilement horizontal sur chaque écran, et jouent un parcours complet : correction affichée, passage au niveau 2, série envoyée à l'API (simulée).
+
+```bash
+cd client && npx playwright install chromium && npm run test:e2e
+```
+
+Sans droits administrateur, `./scripts/preparer-chromium.sh` prépare Chromium : il télécharge le navigateur s'il manque et, sur Debian/Ubuntu, extrait les bibliothèques système manquantes dans un cache utilisateur (`~/.cache/maths-en-jouant/libs-chromium`, modifiable par `MATHS_CACHE_LIBS`). Il affiche le dossier à placer dans `LD_LIBRARY_PATH`. Si Chromium reste impossible à lancer, `devpilot-verify.sh` saute ces tests avec un avertissement (la CI les exécute toujours) ; `E2E_OBLIGATOIRE=1 ./devpilot-verify.sh` transforme ce saut en échec.
 
 ## Démarrage avec Docker Compose
 
@@ -96,9 +106,19 @@ L'application est alors disponible sur `http://localhost:8080`. Trois services s
 - `api` : serveur Node.js sur le port `PORT` (3000 par défaut) ; le relais nginx suit automatiquement cette valeur ;
 - `mongo` : base MongoDB 7, données dans le volume nommé `donnees-mongo`.
 
+Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` attend que `mongo` réponde au `ping`, puis `web` attend que `api` soit prête (`node src/verifierSante.js` : `/api/sante` répond avec la base connectée — ou l'API seule si `MONGODB_URI` est vide). `docker compose ps` affiche l'état `healthy` de chaque service ; `docker compose up -d --wait` rend la main une fois tout prêt. L'API garde en plus ses essais de reconnexion (10 essais, toutes les 3 secondes).
+
 ## Déploiement sous un préfixe d'URL
 
 Le fichier `docker-compose.devpilot.yml` construit l'interface avec `BASE_HREF=/test/les-maths-en-jouant/`. Le proxy placé devant doit retirer ce préfixe avant de transmettre les requêtes au service `web` (port 8080). Pour un autre préfixe, modifiez l'argument de build `BASE_HREF`.
+
+### Vérifier l'environnement DevPilot
+
+```bash
+./scripts/verifier-compose-devpilot.sh
+```
+
+Ce script valide `docker-compose.devpilot.yml`, construit les images, démarre les services et attend qu'ils soient sains (`--wait`), puis vérifie de l'intérieur du réseau Compose (aucun port publié) : l'accueil, le script de l'interface référencé sous `/test/les-maths-en-jouant/`, `/api/sante` via nginx (base connectée) et l'écriture puis la relecture d'une progression dans MongoDB. Conteneurs et volumes sont supprimés à la fin. La CI l'exécute à chaque envoi (job `compose-devpilot`). Nécessite Docker Compose 2.17 ou plus récent.
 
 ## Sauvegarde
 

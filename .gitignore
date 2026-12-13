@@ -21,3 +21,8 @@ __pycache__/
 
 # Fichiers système / éditeur
 .DS_Store
+
+# Résultats des tests navigateur (Playwright)
+test-results/
+playwright-report/
+blob-report/
