@@ -26,17 +26,43 @@ echo "=== client : build (BASE_HREF=/test/les-maths-en-jouant/) ==="
 (cd client && BASE_HREF=/test/les-maths-en-jouant/ npm run build)
 grep -q '/test/les-maths-en-jouant/assets/' client/dist/index.html
 
-echo "=== client : tests dans un vrai navigateur (Playwright/Chromium, 360 et 768 px) ==="
-# Chromium est préparé sans sudo (bibliothèques manquantes extraites dans un cache utilisateur).
-# Navigateur impossible à lancer ici : tests sautés avec avertissement (toujours exécutés par la CI).
-# E2E_OBLIGATOIRE=1 transforme ce saut en échec.
-if libs=$(./scripts/preparer-chromium.sh); then
-  (cd client && LD_LIBRARY_PATH="${libs}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" npm run test:e2e)
-elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
-  echo "ÉCHEC : Chromium indisponible et E2E_OBLIGATOIRE=1" >&2
+echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firefox, WebKit ; 360 et 768 px) ==="
+# Chaque navigateur est préparé sans sudo (bibliothèques manquantes extraites dans un cache utilisateur,
+# liste fournie par Playwright pour la distribution). Navigateur impossible à lancer ici : sauté avec
+# avertissement (toujours exécuté par la CI) ; E2E_OBLIGATOIRE=1 transforme ce saut en échec.
+# E2E_NAVIGATEURS (ex. « chromium ») restreint la liste.
+(
+  retenus=()
+  for navigateur in $(tr ',' ' ' <<<"${E2E_NAVIGATEURS:-chromium,firefox,webkit}"); do
+    if exports=$(./scripts/preparer-navigateur.sh "$navigateur"); then
+      eval "$exports"
+      retenus+=("$navigateur")
+    elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
+      echo "ÉCHEC : $navigateur indisponible et E2E_OBLIGATOIRE=1" >&2
+      exit 1
+    else
+      echo "AVERTISSEMENT : $navigateur indisponible ici, ses tests navigateur sont sautés (exécutés par la CI)." >&2
+    fi
+  done
+  if [ ${#retenus[@]} -gt 0 ]; then
+    echo "Navigateurs testés : ${retenus[*]}"
+    cd client && E2E_NAVIGATEURS=$(IFS=,; echo "${retenus[*]}") npm run test:e2e
+  fi
+)
+
+echo "=== Docker : images, healthchecks, nginx, reconnexion et authentification MongoDB ==="
+# Exécuté dès que le démon Docker est joignable (scripts/verifier-compose-devpilot.sh, comme le job CI
+# « compose-devpilot ») ; sinon sauté avec avertissement. DOCKER_OBLIGATOIRE=1 → échec si Docker manque ;
+# DOCKER_VERIFICATION=0 → étape volontairement désactivée.
+if [ "${DOCKER_VERIFICATION:-1}" = 0 ]; then
+  echo "Vérification Docker désactivée (DOCKER_VERIFICATION=0)."
+elif docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  ./scripts/verifier-compose-devpilot.sh
+elif [ "${DOCKER_OBLIGATOIRE:-0}" = 1 ]; then
+  echo "ÉCHEC : démon Docker injoignable et DOCKER_OBLIGATOIRE=1" >&2
   exit 1
 else
-  echo "AVERTISSEMENT : Chromium indisponible ici, tests navigateur sautés (exécutés par la CI)." >&2
+  echo "AVERTISSEMENT : démon Docker injoignable ici, images et environnement Compose non vérifiés localement (job CI compose-devpilot)." >&2
 fi
 
 echo "=== Recherche de secrets (gitleaks) ==="

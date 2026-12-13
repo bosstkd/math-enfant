@@ -77,17 +77,32 @@ Le serveur de développement du client relaie `/api` vers `http://localhost:3000
 ./devpilot-verify.sh
 ```
 
-Ce script prépare MongoDB pour les tests d'intégration, installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans un vrai navigateur. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
+Ce script prépare MongoDB pour les tests d'intégration, installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans de vrais navigateurs (Chromium, Firefox, WebKit) et, si le démon Docker est joignable, construit et vérifie l'environnement `docker-compose.devpilot.yml`. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
 
-### Tests dans un vrai navigateur
+### Tests dans de vrais navigateurs
 
-Les tests Playwright (`client/e2e/*.e2e.js`) ouvrent l'interface dans Chromium, aux largeurs 360 px (téléphone) et 768 px (tablette), sous le préfixe `/test/les-maths-en-jouant/` (`vite build` puis `vite preview` sur le port 4173). Ils **mesurent** la taille de chaque bouton (au moins 64 × 64 px, 48 px pour le bouton discret « Parents ») et l'absence de défilement horizontal sur chaque écran, vérifient au niveau 3 que l'illustration d'une correction reste compacte (24 éléments au plus, moins de 60 % de la hauteur d'écran), et jouent un parcours complet : correction affichée, passage au niveau 2, série envoyée à l'API (simulée).
+Les tests Playwright (`client/e2e/*.e2e.js`) ouvrent l'interface dans **trois moteurs** : Chromium (Chrome, Android), Firefox et WebKit (moteur de Safari, utilisé par tous les navigateurs des iPhone et iPad). Pour chacun, aux largeurs 360 px (téléphone) et 768 px (tablette), sous le préfixe `/test/les-maths-en-jouant/` (`vite build` puis `vite preview` sur le port 4173), ils **mesurent** la taille de chaque bouton (au moins 64 × 64 px, 48 px pour le bouton discret « Parents ») et l'absence de défilement horizontal sur chaque écran, vérifient au niveau 3 que l'illustration d'une correction reste compacte (24 éléments au plus, moins de 60 % de la hauteur d'écran), et jouent un parcours complet : correction affichée, passage au niveau 2, série envoyée à l'API (simulée).
 
 ```bash
-cd client && npx playwright install chromium && npm run test:e2e
+cd client && npx playwright install --with-deps chromium firefox webkit && npm run test:e2e
+# un seul moteur :
+E2E_NAVIGATEURS=webkit npm run test:e2e
 ```
 
-Sans droits administrateur, `./scripts/preparer-chromium.sh` prépare Chromium : il télécharge le navigateur s'il manque et, sur Debian/Ubuntu, extrait les bibliothèques système manquantes dans un cache utilisateur (`~/.cache/maths-en-jouant/libs-chromium`, modifiable par `MATHS_CACHE_LIBS`). Il affiche le dossier à placer dans `LD_LIBRARY_PATH`. Si Chromium reste impossible à lancer, `devpilot-verify.sh` saute ces tests avec un avertissement (la CI les exécute toujours) ; `E2E_OBLIGATOIRE=1 ./devpilot-verify.sh` transforme ce saut en échec.
+Sans droits administrateur, `./scripts/preparer-navigateur.sh <chromium|firefox|webkit>` prépare un navigateur :
+
+1. il télécharge le navigateur s'il manque ;
+2. si des bibliothèques système manquent et que `sudo` fonctionne sans mot de passe, il les installe (`playwright install-deps`) ;
+3. sinon, sur Debian ou Ubuntu (x64 ou arm64), il télécharge les paquets que Playwright déclare nécessaires pour ce navigateur et cette version de la distribution, ainsi que leurs dépendances absentes du système (`scripts/paquets-navigateur.mjs`), et les extrait dans un cache utilisateur (`~/.cache/maths-en-jouant/libs-navigateurs`, modifiable par `MATHS_CACHE_LIBS`). Les paquets déjà téléchargés sont réutilisés ; un téléchargement interrompu est repris.
+
+Il affiche des lignes `export` à évaluer (`eval "$(./scripts/preparer-navigateur.sh webkit)"`).
+
+| Variable | Rôle |
+| --- | --- |
+| `E2E_NAVIGATEURS` | moteurs testés, séparés par des virgules (défaut : `chromium,firefox,webkit`) |
+| `E2E_OBLIGATOIRE` | `1` : `devpilot-verify.sh` échoue si un navigateur ne peut pas être lancé (sinon il est sauté avec un avertissement ; la CI teste toujours les trois) |
+| `MIROIR_PAQUETS` | miroir Debian/Ubuntu à utiliser (réseau d'entreprise, miroir local) |
+| `MATHS_CACHE_LIBS` | dossier du cache des bibliothèques extraites |
 
 ### Tests d'intégration MongoDB
 
@@ -124,7 +139,7 @@ L'application est alors disponible sur `http://localhost:8080`. Trois services s
 - `api` : serveur Node.js sur le port `PORT` (3000 par défaut) ; le relais nginx suit automatiquement cette valeur ;
 - `mongo` : base MongoDB 7, données dans le volume nommé `donnees-mongo`.
 
-Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` attend que `mongo` réponde au `ping`, puis `web` attend que `api` soit prête (`node src/verifierSante.js` : `/api/sante` répond avec la base connectée — ou l'API seule si `MONGODB_URI` est vide). `docker compose ps` affiche l'état `healthy` de chaque service ; `docker compose up -d --wait` rend la main une fois tout prêt. L'API garde en plus ses essais de reconnexion (10 essais, toutes les 3 secondes).
+Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` attend que `mongo` réponde au `ping`, puis `web` attend que `api` soit prête (`node src/verifierSante.js` : `/api/sante` répond avec la base connectée — ou l'API seule si `MONGODB_URI` est vide). `docker compose ps` affiche l'état `healthy` de chaque service ; `docker compose up -d --wait` rend la main une fois tout prêt. Si la base est absente au démarrage (ou s'arrête avant la première connexion), l'API **réessaie sans limite**, avec une attente croissante (1 s, 2 s, 4 s… jusqu'à 30 s) : elle reste « non prête » (`503`, contrôle de santé en échec) puis le redevient d'elle-même dès que MongoDB répond, sans redémarrage manuel. Une fois connectée, le pilote MongoDB rétablit seul la connexion après une coupure.
 
 ## Déploiement sous un préfixe d'URL
 
@@ -138,7 +153,9 @@ Le fichier `docker-compose.devpilot.yml` construit l'interface avec `BASE_HREF=/
 ./scripts/verifier-compose-devpilot.sh
 ```
 
-Ce script valide `docker-compose.devpilot.yml`, construit les images, démarre les services et attend qu'ils soient sains (`--wait`), puis vérifie de l'intérieur du réseau Compose (aucun port publié) : l'accueil, le script de l'interface référencé sous `/test/les-maths-en-jouant/`, `/api/sante` via nginx (base connectée) et l'écriture puis la relecture d'une progression dans MongoDB. Conteneurs et volumes sont supprimés à la fin. La CI l'exécute à chaque envoi (job `compose-devpilot`). Nécessite Docker Compose 2.17 ou plus récent.
+Ce script valide `docker-compose.devpilot.yml`, construit les images, démarre les services et attend qu'ils soient sains (`--wait`), puis vérifie de l'intérieur du réseau Compose (aucun port publié) : l'accueil, le script de l'interface référencé sous `/test/les-maths-en-jouant/`, la configuration nginx réellement générée par l'image (`proxy_pass http://api:3000;`, `$host` intact), `/api/sante` via nginx (base connectée) et l'écriture puis la relecture d'une progression dans MongoDB. Il arrête ensuite MongoDB, redémarre l'API, vérifie qu'elle réessaie puis redevient prête seule quand la base revient ; enfin il active l'authentification sur cette base existante avec `scripts/activer-auth-mongo.sh` (identifiants aléatoires générés pour l'occasion, jamais affichés), vérifie que MongoDB refuse les requêtes sans identifiants et relit la progression. Conteneurs et volumes sont supprimés à la fin.
+
+La CI l'exécute à chaque envoi (job `compose-devpilot`), et `devpilot-verify.sh` le lance aussi dès que le démon Docker est joignable (`DOCKER_VERIFICATION=0` : étape désactivée ; `DOCKER_OBLIGATOIRE=1` : échec si Docker manque). Nécessite Docker Compose 2.17 ou plus récent.
 
 ## Sauvegarde
 

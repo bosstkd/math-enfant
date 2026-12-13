@@ -19,6 +19,17 @@ export const FAMILLES_NEGATIVES = [
   'lente?s?', 'lentement', 'vite',
   'catastrophe', 'horrible', 'nulle part',
   'jamais',
+  // Tristesse, déception, reproche
+  'tristes?', 'tristesse', 'pleur\\p{L}*', 'd[ée]çue?s?', 'd[ée]cevante?s?', 'd[ée]cevoir',
+  'fautes?', 'fauti(f|ve)s?', 'gronde\\p{L}*', 'f[âa]ch[ée]e?s?', 'col[èe]re',
+  'cancres?', 'paresse\\p{L}*', 'paresseu\\p{L}*', 'insuffisante?s?', 'm[ée]diocres?', 'faibles?',
+  'moches?', 'nullit[ée]s?', 'ridicules?', 'honteu\\p{L}*',
+  'perdante?s?', 'classements?', 'derni[èe]re? place',
+  // Difficulté et découragement
+  'difficiles?', 'impossibles?', 'trop dure?s?', 'peurs?', 'ennuy\\p{L}*', 'p[ée]nibles?', 'aga[çc]ante?s?',
+  'a[ïi]e', 'pf+', 'bof', 'beurk',
+  // Pression du temps
+  'd[ée]p[êe]che\\p{L}*', 'chrono\\p{L}*', 'minuteurs?', 'trop tard', 'retards?', 'temps [ée]coul[ée]', 'presse-toi',
 ];
 
 const alternatives = FAMILLES_NEGATIVES.join('|');

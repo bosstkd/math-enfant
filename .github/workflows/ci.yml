@@ -33,11 +33,14 @@ jobs:
           MONGO_OBLIGATOIRE: ${{ matrix.module == 'server' && '1' || '0' }}
       - if: matrix.module == 'client'
         run: npm run build
-      # Tests dans un vrai navigateur (Chromium) : tailles mesurées à 360 et 768 px, parcours complet.
+      # Tests dans de vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS) :
+      # tailles mesurées à 360 et 768 px, parcours complet, sur les trois moteurs.
       - if: matrix.module == 'client'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox webkit
       - if: matrix.module == 'client'
         run: npm run test:e2e
+        env:
+          E2E_NAVIGATEURS: chromium,firefox,webkit
 
   # Déroulé du README sur un clone frais (git clone → cp .env.example .env → docker compose up --build → accueil).
   clone-docker:
@@ -49,7 +52,8 @@ jobs:
       - name: Clone frais lancé avec Docker Compose
         run: bash scripts/verifier-clone-docker.sh "$GITHUB_WORKSPACE"
 
-  # Environnement DevPilot : images construites, healthchecks, préfixe, API et MongoDB vérifiés.
+  # Environnement DevPilot : images construites, healthchecks, préfixe, configuration nginx générée, API,
+  # MongoDB, reconnexion de l'API quand la base revient, et activation réelle de l'authentification.
   compose-devpilot:
     runs-on: ubuntu-latest
     steps:

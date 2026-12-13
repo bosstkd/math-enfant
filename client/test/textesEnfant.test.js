@@ -7,6 +7,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FAMILLES_NEGATIVES, MOTS_NEGATIFS, NEGATIONS, estNegatif } from './motsNegatifs.js';
+import { MOTS_RELUS } from './vocabulaireEnfant.js';
 
 const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
@@ -43,6 +44,21 @@ export function textesDuSource(code) {
   // Texte JSX seul sur sa ligne (entre une balise ouvrante et une balise fermante).
   for (const m of lignes.matchAll(/>\s*\n\s*([\p{L}][^<>{}=;]*)\n\s*</gu)) textes.push(m[1]);
   return textes.map((t) => t.trim()).filter((t) => /\p{L}/u.test(t));
+}
+
+// Mots (minuscules) d'un texte ; couleurs hexadécimales (#ffadad) ignorées.
+export function motsDuTexte(texte) {
+  return [...texte.replace(/#[0-9a-f]{3,8}(?![0-9a-z])/gi, ' ').toLowerCase().matchAll(/\p{L}+/gu)].map((m) => m[0]);
+}
+
+function vocabulaireEspaceEnfant() {
+  const mots = new Map();
+  for (const f of fichiersEspaceEnfant()) {
+    for (const t of textesDuSource(readFileSync(f, 'utf8'))) {
+      for (const m of motsDuTexte(t)) if (!mots.has(m)) mots.set(m, `${relative(src, f)} : « ${t} »`);
+    }
+  }
+  return mots;
 }
 
 describe('Relecture automatique des textes de l’espace enfant', () => {
@@ -88,5 +104,44 @@ describe('Relecture automatique des textes de l’espace enfant', () => {
       for (const t of textesDuSource(readFileSync(f, 'utf8'))) if (estNegatif(t)) fautifs.push(`${relative(src, f)} : « ${t} »`);
     }
     expect(fautifs).toEqual([]);
+  });
+
+  it('les nouvelles familles décourageantes sont reconnues (tristesse, reproche, difficulté, temps)', () => {
+    for (const m of [
+      'Ne pleure pas', 'Tu es triste ?', 'Je suis déçu', 'Une faute', 'Pilou est fâché', 'C’est difficile',
+      'Impossible !', 'Trop dur', 'Dépêche-toi !', 'Chrono lancé', 'Temps écoulé', 'Trop tard', 'Tu es en retard',
+      'Aïe !', 'Pfff…', 'Bof', 'Paresseux', 'Dernière place', 'Classement', 'Insuffisant', 'C’est ridicule',
+    ]) {
+      expect(estNegatif(m), m).toBe(true);
+    }
+    expect(FAMILLES_NEGATIVES.length).toBeGreaterThanOrEqual(60);
+  });
+});
+
+describe('Vocabulaire relu de l’espace enfant (liste fermée)', () => {
+  it('extraction des mots : minuscules, accents gardés, couleurs ignorées', () => {
+    expect(motsDuTexte('Bravo, Réessayer ! #ffadad #FFF')).toEqual(['bravo', 'réessayer']);
+  });
+
+  it('chaque mot des textes de l’espace enfant a été relu (un mot inconnu doit être relu avant d’être montré)', () => {
+    const relus = new Set(MOTS_RELUS);
+    const nouveaux = [...vocabulaireEspaceEnfant()].filter(([mot]) => !relus.has(mot)).map(([mot, ou]) => `${mot} (${ou})`);
+    expect(nouveaux, 'Mot nouveau : relire puis l’ajouter à MOTS_RELUS (test/vocabulaireEnfant.js), ou à FAMILLES_NEGATIVES s’il décourage').toEqual([]);
+  });
+
+  it('aucun mot relu n’est décourageant', () => {
+    expect(MOTS_RELUS.filter((m) => estNegatif(m))).toEqual([]);
+  });
+
+  it('un mot décourageant absent de FAMILLES_NEGATIVES serait quand même arrêté', () => {
+    const relus = new Set(MOTS_RELUS);
+    const inconnus = motsDuTexte('Tu es lambin, quelle calamité').filter((m) => !relus.has(m));
+    expect(inconnus).toEqual(['lambin', 'quelle', 'calamité']);
+    expect(estNegatif('lambin calamité')).toBe(false);
+  });
+
+  it('liste triée, sans doublon', () => {
+    expect(new Set(MOTS_RELUS).size).toBe(MOTS_RELUS.length);
+    expect(MOTS_RELUS).toEqual([...MOTS_RELUS].sort((a, b) => a.localeCompare(b, 'fr')));
   });
 });

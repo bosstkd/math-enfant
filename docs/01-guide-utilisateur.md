@@ -29,7 +29,7 @@ Un bouton rose **« 📒 Mon album »** ouvre l'album d'autocollants (voir plus 
 
 Si le parent a retiré certaines opérations, seules les opérations choisies apparaissent sur la page d'accueil.
 
-Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté.
+Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté. L'application est vérifiée dans les trois familles de navigateurs : Safari (iPhone, iPad), Chrome (Android) et Firefox.
 
 ## Choisir une opération
 

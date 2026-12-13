@@ -1,6 +1,6 @@
 // Scripts d'exploitation (scripts/, .githooks/) exécutés avec des commandes simulées (docker, gh, git, curl).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -144,12 +144,16 @@ esac`;
 
 describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Docker)', () => {
   const html = '<!doctype html><title>Les Maths en Jouant</title><script type="module" src="/test/les-maths-en-jouant/assets/index-abc.js"></script><div id="root"></div>';
+  const conf = 'location /api/ {\\n    proxy_pass http://api:3000;\\n    proxy_set_header Host \\$host;\\n  }';
   const docker = `case "$*" in
   *" up "*) exit \${UP_CODE:-0} ;;
+  *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf "\${CONF:-${conf}}\\n" ;;
+  *" logs api"*) [ "\${SANS_REESSAI:-0}" = 1 ] || printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
+  *"exec -T mongo mongosh --quiet --eval db.getSiblingDB"*) exit \${SANS_AUTH:-1} ;;
   *"exec -T web wget"*api/sante*) echo "\${SANTE:-{\\"statut\\":\\"ok\\",\\"base\\":\\"connectee\\"}}" ;;
   *"exec -T web wget"*assets*) exit 0 ;;
   *"exec -T web wget"*) echo '${html}' ;;
-  *"exec -T api node"*) exit \${NODE_CODE:-0} ;;
+  *"exec -T"*" api node"*) exit \${NODE_CODE:-0} ;;
   *) exit 0 ;;
 esac`;
   const lancer = (env = {}) => {
@@ -171,10 +175,49 @@ esac`;
     // Le script référencé sous le préfixe est demandé sans le préfixe (retiré par le proxy DevPilot).
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/assets/index-abc.js');
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/api/sante');
-    const node = sans.find((a) => a.startsWith('exec -T api node'));
+    const node = sans.find((a) => /^exec -T (-e \S+ )*api node/.test(a));
+    expect(node).toMatch(/-e PROFIL=[0-9a-f-]{36} -e CLE=[0-9a-f]{64} api node/);
     expect(node).toMatch(/method: "PUT"/);
     expect(node).toContain('http://web:8080/api/profils/');
     expect(sans.at(-1)).toBe('down -v --remove-orphans');
+  });
+
+  it('contrôle la configuration nginx réellement générée (substitution API_*, $host intact)', () => {
+    const { appels } = lancer();
+    expect(appels.some((a) => a.endsWith('exec -T web cat /etc/nginx/conf.d/default.conf'))).toBe(true);
+    const { r } = lancer({ CONF: 'proxy_pass http://${API_HOTE}:${API_PORT};' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/substitution nginx incorrecte/);
+    expect(lancer({ CONF: 'proxy_pass http://api:3000;\\nproxy_set_header Host ;' }).r.stderr).toMatch(/remplacées à tort/);
+  });
+
+  it('API démarrée sans base : réessaie puis devient prête quand la base revient, sans redémarrage manuel', () => {
+    const { r, appels } = lancer();
+    expect(r.status, r.stderr).toBe(0);
+    const sans = appels.map((a) => a.replace(/^docker compose -p maths-devpilot-\d+ -f docker-compose\.devpilot\.yml /, ''));
+    const i = sans.indexOf('stop mongo');
+    expect(i).toBeGreaterThan(0);
+    expect(sans.slice(i, i + 2)).toEqual(['stop mongo', 'restart api']);
+    expect(sans.indexOf('start mongo')).toBeGreaterThan(sans.indexOf('logs api'));
+    // Aucun redémarrage de l'API après le retour de la base (hors activation de l'authentification).
+    const apres = sans.slice(sans.indexOf('start mongo'), sans.findIndex((a) => a.includes('--force-recreate')));
+    expect(apres.some((a) => /restart api|up .*api/.test(a))).toBe(false);
+  });
+
+  it('active l’authentification sur la base existante, vérifie le refus sans identifiants et relit la progression', () => {
+    const { r, appels } = lancer();
+    expect(r.status, r.stderr).toBe(0);
+    const sans = appels.map((a) => a.replace(/^docker compose -p maths-devpilot-\d+ -f docker-compose\.devpilot\.yml /, ''));
+    const auth = sans.indexOf('up -d --force-recreate --no-deps mongo');
+    expect(auth).toBeGreaterThan(sans.indexOf('start mongo'));
+    expect(sans.slice(auth).some((a) => /exec -T mongo mongosh admin .*createUser/.test(a))).toBe(true);
+    expect(sans).toContain('up -d --force-recreate --no-deps api');
+    expect(sans.findLast((a) => /exec -T .*api node/.test(a))).toMatch(/process\.env\.PROFIL/);
+    // Mot de passe aléatoire jamais en ligne de commande.
+    expect(appels.join('\n')).not.toMatch(/(?<![0-9a-f])[0-9a-f]{48}(?![0-9a-f])/);
+    const ouvert = lancer({ SANS_AUTH: '0' }).r;
+    expect(ouvert.status).toBe(1);
+    expect(ouvert.stderr).toMatch(/sans identifiants/);
   });
 
   it('échoue (et nettoie) si un service ne devient pas sain', () => {
@@ -186,7 +229,9 @@ esac`;
 
   it('progression écrite puis relue avec la clé du profil (en-tête X-Cle-Parent exigé par l’API)', () => {
     const script = lire('scripts/verifier-compose-devpilot.sh');
-    expect(script).toContain('"X-Cle-Parent": randomBytes(32).toString("hex")');
+    // Clé du profil aléatoire (32 octets en hexadécimal), générée une fois et relue aux étapes suivantes.
+    expect(script).toContain("CLE=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \\n')");
+    expect(script).toContain('const cle = { "X-Cle-Parent": process.env.CLE };');
     expect(script).toMatch(/headers: \{ "Content-Type": "application\/json", \.\.\.cle \}/);
     expect(script).toContain('fetch(url, { headers: cle })');
   });
@@ -452,5 +497,98 @@ describe('.githooks/pre-push (garde-fou local)', () => {
     g(local, 'push', '-q', 'origin', 'travail');
     g(local, ...identite, 'commit', '-q', '--amend', '--allow-empty', '-m', 'réécrit');
     expect(pousser(local, '--force', 'origin', 'travail').status).toBe(0);
+  });
+});
+
+describe('scripts/preparer-navigateur.sh (Chromium, Firefox, WebKit sans droits administrateur)', () => {
+  // node simulé pour le seul test de lancement (navigateurDisponible.js) ; le reste passe au vrai node.
+  const node = (fanion) => `case "$*" in
+  *navigateurDisponible*)
+    [ -f "${fanion}" ] && exit 0
+    [ "\${LANCABLE:-0}" = 1 ] && exit 0
+    [ "\${LANCABLE_CACHE:-0}" = 1 ] && [ -n "\${LD_LIBRARY_PATH:-}" ] && exit 0
+    exit 1 ;;
+  *executablePath*) echo /nulle-part/webkit/pw_run.sh ;;
+  *) exec "${process.execPath}" "$@" ;;
+esac`;
+  const lancer = (args, env = {}) => {
+    const fanion = join(dossierTemporaire(), 'deps-installees');
+    const cache = dossierTemporaire();
+    const sim = simuler({
+      node: node(fanion),
+      npx: `[ "$2" = install-deps ] && touch "${fanion}"; exit 0`,
+      sudo: '[ "$1" = -n ] && shift; [ "${SUDO:-1}" = 0 ] || exit 1; "$@"',
+      curl: 'exit 22',
+      'dpkg-deb': 'exit 0',
+    });
+    const r = executer('scripts/preparer-navigateur.sh', args, { bin: sim.bin, env: { MATHS_CACHE_LIBS: cache, ...env } });
+    return { r, appels: sim.appels(), cache };
+  };
+
+  it('navigateur déjà lançable : rien à préparer, aucun téléchargement', () => {
+    const { r, appels } = lancer(['firefox'], { LANCABLE: '1' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe('');
+    expect(appels.filter((a) => !a.startsWith('node'))).toEqual([]);
+  });
+
+  it('refuse un navigateur inconnu', () => {
+    const { r } = lancer(['safari']);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toMatch(/Navigateur inconnu/);
+  });
+
+  it('droits administrateur sans mot de passe : vraie installation des dépendances (install-deps)', () => {
+    const { r, appels } = lancer(['webkit'], { SUDO: '0' });
+    expect(r.status, r.stderr).toBe(0);
+    expect(appels).toContain('npx playwright install webkit');
+    expect(appels.some((a) => /^sudo -n env PATH=\S+ npx playwright install-deps webkit$/.test(a))).toBe(true);
+    expect(appels.some((a) => a.startsWith('curl'))).toBe(false);
+  });
+
+  it('miroir injoignable : échec explicite (miroir réglable par MIROIR_PAQUETS), réessais curl', () => {
+    const { r, appels } = lancer(['chromium'], { MIROIR_PAQUETS: 'http://miroir.invalide/debian' });
+    expect(r.status).toBe(1);
+    if (!existsSync('/etc/os-release') || process.arch !== 'x64') return;
+    expect(r.stderr).toMatch(/miroir http:\/\/miroir\.invalide\/debian injoignable \(réglable par MIROIR_PAQUETS\)/);
+    expect(appels.some((a) => /^curl -fsSL --retry 3 .*http:\/\/miroir\.invalide\/debian\/dists\/.*Packages\.gz$/.test(a))).toBe(true);
+  });
+
+  it('bibliothèques déjà extraites dans le cache : affiche les export à évaluer (WebKit : pilote EGL, contrôle ldconfig levé)', () => {
+    const cache = dossierTemporaire();
+    mkdirSync(join(cache, 'racine'));
+    const sim = simuler({ node: node(join(cache, 'aucun')), npx: 'exit 0', curl: 'exit 22' });
+    const r = executer('scripts/preparer-navigateur.sh', ['webkit'], {
+      bin: sim.bin,
+      env: { MATHS_CACHE_LIBS: cache, LANCABLE_CACHE: '1' },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toMatch(new RegExp(`^export LD_LIBRARY_PATH='${cache}/racine/usr/lib/`, 'm'));
+    expect(r.stdout).toMatch(/^export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1$/m);
+    expect(r.stdout).toMatch(/^export __EGL_VENDOR_LIBRARY_DIRS=.*glvnd\/egl_vendor\.d'$/m);
+    expect(r.stdout).toMatch(/^export LIBGL_DRIVERS_PATH=.*\/dri'$/m);
+    expect(sim.appels().some((a) => a.startsWith('curl') || a.startsWith('npx'))).toBe(false);
+    const firefox = executer('scripts/preparer-navigateur.sh', ['firefox'], {
+      bin: sim.bin,
+      env: { MATHS_CACHE_LIBS: cache, LANCABLE_CACHE: '1' },
+    });
+    expect(firefox.stdout).not.toMatch(/PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS/);
+  });
+
+  it('paquets téléchargés via un fichier temporaire, extraction relancée si un paquet est illisible', () => {
+    const script = lire('scripts/preparer-navigateur.sh');
+    expect(script).toContain('telecharger -o "$1.part" "$miroir/$2" && mv "$1.part" "$1"');
+    expect(script).toMatch(/rm -f "\$deb"\n\s*obtenir "\$deb" "\$f" && dpkg-deb -x/);
+    expect(script).toContain('node "$scripts/paquets-navigateur.mjs" "$navigateur" "$distribution" "$index"');
+  });
+});
+
+describe('devpilot-verify.sh : Docker vérifié dès qu’il est disponible', () => {
+  const verif = lire('devpilot-verify.sh');
+
+  it('lance verifier-compose-devpilot.sh si le démon répond, sinon avertit (DOCKER_OBLIGATOIRE=1 → échec)', () => {
+    expect(verif).toMatch(/elif docker info >\/dev\/null 2>&1 && docker compose version >\/dev\/null 2>&1; then\n\s*\.\/scripts\/verifier-compose-devpilot\.sh/);
+    expect(verif).toMatch(/DOCKER_OBLIGATOIRE:-0\}" = 1/);
+    expect(verif).toMatch(/DOCKER_VERIFICATION:-1\}" = 0/);
   });
 });
