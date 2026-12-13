@@ -15,13 +15,29 @@
 
 ## Variables d'environnement
 
+Toutes les variables sont listées et commentées dans le fichier modèle `.env.example` à la racine. Pour les personnaliser, copiez-le en `.env` (ce fichier est ignoré par Git) ; Docker Compose le lit automatiquement.
+
+```bash
+cp .env.example .env
+```
+
 | Variable | Où | Rôle | Défaut |
 | --- | --- | --- | --- |
 | `PORT` | serveur | Port d'écoute de l'API | `3000` |
-| `MONGODB_URI` | serveur | Adresse de la base MongoDB (ex. `mongodb://mongo:27017/maths-en-jouant`) | aucune : l'API démarre sans base |
+| `MONGODB_URI` | serveur | Adresse de la base MongoDB (ex. `mongodb://mongo:27017/maths-en-jouant`) | hors Compose : aucune, l'API démarre sans base ; avec Compose : `mongodb://mongo:27017/maths-en-jouant` |
 | `BASE_HREF` | build du client | Préfixe d'URL sous lequel l'interface est publiée (ex. `/test/les-maths-en-jouant/`) | `/` |
+| `MONGO_INITDB_ROOT_USERNAME` | Compose (`mongo`) | Compte administrateur MongoDB créé au premier démarrage | vide (pas d'authentification) |
+| `MONGO_INITDB_ROOT_PASSWORD` | Compose (`mongo`) | Mot de passe de ce compte | vide (pas d'authentification) |
 
-Aucun secret n'est nécessaire à ce stade. Ne placez jamais de mot de passe dans le dépôt : utilisez un fichier `.env` local (ignoré par Git) ou les secrets de la plateforme d'hébergement.
+Par défaut, MongoDB n'exige pas d'authentification : il n'est joignable que depuis le réseau interne de Docker Compose (aucun port publié). Pour activer l'authentification, renseignez les deux variables `MONGO_INITDB_ROOT_*` **avant le premier démarrage** (elles ne sont lues qu'à la création de la base) et reportez-les dans `MONGODB_URI`, par exemple `mongodb://<utilisateur>:<mot-de-passe>@mongo:27017/maths-en-jouant?authSource=admin`. Générez un mot de passe aléatoire (`openssl rand -hex 24`).
+
+## Secrets et publication du code
+
+- Aucun mot de passe, jeton ni chaîne de connexion avec identifiants n'est écrit dans le dépôt : le code lit `process.env` (serveur) et la configuration Vite (client) ; les fichiers Compose utilisent des variables `${VAR}`.
+- Le fichier `.gitignore` exclut les dépendances (`node_modules/`), les résultats de build (`dist/`, `build/`, `coverage/`), les fichiers `.env` et `.env.*` (sauf `.env.example`) et les dossiers de données locales MongoDB (`data/`, `mongo-data/`). Les fichiers `.dockerignore` excluent aussi les `.env` des images.
+- Les données MongoDB sont stockées dans le volume Docker nommé `donnees-mongo`, jamais dans un dossier du dépôt.
+- Contrôle : `gitleaks detect --no-git --source .` (fichiers) et `gitleaks detect --source .` (historique Git) ne doivent remonter aucun secret. Ils sont lancés par la CI GitHub Actions et par `./devpilot-verify.sh` si `gitleaks` est installé ; le test `server/test/secrets.test.js` vérifie en plus ces règles à chaque exécution des tests.
+- Si un vrai secret est découvert (dans un fichier ou dans l'historique), prévenez l'équipe : il doit être considéré comme compromis, révoqué et remplacé par un nouveau ; le retirer du dépôt ne suffit pas.
 
 ## Démarrage en développement
 

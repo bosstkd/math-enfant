@@ -1,10 +1,11 @@
 # Lancement local : docker compose up --build  →  http://localhost:8080
+# Configuration : variables d'environnement ou fichier .env (modèle : .env.example). Aucun secret ici.
 services:
   web:
     build:
       context: ./client
       args:
-        BASE_HREF: /
+        BASE_HREF: ${BASE_HREF:-/}
     ports:
       - "8080:8080"
     depends_on:
@@ -13,11 +14,14 @@ services:
     build: ./server
     environment:
       PORT: "3000"
-      MONGODB_URI: mongodb://mongo:27017/maths-en-jouant
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}
     depends_on:
       - mongo
   mongo:
     image: mongo:7
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
     volumes:
       - donnees-mongo:/data/db
 

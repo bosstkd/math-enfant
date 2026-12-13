@@ -76,4 +76,5 @@ Côté serveur (`server/src/`) : `reglages.js` (validation des opérations activ
 - **Au moins une opération active** : garanti par l'interface (case désactivée) et par l'API (liste vide refusée).
 - **Règle de niveau côté interface** : la règle est appliquée dans le navigateur (logique pure testée) ; le serveur valide le niveau (entier 1–3) et ne le laisse jamais baisser.
 - **Tests** : Vitest partout. Côté interface, Testing Library vérifie le contenu, l'absence de liens externes ou de champs de saisie dans l'espace enfant, la navigation et le parcours parent complet. jsdom ne calculant pas la mise en page, les tailles minimales sont vérifiées sur les règles CSS.
-- **Intégration continue** : GitHub Actions lance les tests du client et du serveur et construit l'interface.
+- **Configuration par l'environnement** : aucune valeur sensible dans le code ni dans les fichiers Compose (variables `${VAR}`, modèle `.env.example`) ; données MongoDB dans le volume nommé `donnees-mongo`.
+- **Intégration continue** : GitHub Actions lance les tests du client et du serveur, construit l'interface et recherche les secrets avec gitleaks (fichiers et historique).

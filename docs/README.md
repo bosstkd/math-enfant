@@ -13,6 +13,7 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 - Un tableau « Mes progrès » : pour chaque opération, le niveau atteint en étoiles et l'état de la notion (« Acquis » si la dernière série est réussie à 4 sur 5 ou plus, « À revoir » sinon, « À découvrir » si elle n'a jamais été jouée), sans classement ni comparaison.
 - Un espace parent, protégé par une question de contrôle (une addition écrite en toutes lettres) : niveau atteint et taux de bonnes réponses par opération, et choix des opérations proposées à l'enfant (au moins une reste toujours proposée).
 - Après chaque réponse, un encouragement de Pilou ; si la réponse est à revoir, une explication illustrée avec des objets à compter, et le choix de réessayer ou de passer au calcul suivant.
+- Code publiable sans exposer d'information sensible : configuration par variables d'environnement (modèle `.env.example`), aucun secret dans le dépôt (contrôle gitleaks).
 
 ## Sommaire
 

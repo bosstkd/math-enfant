@@ -17,8 +17,9 @@ Application web éducative (maths, enfants 6–10 ans), entièrement en françai
   - `Dockerfile` (build Node → nginx:8080) + `nginx.conf` (SPA + relais `/api/` → `api:3000`).
 - `server/` : Node 22 + Express 5 + driver MongoDB 7. `src/app.js` (fabrique `creerApp`, testable sans base),
   `src/db.js` (connexion), `src/index.js` (démarrage). Routes sous `/api` : `GET /api/sante`, `GET /api/profils/:profilId/progression` → `{profilId, niveaux, series, notions, totaux}`, `PUT /api/profils/:profilId/progression/:operation` `{niveau, serie?: {niveau, bonnes, id?: UUID}}` (400 si invalide, 503 sans base ; même `id` reçu deux fois → compté une fois), `GET|PUT /api/profils/:profilId/reglages` `{operationsActives}` (≥ 1, connues, sans doublon ; défaut toutes, `version` 0, `le` null ; PUT exige `X-Cle-Parent` (401 absente/illisible, 403 autre clé que la première reçue), renvoie `version` incrémentée). `src/progression.js` : validation + `creerDepotMongo(db)` (collection `progressions`, index unique `{profilId, operation}`, `$max` + upsert, `$set derniereSerie {niveau, bonnes, le}`, `$inc totaux.bonnes/exercices`, anti-doublon `idsSeries: {$ne: id}` + `$push` `$slice -100` (E11000 sur l'upsert → niveau seul) ; `progressionParOperation` calcule `notions` à la lecture via `etatNotion`, règle dupliquée côté client) + `creerDepotMemoire()` (tests) ; les deux dépôts portent aussi `lireReglages`/`enregistrerReglages` (collection `reglages`, index unique `profilId` ; `enregistrerReglages(profilId, actives, empreinte)` → null si autre clé ; filtre `$or` empreinte absente/égale, `$inc version`, E11000 → null). `src/reglages.js` : validation, `cleParentValide`, `empreinteCle` (SHA-256), `reglagesDepuis` (n'expose jamais l'empreinte). Dépôt injecté via `creerApp({ obtenirDepot })`.
-- Compose : `docker-compose.yml` (local, port 8080 publié), `docker-compose.devpilot.yml` (services `web`, `api`, `mongo`, volume nommé).
-- CI : `.github/workflows/ci.yml` (npm ci + vitest pour client et server, build client).
+- Compose : `docker-compose.yml` (local, port 8080 publié), `docker-compose.devpilot.yml` (services `web`, `api`, `mongo`, volume nommé `donnees-mongo`). Valeurs lues par `${VAR:-défaut}` ; `MONGO_INITDB_ROOT_USERNAME/PASSWORD` optionnels (vides = sans auth).
+- Configuration : `.env.example` (racine) liste et commente **chaque** variable lue (`process.env.*`, `import.meta.env.VITE_*`, `${VAR}` des Compose) — toute nouvelle variable doit y être ajoutée (testé). `.env`/`.env.*` ignorés par Git et `.dockerignore`.
+- CI : `.github/workflows/ci.yml` (npm ci + vitest pour client et server, build client ; job `secrets` : gitleaks fichiers + historique).
 
 ## Conventions
 - Noms en français (composants, fonctions, ids d'opérations dans les URLs).
@@ -31,6 +32,7 @@ Application web éducative (maths, enfants 6–10 ans), entièrement en françai
 - jsdom ne calcule pas la mise en page : les contraintes de taille sont testées sur les règles CSS (`test/styles.test.js`).
 
 ## Décisions
+- Aucun secret dans le dépôt : `server/test/secrets.test.js` vérifie `.gitignore`, `.dockerignore`, `.env.example` (commentaires, valeurs sensibles vides), Compose (identifiants via `${VAR}` sans défaut sensible, volume nommé) et cherche des motifs de secrets. Secret réel trouvé → signaler à l'équipe pour révocation.
 - Règle de niveau appliquée côté client (logique pure) ; le serveur valide (entier 1–3) et ne laisse jamais baisser (`$max`).
 - Notion = opération ; état d'après la dernière série jouée dans l'opération (quel que soit son niveau). Jamais jouée → « À découvrir » (pas « À revoir »). Fusion serveur/local de la série : la plus récente (`le`, horloges client/serveur).
 - `localStorage` = source immédiate / hors ligne ; l'API sert de sauvegarde serveur (future vue parent). Perte du `localStorage` = nouveau profil.
@@ -41,7 +43,7 @@ Application web éducative (maths, enfants 6–10 ans), entièrement en françai
 - Opération désactivée : masquée à l'accueil et URL redirigée ; ses progrès restent visibles (Mes progrès, parent).
 
 ## Commandes
-- Tout vérifier : `./devpilot-verify.sh`
+- Tout vérifier : `./devpilot-verify.sh` (lance aussi `gitleaks` s'il est installé)
 - Client : `cd client && npm ci && npm test && npm run build` ; dev : `npm run dev` (proxy `/api` → localhost:3000).
 - Serveur : `cd server && npm ci && npm test` ; `MONGODB_URI=... npm start`.
 

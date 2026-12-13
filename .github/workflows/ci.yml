@@ -24,3 +24,20 @@ jobs:
       - run: npm test
       - if: matrix.module == 'client'
         run: npm run build
+
+  secrets:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Installer gitleaks
+        run: |
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
+          sudo mv gitleaks /usr/local/bin/
+      - name: Fichiers du projet
+        run: gitleaks detect --no-git --source . --redact
+      - name: Historique Git
+        run: gitleaks detect --source . --redact
