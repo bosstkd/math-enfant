@@ -5,8 +5,9 @@ Application web éducative (maths, enfants 6–10 ans), entièrement en françai
 ## Architecture
 - `client/` : React 19 + Vite 8 + React Router 7 (SPA). Tests Vitest + Testing Library (jsdom).
   - `src/data/operations.js` : liste des 4 opérations (`id`, `libelle`, `symbole`, `couleur`) — source unique.
-  - `src/pages/` : `Accueil.jsx` (4 boutons + mascotte), `EspaceOperation.jsx` (route `/operation/:id`, contenu à venir).
-  - `src/components/` : `Mascotte.jsx` (hibou « Pilou » SVG + bulle), `IconeOperation.jsx`.
+  - `src/pages/` : `Accueil.jsx` (4 boutons + mascotte), `EspaceOperation.jsx` (route `/operation/:id`, affiche `<Exercice>`).
+  - `src/logique/generateur.js` : générateur pur (`genererExercice`, `genererSerie`, `NIVEAUX[niveau][operation]`, hasard injectable `aleatoire`). Niveau 1 seul : +/− résultat 0–20, × tables 1–5 (× 1..10), ÷ exacte diviseur 1–5, quotient 1–10. 3 propositions distinctes ≥ 0, une seule correcte.
+  - `src/components/` : `Mascotte.jsx` (hibou « Pilou » SVG + bulle), `IconeOperation.jsx`, `Exercice.jsx` (série de 5, 3 boutons, progression en points, « Rejouer » ; callback `onReponse({exercice, reponse, correcte})` ; pas encore de correction affichée ni d'enregistrement).
   - `src/styles.css` : styles globaux, mobile d'abord (360 px min), gros boutons ≥ 64 px.
   - `test/` : tests (`rendu.jsx` = helper MemoryRouter + App).
   - `Dockerfile` (build Node → nginx:8080) + `nginx.conf` (SPA + relais `/api/` → `api:3000`).
@@ -17,7 +18,9 @@ Application web éducative (maths, enfants 6–10 ans), entièrement en françai
 
 ## Conventions
 - Noms en français (composants, fonctions, ids d'opérations dans les URLs).
-- Espace enfant : aucun lien externe, aucun champ de saisie de données personnelles, pas de pub, pas de chrono.
+- Espace enfant : aucun lien externe, aucun champ de saisie de données personnelles, pas de pub, pas de chrono (aucun `setTimeout`/`setInterval` dans les exercices, testé).
+- Logique métier pure dans `src/logique/` (testée en environnement node), composants React minces.
+- Règles CSS testées par `test/styles.test.js` : un sélecteur par règle (pas de liste `a, b {`) pour qu'elles soient retrouvables.
 - Peu de texte : libellés d'1–2 mots, messages de mascotte d'une phrase.
 - Préfixe d'URL : argument de build `BASE_HREF` → `base` Vite → `basename` du routeur. L'API est appelée en chemins relatifs (`api/...` relatif à la base, jamais d'URL absolue).
 - jsdom ne calcule pas la mise en page : les contraintes de taille sont testées sur les règles CSS (`test/styles.test.js`).

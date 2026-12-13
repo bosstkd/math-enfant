@@ -45,3 +45,21 @@ describe('Mise en page responsive', () => {
     for (const l of largeurs) expect(l).toBeLessThanOrEqual(360);
   });
 });
+
+describe('Exercices', () => {
+  it('les boutons de réponse mesurent au moins 64×64 px et tiennent à 3 dans 360 px', () => {
+    const bouton = regle('.bouton-reponse');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+    const grille = regle('.exercice__reponses');
+    expect(grille['grid-template-columns']).toBe('repeat(3, minmax(0, 1fr))');
+    const largeur = (360 - 2 * px(regle('.page').padding) - 2 * px(grille.gap)) / 3;
+    expect(largeur).toBeGreaterThanOrEqual(64);
+  });
+
+  it('le bouton Rejouer mesure au moins 64×64 px', () => {
+    const bouton = regle('.bouton-rejouer');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+  });
+});

@@ -1,9 +1,9 @@
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
-import Mascotte from '../components/Mascotte.jsx';
+import Exercice from '../components/Exercice.jsx';
 import IconeOperation from '../components/IconeOperation.jsx';
 import { trouverOperation } from '../data/operations.js';
 
-// Espace d'une opération. Les exercices seront ajoutés par les stories suivantes.
+// Espace d'une opération : série d'exercices à choix de réponse (niveau 1).
 export default function EspaceOperation() {
   const { id } = useParams();
   const naviguer = useNavigate();
@@ -20,7 +20,7 @@ export default function EspaceOperation() {
         <IconeOperation operation={operation} taille={96} />
         <span>{operation.libelle}</span>
       </h1>
-      <Mascotte message="Bientôt, on joue ici !" />
+      <Exercice key={operation.id} operation={operation} />
     </main>
   );
 }

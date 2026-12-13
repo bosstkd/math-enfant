@@ -15,7 +15,9 @@ Le navigateur ne parle qu'au service web ; celui-ci transmet les requêtes `/api
 
 - `src/data/operations.js` : liste unique des quatre opérations (identifiant, libellé, symbole, couleur). Toutes les pages s'appuient sur cette liste.
 - `src/pages/Accueil.jsx` : page d'accueil, grille 2 × 2 de boutons et mascotte.
-- `src/pages/EspaceOperation.jsx` : espace d'une opération, à l'adresse `/operation/<identifiant>` (`addition`, `soustraction`, `multiplication`, `division`). Un identifiant inconnu renvoie à l'accueil.
+- `src/pages/EspaceOperation.jsx` : espace d'une opération, à l'adresse `/operation/<identifiant>` (`addition`, `soustraction`, `multiplication`, `division`), qui affiche le composant `Exercice`. Un identifiant inconnu renvoie à l'accueil.
+- `src/logique/generateur.js` : générateur d'exercices, sans dépendance à React. `genererExercice(operation, niveau, aleatoire)` renvoie `{ operation, a, b, resultat, enonce, propositions }` ; `genererSerie(...)` renvoie 5 exercices (sans doublon quand c'est possible). Les bornes sont décrites par niveau dans `NIVEAUX` (seul le niveau 1 existe). Les 2 mauvaises propositions sont des voisins du résultat (± 1 à 3), distinctes et jamais négatives ; l'ordre des 3 propositions est mélangé. La source de hasard est injectable pour les tests.
+- `src/components/Exercice.jsx` : série de 5 calculs ; affiche l'énoncé, 3 boutons de réponse et une progression en 5 points ; toucher une réponse passe au calcul suivant ; écran de fin avec « Rejouer ». Propriété optionnelle `onReponse({ exercice, reponse, correcte })` pour brancher correction et suivi. Aucun minuteur.
 - `src/components/Mascotte.jsx` : Pilou le hibou, dessiné en SVG, avec une bulle de message.
 - `src/components/IconeOperation.jsx` : icône SVG d'une opération (symbole dans une pastille colorée).
 - `src/styles.css` : mise en page « mobile d'abord ». La grille utilise des colonnes fluides (`minmax(0, 1fr)`), sans largeur fixe, ce qui évite tout défilement horizontal dès 360 px de large ; chaque bouton mesure au moins 64 × 64 px.
@@ -26,7 +28,7 @@ L'argument de build `BASE_HREF` est transmis à Vite (`base`), qui préfixe les 
 
 ## Données
 
-Aucune donnée n'est encore enregistrée. L'API se connecte à MongoDB via `MONGODB_URI` (avec plusieurs tentatives au démarrage) et reste disponible si la base ne l'est pas.
+Aucune donnée n'est encore enregistrée : les exercices sont générés dans le navigateur et les réponses ne sont pas conservées. L'API se connecte à MongoDB via `MONGODB_URI` (avec plusieurs tentatives au démarrage) et reste disponible si la base ne l'est pas.
 
 ## Choix techniques
 

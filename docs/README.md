@@ -7,7 +7,7 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 ## État actuel
 
 - Page d'accueil avec les quatre opérations et la mascotte.
-- Un espace par opération (les exercices seront ajoutés prochainement).
+- Un espace par opération avec une série de 5 calculs à choix de réponse (3 propositions, niveau 1).
 
 ## Sommaire
 
