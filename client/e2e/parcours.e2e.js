@@ -29,3 +29,36 @@ test('5 bonnes réponses : correction, niveau 2 atteint et série envoyée à l�
   expect(resultat).toBeGreaterThanOrEqual(10);
   expect(resultat).toBeLessThanOrEqual(30);
 });
+
+test('série jouée hors ligne : gardée dans le navigateur puis envoyée au retour du réseau, sans autre série', async ({ page }) => {
+  let enLigne = false;
+  const envois = [];
+  await page.route('**/api/**', (route) => {
+    const req = route.request();
+    if (!enLigne) return route.abort('internetdisconnected');
+    if (req.method() === 'PUT' && /\/progression\/[a-z]+$/.test(req.url())) {
+      envois.push(req.postDataJSON());
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    }
+    return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+  });
+  await page.goto('./');
+  await page.getByRole('button', { name: /Addition/ }).click();
+  for (let i = 0; i < 5; i++) {
+    await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
+    await page.getByRole('button', { name: 'Suivant' }).click();
+  }
+  await expect(page.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
+  const enAttente = () => page.evaluate(() => JSON.parse(localStorage.getItem('maths-en-jouant.envois') ?? '[]').length);
+  await expect.poll(enAttente).toBe(1);
+  expect(envois).toEqual([]);
+
+  // Retour du réseau : la série part toute seule (événement `online`), une seule fois.
+  enLigne = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => envois.length).toBe(1);
+  expect(envois[0]).toMatchObject({ niveau: 2, serie: { niveau: 1, bonnes: 5 } });
+  await expect.poll(enAttente).toBe(0);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  expect(envois).toHaveLength(1);
+});

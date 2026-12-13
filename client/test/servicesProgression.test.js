@@ -13,6 +13,7 @@ import {
   niveauxLocaux,
   obtenirProfil,
   synchroniserNiveaux,
+  envoyerEnAttente,
 } from '../src/services/progression.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -167,6 +168,23 @@ describe('File des envois (séries jamais perdues côté serveur)', () => {
     expect(envoisEnAttente()).toHaveLength(1);
     fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, 400));
     await enregistrerNiveau('division', 1, { niveau: 1, bonnes: 3 });
+    expect(envoisEnAttente()).toEqual([]);
+  });
+
+  it.each([408, 429, 500, 502, 503])('échec transitoire %i : la série reste en file puis part au retour du serveur', async (statut) => {
+    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, statut));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 4 });
+    expect(envoisEnAttente()).toHaveLength(1);
+    fetch.mockClear();
+    fetch.mockImplementation(() => reponseJson({}));
+    await envoyerEnAttente();
+    expect(corpsPut()).toEqual([{ niveau: 1, serie: { niveau: 1, bonnes: 4, id: expect.any(String) } }]);
+    expect(envoisEnAttente()).toEqual([]);
+  });
+
+  it.each([400, 404, 413])('refus définitif %i : l’envoi est retiré (pas de renvoi sans fin)', async (statut) => {
+    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, statut));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 4 });
     expect(envoisEnAttente()).toEqual([]);
   });
 

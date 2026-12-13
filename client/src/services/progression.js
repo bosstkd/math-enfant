@@ -157,8 +157,10 @@ export const BASE_API_PROFILS = `${BASE_API}/profils`;
 const urlProgression = (profil) => `${BASE_API}/profils/${profil}/progression`;
 
 // Envoie les envois en attente, dans l'ordre. Chaque série porte un identifiant : le serveur ignore un renvoi
-// déjà reçu (réponse perdue), elle n'est donc jamais comptée deux fois. Arrêt au premier échec réseau ou 5xx ;
-// un refus 4xx (donnée invalide) retire l'envoi.
+// déjà reçu (réponse perdue), elle n'est donc jamais comptée deux fois. Arrêt au premier échec transitoire
+// (réseau, 5xx, 408 délai dépassé, 429 trop de requêtes) : l'envoi reste en file ; un autre refus 4xx
+// (donnée invalide) retire l'envoi.
+export const echecTransitoire = (statut) => statut >= 500 || statut === 408 || statut === 429;
 let envoiEnCours = null;
 async function viderEnvois() {
   for (;;) {
@@ -176,7 +178,7 @@ async function viderEnvois() {
     } catch {
       return; // hors ligne : on réessaiera
     }
-    if (rep.status >= 500) return;
+    if (echecTransitoire(rep.status)) return;
     ecrireEnvois(envoisEnAttente().filter((e) => e.id !== envoi.id));
   }
 }

@@ -137,6 +137,12 @@ describe('Réglages (service)', () => {
     expect(JSON.parse(localStorage.getItem(CLE_REGLAGES))).toEqual({ operationsActives: ['multiplication'], version: 5, enAttente: false });
   });
 
+  it.each([408, 429, 503])('échec transitoire %i : le changement reste en attente', async (statut) => {
+    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, statut));
+    await enregistrerOperationsActives(['division']);
+    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES)).enAttente).toBe(true);
+  });
+
   it('clé refusée par le serveur (403) : plus renvoyé, les réglages du serveur s’appliquent', async () => {
     fetch.mockImplementation((_url, o) =>
       o?.method === 'PUT' ? reponseJson({ erreur: 'x' }, 403) : reponseJson({ operationsActives: ['addition'], version: 4 }),

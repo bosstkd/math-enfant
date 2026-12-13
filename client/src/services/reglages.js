@@ -1,5 +1,5 @@
 import { choixSynchronisation, operationsActivesValides } from '../logique/reglages.js';
-import { BASE_API_PROFILS, ecrire, lire, obtenirProfil } from './progression.js';
+import { BASE_API_PROFILS, echecTransitoire, ecrire, lire, obtenirProfil } from './progression.js';
 
 // Réglages du mode parent (opérations proposées à l'enfant), par profil anonyme.
 // Gardés dans le navigateur `{ operationsActives, version, enAttente }` et sauvegardés sur le serveur.
@@ -51,7 +51,7 @@ export function operationsActivesLocales() {
 }
 
 // Envoie la liste au serveur. Acceptée : version du serveur retenue. Refusée (4xx) : n'est plus renvoyée,
-// le serveur fera foi. Réseau ou serveur indisponible : reste en attente.
+// le serveur fera foi. Réseau, serveur indisponible, 408 ou 429 : reste en attente.
 async function envoyer(operationsActives) {
   let rep;
   try {
@@ -63,7 +63,7 @@ async function envoyer(operationsActives) {
   } catch {
     return; // hors ligne
   }
-  if (rep.status >= 500) return;
+  if (echecTransitoire(rep.status)) return;
   const courant = reglagesStockes();
   // un autre changement a été fait entre-temps : il reste en attente
   if (courant && !memeListe(courant.operationsActives, operationsActives)) return;
