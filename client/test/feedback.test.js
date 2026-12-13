@@ -210,12 +210,12 @@ describe('Indice avant « Réessayer » : le résultat reste caché', () => {
   });
 
   it('addition de 3 termes (panier de la boutique) et objet personnalisé', () => {
-    const x = expliquer({ operation: 'addition', a: 3, b: 4, termes: [3, 4, 5], resultat: 12, objet: '🪙' });
-    expect(x.indice).toBe('3, 4 et encore 5 : compte tout !');
-    expect(x.phrase).toBe('3, 4 et encore 5, on compte tout : 12.');
-    expect(x.question).toBe('3 + 4 + 5 = ?');
-    expect(x.solution).toBe('3 + 4 + 5 = 12');
-    expect(x.groupes.map((g) => g.nombre)).toEqual([3, 4, 5]);
+    const x = expliquer({ operation: 'addition', a: 3, b: 4, termes: [3, 4, 2], resultat: 9, objet: '🪙' });
+    expect(x.indice).toBe('3, 4 et encore 2 : compte tout !');
+    expect(x.phrase).toBe('3, 4 et encore 2, on compte tout : 9.');
+    expect(x.question).toBe('3 + 4 + 2 = ?');
+    expect(x.solution).toBe('3 + 4 + 2 = 9');
+    expect(x.groupes.map((g) => g.nombre)).toEqual([3, 4, 2]);
     expect(x.objet).toBe('🪙');
   });
 });

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Assemblage from './Assemblage.jsx';
+import CorrectionRetenue from './CorrectionRetenue.jsx';
 import Mascotte from './Mascotte.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
 
@@ -51,6 +52,8 @@ export function Illustration({ explication, libelle = explication.solution }) {
 // n'apparaît qu'à la demande, suivie de « Suivant ». Aucun score affiché.
 // Jeu « Dizaines et unités » (`explication.assemblage`) : le bon assemblage de barres et de cubes est dessiné
 // avec la solution (tout de suite si la réponse est juste), jamais pendant l'indice.
+// Addition / soustraction avec retenue (`explication.retenue`) : <CorrectionRetenue> (barres et cubes animés,
+// bouton « Revoir ») remplace les objets à compter, pendant l'indice comme avec la solution.
 export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
   const [solutionVue, setSolutionVue] = useState(false);
@@ -63,7 +66,10 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
       {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
       {!correcte && (
         <>
-          {!explication.assemblage && (
+          {explication.retenue && (
+            <CorrectionRetenue retenue={explication.retenue} libelle={indice ? explication.indice : explication.solution} />
+          )}
+          {!explication.assemblage && !explication.retenue && (
             <Illustration explication={explication} libelle={indice ? explication.indice : explication.solution} />
           )}
           <p className="feedback__phrase">{indice ? explication.indice : explication.phrase}</p>

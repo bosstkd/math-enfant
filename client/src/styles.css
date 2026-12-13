@@ -1175,3 +1175,181 @@ body {
   outline: 4px solid #8338ec;
   outline-offset: 3px;
 }
+
+/* Correction avec retenue : barres et cubes animés (CSS seul, aucune minuterie).
+   L'état de base est l'état final ; les animations partent de l'état initial (`animation-fill-mode: both`).
+   Chaque animation finit en 5 s au plus (délai + durée, testé) ; « Revoir » remonte la scène. */
+.retenue {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.retenue__scene {
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.retenue__nombres {
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.retenue__signe {
+  font-size: 2rem;
+  font-weight: bold;
+}
+
+.retenue__etape {
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px;
+  border-radius: 20px;
+  background: #fff;
+  border: 3px dashed var(--couleur);
+}
+
+.retenue__etape--apparait {
+  animation-name: retenue-apparaitre;
+  animation-duration: 0.6s;
+  animation-delay: 0.6s;
+  animation-fill-mode: both;
+}
+
+/* Groupe de 10 cubes et barre de dix superposés : l'un se transforme en l'autre. */
+.retenue__echange {
+  display: grid;
+  place-items: center;
+}
+
+.retenue__dix {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+}
+
+.retenue__dix--regroupe {
+  visibility: hidden;
+  opacity: 0;
+  animation-name: retenue-regrouper;
+  animation-duration: 1.6s;
+  animation-delay: 1.4s;
+  animation-fill-mode: both;
+}
+
+.retenue__barre-nouvelle {
+  grid-area: 1 / 1;
+  animation-name: retenue-apparaitre;
+  animation-duration: 0.8s;
+  animation-delay: 2.6s;
+  animation-fill-mode: both;
+}
+
+.retenue__barre-echangee {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  animation-name: retenue-disparaitre;
+  animation-duration: 1s;
+  animation-delay: 0.8s;
+  animation-fill-mode: both;
+}
+
+.retenue__dix--echange {
+  animation-name: retenue-apparaitre;
+  animation-duration: 0.8s;
+  animation-delay: 1.6s;
+  animation-fill-mode: both;
+}
+
+/* Barres et cubes enlevés (soustraction) : pâlis après l'échange. */
+.retenue__enleve {
+  opacity: 0.25;
+  filter: grayscale(1);
+  animation-name: retenue-enlever;
+  animation-duration: 0.8s;
+  animation-delay: 2.8s;
+  animation-fill-mode: both;
+}
+
+@keyframes retenue-apparaitre {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes retenue-disparaitre {
+  from {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    visibility: visible;
+    opacity: 0;
+    transform: scale(0.2);
+  }
+}
+
+@keyframes retenue-regrouper {
+  0% {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    box-shadow: none;
+  }
+  50% {
+    visibility: visible;
+    opacity: 1;
+    transform: scale(0.9);
+    box-shadow: 0 0 0 4px #7b5cd6;
+  }
+  100% {
+    visibility: visible;
+    opacity: 0;
+    transform: scale(0.2, 0.6);
+    box-shadow: 0 0 0 4px #7b5cd6;
+  }
+}
+
+@keyframes retenue-enlever {
+  from {
+    opacity: 1;
+    filter: none;
+  }
+  to {
+    opacity: 0.25;
+    filter: grayscale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .retenue__scene * {
+    animation: none;
+  }
+}
+
+.bouton-revoir {
+  max-width: 240px;
+}

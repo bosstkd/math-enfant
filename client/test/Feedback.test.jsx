@@ -88,3 +88,85 @@ describe('Composant Feedback', () => {
     }
   });
 });
+
+describe('Correction avec retenue (barres et cubes)', () => {
+  const retenueAdd = { operation: 'addition', a: 38, b: 25, resultat: 63 };
+  const retenueSous = { operation: 'soustraction', a: 52, b: 17, resultat: 35 };
+
+  it('addition avec retenue : les deux nombres en barres et cubes, puis 10 cubes regroupés en une barre', () => {
+    const { container } = render(<Feedback exercice={retenueAdd} correcte={false} aleatoire={() => 0} />);
+    expect(screen.queryByTestId('illustration')).toBeNull();
+    const scene = screen.getByRole('img', { name: 'Dix cubes font une barre de dix : regroupe-les !' });
+    expect(scene).toHaveAttribute('data-type', 'regroupement');
+    const nombres = within(scene).getAllByTestId('assemblage');
+    expect(nombres.map((n) => [within(n).queryAllByTestId('barre').length, within(n).queryAllByTestId('cube').length])).toEqual([
+      [3, 8],
+      [2, 5],
+    ]);
+    const regroupement = within(scene).getByTestId('regroupement');
+    expect(within(regroupement).getAllByTestId('cube')).toHaveLength(10);
+    expect(within(regroupement).getAllByTestId('barre')).toHaveLength(1);
+    // Message encourageant, phrase courte, résultat caché pendant l'indice.
+    expect(within(screen.getByTestId('mascotte')).getByText(MESSAGES_ENCOURAGEMENT[0])).toBeInTheDocument();
+    expect(container.textContent).not.toContain('63');
+    expect(estNegatif(container.textContent)).toBe(false);
+  });
+
+  it('soustraction avec retenue : une barre se transforme en 10 cubes avant le retrait', async () => {
+    const { container } = render(<Feedback exercice={retenueSous} correcte={false} />);
+    const scene = screen.getByRole('img', { name: 'Échange une barre contre dix cubes, puis enlève !' });
+    expect(scene).toHaveAttribute('data-type', 'echange');
+    const echange = within(scene).getByTestId('echange');
+    expect(echange.querySelector('.retenue__barre-echangee')).not.toBeNull();
+    expect(within(echange).getAllByTestId('cube')).toHaveLength(10);
+    // On enlève 1 barre et 7 cubes (les 2 cubes de départ + 5 des 10 cubes échangés).
+    expect(container.querySelectorAll('[data-testid="barre"].retenue__enleve')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-testid="cube"].retenue__enleve')).toHaveLength(7);
+    expect(container.textContent).not.toContain('35');
+    await userEvent.click(screen.getByRole('button', { name: 'Solution' }));
+    expect(screen.getByRole('img', { name: '52 − 17 = 35' })).toBeInTheDocument();
+    expect(screen.getByText('Une barre devient dix cubes, puis on enlève 17 : il reste 35.')).toBeInTheDocument();
+  });
+
+  it('« Revoir » rejoue l’animation (scène remontée)', async () => {
+    render(<Feedback exercice={retenueAdd} correcte={false} />);
+    const avant = screen.getByTestId('retenue');
+    await userEvent.click(screen.getByRole('button', { name: 'Revoir' }));
+    const apres = screen.getByTestId('retenue');
+    expect(apres).not.toBe(avant);
+    expect(apres).toHaveAttribute('data-tour', '1');
+  });
+
+  it('petite boutique : addition de plusieurs articles avec retenue', () => {
+    const ex = { operation: 'addition', contexte: 'boutique', termes: [7, 6, 4], a: 7, b: 6, resultat: 17, objet: '🪙' };
+    render(<Feedback exercice={ex} correcte={false} />);
+    expect(within(screen.getByTestId('retenue')).getAllByTestId('assemblage')).toHaveLength(3);
+  });
+
+  it('sans retenue (32 + 41, 58 − 23) : correction inchangée, sans barres ni « Revoir »', () => {
+    for (const ex of [
+      { operation: 'addition', a: 32, b: 41, resultat: 73 },
+      { operation: 'soustraction', a: 58, b: 23, resultat: 35 },
+    ]) {
+      const { unmount } = render(<Feedback exercice={ex} correcte={false} />);
+      expect(screen.getByTestId('illustration')).toBeInTheDocument();
+      expect(screen.queryByTestId('retenue')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Revoir' })).toBeNull();
+      unmount();
+    }
+  });
+
+  it('bonne réponse avec retenue : aucune animation', () => {
+    render(<Feedback exercice={retenueAdd} correcte />);
+    expect(screen.queryByTestId('retenue')).toBeNull();
+  });
+
+  it('aucune minuterie : animation purement CSS', async () => {
+    const minuteries = [vi.spyOn(globalThis, 'setTimeout'), vi.spyOn(globalThis, 'setInterval')];
+    render(<Feedback exercice={retenueSous} correcte={false} />);
+    for (const m of minuteries) {
+      expect(m).not.toHaveBeenCalled();
+      m.mockRestore();
+    }
+  });
+});

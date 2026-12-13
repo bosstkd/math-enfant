@@ -71,13 +71,43 @@ for (const { nom, viewport } of ECRANS) {
         const reponses = page.getByRole('group', { name: 'Réponses' }).getByRole('button');
         const textes = await reponses.allTextContents();
         await reponses.nth(textes.findIndex((t) => Number(t) !== bonne)).click();
-        const illustration = page.getByTestId('illustration');
+        // Addition / soustraction avec retenue : barres et cubes animés à la place des objets.
+        const illustration = page.getByTestId('illustration').or(page.getByTestId('retenue'));
         await expect(illustration).toBeVisible();
         const elements = await illustration.locator('.illustration__objet, .illustration__paquet').count();
         expect(elements).toBeLessThanOrEqual(24);
         const boite = await illustration.boundingBox();
         expect(boite.height, 'illustration plus haute que l’écran').toBeLessThanOrEqual(viewport.height * 0.6);
         await verifierMiseEnPage(page, `${operation} niveau 3 (indice)`);
+      });
+    }
+
+    // Hasard figé à 0,5 : 5 + 5 (addition) et 10 − 5 (soustraction), deux calculs avec retenue.
+    for (const [operation, type] of [['addition', 'regroupement'], ['soustraction', 'echange']]) {
+      test(`${operation} avec retenue : barres et cubes animés, « Revoir », moins de 5 s`, async ({ page }) => {
+        await page.addInitScript(() => {
+          Math.random = () => 0.5;
+        });
+        await page.goto(`./operation/${operation}`);
+        const bonne = await resultatAffiche(page);
+        const reponses = page.getByRole('group', { name: 'Réponses' }).getByRole('button');
+        const textes = await reponses.allTextContents();
+        await reponses.nth(textes.findIndex((t) => Number(t) !== bonne)).click();
+        const scene = page.getByTestId('retenue');
+        await expect(scene).toHaveAttribute('data-type', type);
+        await verifierMiseEnPage(page, `${operation} avec retenue (animation)`);
+        const durees = await scene.evaluate((s) =>
+          [s, ...s.querySelectorAll('*')].flatMap((el) =>
+            el.getAnimations().map((a) => a.effect.getComputedTiming().endTime),
+          ),
+        );
+        expect(durees.length).toBeGreaterThan(0);
+        expect(Math.max(...durees)).toBeLessThanOrEqual(5000);
+        await page.getByRole('button', { name: 'Revoir' }).click();
+        await expect(scene).toHaveAttribute('data-tour', '1');
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await expect(page.getByTestId('retenue')).toBeVisible();
+        await verifierMiseEnPage(page, `${operation} avec retenue (solution)`);
       });
     }
 

@@ -154,7 +154,7 @@ describe.each([1, 2, 3])('Petite boutique — niveau %i', (niveau) => {
         expect(x.phrase).toContain(String(e.resultat));
         // L'indice ne contient que les nombres de l'énoncé (jamais le résultat calculé).
         const nombres = e.termes ?? [e.a, e.b];
-        for (const n of x.indice.match(/\d+/g).map(Number)) expect(nombres).toContain(n);
+        for (const n of (x.indice.match(/\d+/g) ?? []).map(Number)) expect(nombres).toContain(n);
         expect(x.indice.length).toBeLessThanOrEqual(60);
       }
     }
@@ -181,7 +181,7 @@ describe.each([1, 2, 3])('Petite boutique — niveau %i', (niveau) => {
       expect(x.phrase).toBe(`On partage ${e.a}${u} entre ${e.b} enfants : ${e.resultat}${u} chacun.`);
       expect(x.question).toBe(`${e.a} ÷ ${e.b} = ?`);
       expect(x.solution).toBe(`${e.a} ÷ ${e.b} = ${e.resultat}`);
-      for (const n of x.indice.match(/\d+/g).map(Number)) expect([e.a, e.b]).toContain(n);
+      for (const n of (x.indice.match(/\d+/g) ?? []).map(Number)) expect([e.a, e.b]).toContain(n);
       expect(x.indice).toMatch(/parts égales/);
     }
   });

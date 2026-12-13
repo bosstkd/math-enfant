@@ -78,7 +78,9 @@ describe('Composant Exercice', () => {
     await utilisateur.click(autre);
     expect(onReponse).toHaveBeenLastCalledWith(expect.objectContaining({ correcte: false }));
     expect(screen.getByTestId('mascotte').textContent).toMatch(new RegExp(MESSAGES_ENCOURAGEMENT.map(echapper).join('|')));
-    expect(screen.getByTestId('illustration')).toBeInTheDocument();
+    // Avec retenue : barres et cubes animés ; sinon objets à compter.
+    const retenue = a % 10 < b % 10;
+    expect(screen.getByTestId(retenue ? 'retenue' : 'illustration')).toBeInTheDocument();
     expect(screen.getByTestId('solution')).toHaveTextContent(`${a} − ${b} = ?`);
     expect(document.body.textContent).not.toMatch(MOTS_NEGATIFS);
 

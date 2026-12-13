@@ -1,4 +1,5 @@
 import { trouverOperation } from '../data/operations.js';
+import { sceneRetenue } from './retenue.js';
 
 // Banque de messages d'encouragement et modèles d'explication (logique pure, sans React).
 // Règle : aucun mot négatif (« faux », « nul », « raté »…) — vérifié par test/feedback.test.js.
@@ -137,6 +138,19 @@ export function expliquerDizaines({ mode, nombre, dizaines, unites }) {
   };
 }
 
+// Calcul avec retenue (addition ou soustraction, exercices et petite boutique) : une phrase courte
+// propre à la retenue, et la scène animée `retenue` (barres et cubes) à la place des objets à compter.
+const MODELES_RETENUE = {
+  regroupement: ({ resultat }) => ({
+    phrase: `Dix cubes font une barre de dix : ça fait ${resultat}.`,
+    indice: 'Dix cubes font une barre de dix : regroupe-les !',
+  }),
+  echange: ({ b, resultat }) => ({
+    phrase: `Une barre devient dix cubes, puis on enlève ${b} : il reste ${resultat}.`,
+    indice: 'Échange une barre contre dix cubes, puis enlève !',
+  }),
+};
+
 export function expliquer(exercice) {
   if (exercice.operation === 'dizaines') return expliquerDizaines(exercice);
   const modele = (exercice.contexte === 'boutique' && MODELES_BOUTIQUE[exercice.operation]) || MODELES[exercice.operation];
@@ -146,8 +160,10 @@ export function expliquer(exercice) {
   const base = modele({ ...exercice, termes });
   const compact = (operation === 'multiplication' || operation === 'division') && totalObjets(base.groupes) > SEUIL_OBJETS;
   const symbole = trouverOperation(operation).symbole;
+  const retenue = sceneRetenue({ ...exercice, termes });
   return {
     ...base,
+    ...(retenue && { ...MODELES_RETENUE[retenue.type](exercice), retenue }),
     groupes: base.groupes.map((g) => ({ ...g, morceaux: morceauxGroupe(g, compact) })),
     objet: exercice.objet ?? OBJETS[operation],
     question: `${termes.join(` ${symbole} `)} = ?`,

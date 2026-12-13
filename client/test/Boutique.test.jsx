@@ -160,7 +160,7 @@ describe('Petite boutique — validation', () => {
 
     await utilisateur.click(screen.getByRole('button', { name: 'Solution' }));
     expect(screen.getByTestId('solution').textContent).toMatch(new RegExp(`= ${echapper(String(monnaie))}$`));
-    expect(screen.getByText(new RegExp(`il en reste ${monnaie}\\.`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`il (en )?reste ${monnaie}\\.`))).toBeInTheDocument();
   });
 
   it('« Réessayer » revient au même achat avec un plateau vide', async () => {

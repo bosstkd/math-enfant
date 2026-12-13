@@ -105,6 +105,13 @@ Après chaque réponse, Pilou dit une petite phrase.
 
 Pour les grands nombres, l'image reste lisible sur téléphone : chaque **dizaine** est dessinée comme un seul paquet (l'objet suivi de « 10 ») au lieu de dix objets. En multiplication et en division, au-delà de 20 objets, chaque boîte devient un seul paquet portant son nombre (par exemple 5 paquets « 🍬 10 » pour 50 ÷ 5).
 
+**Calculs avec retenue** (addition dont les unités dépassent 9, comme 38 + 25 ; soustraction où il y a moins d'unités en haut qu'en bas, comme 52 − 17) : à la place des objets, Pilou montre des **barres de dix et des cubes**, les mêmes que dans le jeu « Dizaines et unités ». La scène s'anime en moins de 5 secondes :
+
+- **Addition** : les deux nombres en barres et cubes, puis **10 cubes se regroupent en une barre** (« Dix cubes font une barre de dix : regroupe-les ! ») ;
+- **Soustraction** : une **barre se transforme en 10 cubes**, puis les barres et cubes enlevés pâlissent (« Échange une barre contre dix cubes, puis enlève ! »).
+
+Le bouton **« Revoir »** rejoue l'animation autant de fois que souhaité. Cela vaut aussi pour la Petite boutique (addition et soustraction). Les calculs sans retenue gardent les objets à compter. Si l'appareil demande de réduire les animations, la scène s'affiche directement dans son état final.
+
 Ensuite, l'enfant choisit :
 
 1. **« Réessayer »** : il refait le même calcul, sans avoir vu la réponse ;

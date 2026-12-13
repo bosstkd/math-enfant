@@ -163,3 +163,31 @@ describe('Dizaines et unités', () => {
     expect(360 - 2 * padding - fixe).toBeGreaterThanOrEqual(100);
   });
 });
+
+describe('Correction avec retenue', () => {
+  const secondes = (v) => (v.endsWith('ms') ? Number.parseFloat(v) / 1000 : Number.parseFloat(v));
+  const reglesAnimees = [...css.matchAll(/(?:^|\n)(\.retenue[\w-]*)\s*\{([^}]*)\}/g)]
+    .map((m) => m[1])
+    .filter((sel) => regle(sel)['animation-name']);
+
+  it('chaque animation se termine en 5 secondes au plus', () => {
+    expect(reglesAnimees.length).toBeGreaterThanOrEqual(5);
+    for (const sel of reglesAnimees) {
+      const r = regle(sel);
+      expect(r.animation, sel).toBeUndefined();
+      expect(r['animation-iteration-count'] ?? '1', sel).toBe('1');
+      expect(secondes(r['animation-delay'] ?? '0s') + secondes(r['animation-duration']), sel).toBeLessThanOrEqual(5);
+    }
+  });
+
+  it('mouvement réduit : animations coupées (état final affiché)', () => {
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.retenue__scene \* \{\s*animation: none;/);
+  });
+
+  it('le bouton « Revoir » mesure au moins 64 px', () => {
+    const bouton = regle('.bouton-action');
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+    expect(px(regle('.bouton-revoir')['max-width'])).toBeGreaterThanOrEqual(64);
+  });
+});
+
