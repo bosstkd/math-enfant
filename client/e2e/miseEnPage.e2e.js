@@ -135,6 +135,10 @@ for (const { nom, viewport } of ECRANS) {
         await page.getByRole('button', { name: 'Valider' }).click();
         await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
         await verifierMiseEnPage(page, `boutique ${operation} (indice)`);
+        // « Réessayer » : l'argent posé est retrouvé pour corriger.
+        await page.getByRole('button', { name: 'Réessayer' }).click();
+        await expect(page.getByTestId('plateau').getByRole('button')).toHaveCount(13);
+        await page.getByRole('button', { name: 'Valider' }).click();
         await page.getByRole('button', { name: 'Solution' }).click();
         await page.getByRole('button', { name: 'Suivant' }).click();
 
@@ -180,6 +184,13 @@ for (const { nom, viewport } of ECRANS) {
         expect(recus).toHaveLength(enfants);
         expect(new Set(recus).size).toBe(1);
         await verifierMiseEnPage(page, `boutique division niv. ${niveau} (partagé)`);
+        // Une part donnée se reprend en touchant les parts reçues, puis se redonne.
+        await page.getByRole('button', { name: 'Reprendre une part à l’enfant 1' }).click();
+        await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(1);
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (part reprise)`);
+        await page.getByTestId('tas').getByRole('button').first().click();
+        await page.getByRole('button', { name: 'Enfant 1', exact: true }).click();
+        await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(0);
 
         // Réponse à revoir : indice, solution.
         const textes = await page.getByRole('group', { name: 'Réponses' }).getByRole('button').allTextContents();

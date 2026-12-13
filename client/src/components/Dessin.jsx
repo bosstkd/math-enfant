@@ -1,5 +1,6 @@
 // Illustrations dessinées en SVG (rendu identique sur tous les systèmes, contrairement aux émojis) :
-// autocollants de l'album, articles de la petite boutique, objets à compter des corrections, enfants du partage.
+// autocollants de l'album, articles de la petite boutique, objets à compter des corrections, enfants du partage,
+// et icônes des boutons et des écrans (`ICONES` : aucun émoji dans src/, testé par test/dessins.test.jsx).
 // Chaque dessin tient dans un carré 64 × 64 ; le SVG mesure 1em (taille réglée par le texte du parent).
 // Toujours décoratif (`aria-hidden`) : le nom accessible est porté par le parent.
 
@@ -395,6 +396,100 @@ export const DESSINS = {
   'enfant-3': enfant('#e0ac69', '#e9c46a', false),
   'enfant-4': enfant('#c68642', '#1b1b1b', true),
   'enfant-5': enfant('#8d5524', '#1b1b1b', false),
+
+  // — Icônes des boutons et des écrans (remplacent les émojis) —
+  maison: () => (
+    <>
+      <path d="M8 30 L32 8 L56 30 Z" fill="#ef476f" {...trait} />
+      <rect x="14" y="30" width="36" height="26" fill="#ffd166" {...trait} />
+      <rect x="27" y="40" width="10" height="16" fill="#9c6644" {...trait} />
+    </>
+  ),
+  'fleche-retour': () => (
+    <path d="M30 10 L8 32 L30 54 L30 42 L56 42 L56 22 L30 22 Z" fill="#118ab2" {...trait} />
+  ),
+  boutique: () => (
+    <>
+      <rect x="8" y="26" width="48" height="30" fill="#fff" {...trait} />
+      <path d="M6 26 L12 10 L52 10 L58 26 Z" fill="#ef476f" {...trait} />
+      <path d="M22 10 L20 26 M32 10 L32 26 M42 10 L44 26" fill="none" {...trait} />
+      <rect x="14" y="34" width="16" height="12" fill="#a0e7ff" {...trait} />
+      <rect x="36" y="34" width="12" height="22" fill="#9c6644" {...trait} />
+    </>
+  ),
+  trophee: () => (
+    <>
+      <path d="M14 12 Q4 12 6 22 Q8 30 18 30 M50 12 Q60 12 58 22 Q56 30 46 30" fill="none" stroke="#e09f3e" strokeWidth="4" />
+      <path d="M16 8 L48 8 L46 28 Q44 40 32 40 Q20 40 18 28 Z" fill="#ffd23f" {...trait} />
+      <rect x="28" y="40" width="8" height="10" fill="#ffd23f" {...trait} />
+      <rect x="18" y="50" width="28" height="8" rx="2" fill="#9c6644" {...trait} />
+    </>
+  ),
+  briques: () => (
+    <>
+      <rect x="6" y="36" width="24" height="18" fill="#ef476f" {...trait} />
+      <rect x="34" y="36" width="24" height="18" fill="#118ab2" {...trait} />
+      <rect x="20" y="16" width="24" height="18" fill="#06d6a0" {...trait} />
+      <circle cx="26" cy="13" r="3" fill="#06d6a0" {...trait} />
+      <circle cx="38" cy="13" r="3" fill="#06d6a0" {...trait} />
+    </>
+  ),
+  regard: () => (
+    <>
+      <ellipse cx="18" cy="32" rx="13" ry="16" fill="#fff" {...trait} />
+      <ellipse cx="46" cy="32" rx="13" ry="16" fill="#fff" {...trait} />
+      <circle cx="20" cy="34" r="6" fill={CONTOUR} />
+      <circle cx="48" cy="34" r="6" fill={CONTOUR} />
+    </>
+  ),
+  ciseaux: () => (
+    <>
+      <path d="M22 44 L52 8 M42 44 L12 8" fill="none" stroke="#8d99ae" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="18" cy="50" r="8" fill="#fff" stroke="#ef476f" strokeWidth="4" />
+      <circle cx="46" cy="50" r="8" fill="#fff" stroke="#ef476f" strokeWidth="4" />
+    </>
+  ),
+  coche: () => (
+    <>
+      <rect x="6" y="6" width="52" height="52" rx="12" fill="#06d6a0" {...trait} />
+      <path d="M18 33 L28 43 L46 21" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  boucle: () => (
+    <>
+      <rect x="6" y="6" width="52" height="52" rx="12" fill="#118ab2" {...trait} />
+      <path d="M20 36 A13 13 0 1 0 24 22" fill="none" stroke="#fff" strokeWidth="6" strokeLinecap="round" />
+      <path d="M16 14 L26 22 L16 28 Z" fill="#fff" />
+    </>
+  ),
+  pousse: () => (
+    <>
+      <path d="M32 58 L32 28" fill="none" stroke="#2a9d8f" strokeWidth="5" strokeLinecap="round" />
+      <path d="M32 34 Q12 34 10 14 Q30 14 32 34 Z" fill="#06d6a0" {...trait} />
+      <path d="M32 28 Q50 28 54 10 Q34 10 32 28 Z" fill="#80ed99" {...trait} />
+      <path d="M18 58 L46 58" fill="none" stroke="#9c6644" strokeWidth="5" strokeLinecap="round" />
+    </>
+  ),
+  cadenas: () => (
+    <>
+      <path d="M20 30 L20 20 Q20 8 32 8 Q44 8 44 20 L44 30" fill="none" stroke="#8d99ae" strokeWidth="6" />
+      <rect x="12" y="28" width="40" height="30" rx="6" fill="#ffd166" {...trait} />
+      <circle cx="32" cy="41" r="4" fill={CONTOUR} />
+      <rect x="30" y="42" width="4" height="9" fill={CONTOUR} />
+    </>
+  ),
+  hibou: () => (
+    <>
+      <path d="M14 16 L20 6 L26 14 M38 14 L44 6 L50 16" fill="#8d5524" {...trait} />
+      <ellipse cx="32" cy="36" rx="22" ry="24" fill="#b07d4f" {...trait} />
+      <ellipse cx="32" cy="44" rx="13" ry="14" fill="#f4e1c1" />
+      <circle cx="23" cy="26" r="8" fill="#fff" {...trait} />
+      <circle cx="41" cy="26" r="8" fill="#fff" {...trait} />
+      <circle cx="23" cy="26" r="3.5" fill={CONTOUR} />
+      <circle cx="41" cy="26" r="3.5" fill={CONTOUR} />
+      <path d="M29 33 L35 33 L32 39 Z" fill="#f4a100" {...trait} />
+    </>
+  ),
 };
 
 export const NOMS_DESSINS = Object.keys(DESSINS);

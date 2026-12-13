@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import useBrouillon from '../hooks/useBrouillon.js';
+import { destinatairesValides, donnerPart, reprendrePart } from '../logique/boutique.js';
 import Dessin from './Dessin.jsx';
 import { Argent } from './PorteMonnaie.jsx';
 
@@ -20,16 +22,23 @@ function DessinPart({ exercice, valeur, mini = false }) {
 const libellePart = (exercice, valeur) => (exercice.nature === 'articles' ? exercice.article.nom : `${valeur} €`);
 
 // Partage (petite boutique, division) : l'enfant touche une part du tas, puis un enfant pour la lui donner.
+// Toucher les parts reçues par un enfant lui en reprend une (retour au tas) : le partage se corrige à tout moment.
 // Ensuite il choisit combien reçoit chacun parmi 3 réponses. Le partage est une aide : la réponse reste
-// toujours possible. Aucun minuteur, aucun compteur affiché.
-export default function Partage({ exercice, onRepondre }) {
+// toujours possible. Aucun minuteur, aucun compteur affiché. Le partage est gardé par <Exercice> (brouillon) :
+// retrouvé après « Réessayer ».
+export default function Partage({ exercice, onRepondre, brouillon, onBrouillon }) {
   // Pour chaque part (même ordre que `exercice.parts`) : index de l'enfant qui l'a reçue, ou null.
-  const [destinataires, setDestinataires] = useState(() => exercice.parts.map(() => null));
+  const [destinataires, setDestinataires] = useBrouillon(brouillon, onBrouillon, (d) => destinatairesValides(d, exercice));
   const [choisie, setChoisie] = useState(null);
 
   function donner(enfant) {
     if (choisie === null) return;
-    setDestinataires(destinataires.map((d, i) => (i === choisie ? enfant : d)));
+    setDestinataires(donnerPart(destinataires, choisie, enfant));
+    setChoisie(null);
+  }
+
+  function reprendre(enfant) {
+    setDestinataires(reprendrePart(destinataires, enfant));
     setChoisie(null);
   }
 
@@ -60,11 +69,18 @@ export default function Partage({ exercice, onRepondre }) {
             <button type="button" className="bouton-enfant" aria-label={`Enfant ${enfant + 1}`} onClick={() => donner(enfant)}>
               <Dessin nom={VISAGES[enfant]} className="enfant__visage" />
             </button>
-            <span className="partage__recu" data-testid="recu">
+            <button
+              type="button"
+              className="partage__recu"
+              data-testid="recu"
+              aria-label={`Reprendre une part à l’enfant ${enfant + 1}`}
+              disabled={!destinataires.includes(enfant)}
+              onClick={() => reprendre(enfant)}
+            >
               {exercice.parts.map((valeur, i) =>
                 destinataires[i] === enfant ? <DessinPart key={i} exercice={exercice} valeur={valeur} mini /> : null,
               )}
-            </span>
+            </button>
           </li>
         ))}
       </ul>

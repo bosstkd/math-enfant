@@ -82,10 +82,11 @@ export const LIBELLES_NOTION = {
   'a-revoir': 'À revoir',
   'a-decouvrir': 'À découvrir',
 };
+// Noms de dessins SVG (components/Dessin.jsx).
 export const ICONES_NOTION = {
-  acquise: '✅',
-  'a-revoir': '🔁',
-  'a-decouvrir': '🌱',
+  acquise: 'coche',
+  'a-revoir': 'boucle',
+  'a-decouvrir': 'pousse',
 };
 
 // Cumul des réponses d'une opération (mode parent) : { bonnes, exercices }, bonnes = réussis du 1er coup.

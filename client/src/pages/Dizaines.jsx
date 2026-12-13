@@ -9,6 +9,7 @@ import IconeOperation from '../components/IconeOperation.jsx';
 import PlateauDizaines from '../components/PlateauDizaines.jsx';
 import PresentationJeu from '../components/PresentationJeu.jsx';
 import { JEU_DIZAINES } from '../data/operations.js';
+import useBrouillon from '../hooks/useBrouillon.js';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import {
   ICONES_MODES,
@@ -16,12 +17,13 @@ import {
   MAX_PAR_SORTE,
   MESSAGES_DIZAINES,
   MODES_DIZAINES,
-  PLATEAU_VIDE,
   genererSerieDizaines,
+  plateauDizainesValide,
   proposeDizaines,
   valeurAssemblage,
 } from '../logique/dizaines.js';
 import { operationsActivesLocales } from '../services/reglages.js';
+import Dessin from '../components/Dessin.jsx';
 
 // Présentation du jeu par Pilou (première ouverture, puis bouton « Présentation »).
 export const PRESENTATION_DIZAINES = 'Une barre vaut dix cubes : construis et lis les nombres !';
@@ -42,7 +44,7 @@ function JeuDizaines() {
   return (
     <main className="page dizaines" style={{ '--couleur': JEU_DIZAINES.couleur }}>
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
-        <span aria-hidden="true">🏠</span> Accueil
+        <Dessin nom="maison" /> Accueil
       </button>
       <h1 className="espace-operation__titre">
         <IconeOperation operation={JEU_DIZAINES} taille={72} />
@@ -53,7 +55,7 @@ function JeuDizaines() {
       <div className="dizaines__modes" role="group" aria-label="Modes">
         {MODES_DIZAINES.map((m) => (
           <button key={m} type="button" className="bouton-mode" aria-pressed={m === mode} onClick={() => setMode(m)}>
-            <span aria-hidden="true">{ICONES_MODES[m]}</span>
+            <Dessin nom={ICONES_MODES[m]} />
             {LIBELLES_MODES[m]}
           </button>
         ))}
@@ -71,10 +73,11 @@ function JeuDizaines() {
   );
 }
 
-function EnonceDizaines({ exercice, onRepondre }) {
-  if (exercice.mode === 'lire') return <Lire exercice={exercice} onRepondre={onRepondre} />;
-  if (exercice.mode === 'decomposer') return <Decomposer exercice={exercice} onRepondre={onRepondre} />;
-  return <Composer exercice={exercice} onRepondre={onRepondre} />;
+// Plateau et compteurs gardés par <Exercice> (brouillon) : retrouvés après « Réessayer ».
+function EnonceDizaines(props) {
+  if (props.exercice.mode === 'lire') return <Lire {...props} />;
+  if (props.exercice.mode === 'decomposer') return <Decomposer {...props} />;
+  return <Composer {...props} />;
 }
 
 // Grand nombre à construire ou à décomposer.
@@ -87,8 +90,8 @@ function NombreCible({ nombre }) {
 }
 
 // Mode « Composer » : poser barres et cubes sur le plateau, puis « Valider ».
-function Composer({ exercice, onRepondre }) {
-  const [plateau, setPlateau] = useState(PLATEAU_VIDE);
+function Composer({ exercice, onRepondre, brouillon, onBrouillon }) {
+  const [plateau, setPlateau] = useBrouillon(brouillon, onBrouillon, plateauDizainesValide);
   return (
     <div className="dizaines__enonce" data-testid="enonce-dizaines">
       <NombreCible nombre={exercice.nombre} />
@@ -117,15 +120,15 @@ function Lire({ exercice, onRepondre }) {
 }
 
 // Mode « Décomposer » : compter les dizaines et les unités du nombre (0 à 9 chacun), puis « Valider ».
-function Decomposer({ exercice, onRepondre }) {
-  const [valeur, setValeur] = useState(PLATEAU_VIDE);
+function Decomposer({ exercice, onRepondre, brouillon, onBrouillon }) {
+  const [valeur, setValeur] = useBrouillon(brouillon, onBrouillon, plateauDizainesValide);
   const changer = (sorte, pas) =>
-    setValeur((v) => ({ ...v, [sorte]: Math.min(MAX_PAR_SORTE, Math.max(0, v[sorte] + pas)) }));
+    setValeur({ ...valeur, [sorte]: Math.min(MAX_PAR_SORTE, Math.max(0, valeur[sorte] + pas)) });
   return (
     <div className="dizaines__enonce" data-testid="enonce-dizaines">
       <NombreCible nombre={exercice.nombre} />
-      <Compteur sorte="dizaines" libelle="Dizaines" nom="une dizaine" Dessin={BarreDix} valeur={valeur.dizaines} onChanger={changer} />
-      <Compteur sorte="unites" libelle="Unités" nom="une unité" Dessin={CubeUnite} valeur={valeur.unites} onChanger={changer} />
+      <Compteur sorte="dizaines" libelle="Dizaines" nom="une dizaine" Illustration={BarreDix} valeur={valeur.dizaines} onChanger={changer} />
+      <Compteur sorte="unites" libelle="Unités" nom="une unité" Illustration={CubeUnite} valeur={valeur.unites} onChanger={changer} />
       <button type="button" className="bouton-valider" onClick={() => onRepondre(valeurAssemblage(valeur))}>
         Valider
       </button>
@@ -133,11 +136,11 @@ function Decomposer({ exercice, onRepondre }) {
   );
 }
 
-function Compteur({ sorte, libelle, nom, Dessin, valeur, onChanger }) {
+function Compteur({ sorte, libelle, nom, Illustration, valeur, onChanger }) {
   return (
     <div className="compteur" role="group" aria-label={libelle} data-testid={`compteur-${sorte}`}>
       <span className="compteur__libelle">
-        <Dessin />
+        <Illustration />
         {libelle}
       </span>
       <button type="button" className="bouton-compteur" aria-label={`Enlever ${nom}`} disabled={valeur <= 0} onClick={() => onChanger(sorte, -1)}>

@@ -87,8 +87,15 @@ export const MESSAGES_DIZAINES = {
   decomposer: 'Combien de dizaines et d’unités ?',
 };
 export const LIBELLES_MODES = { composer: 'Composer', lire: 'Lire', decomposer: 'Décomposer' };
-export const ICONES_MODES = { composer: '🧱', lire: '👀', decomposer: '✂️' };
+// Noms de dessins SVG (components/Dessin.jsx).
+export const ICONES_MODES = { composer: 'briques', lire: 'regard', decomposer: 'ciseaux' };
 
 // La carte du jeu est proposée dès que l'addition ou la soustraction est activée par le parent.
 export const OPERATIONS_DIZAINES = ['addition', 'soustraction'];
 export const proposeDizaines = (actives = []) => OPERATIONS_DIZAINES.some((op) => actives.includes(op));
+
+// Brouillon du plateau / des compteurs (conservé après « Réessayer ») : illisible → plateau vide.
+export function plateauDizainesValide(plateau) {
+  const ok = (n) => Number.isInteger(n) && n >= 0 && n <= MAX_PAR_SORTE;
+  return plateau && ok(plateau.dizaines) && ok(plateau.unites) ? plateau : PLATEAU_VIDE;
+}

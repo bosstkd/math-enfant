@@ -1,0 +1,90 @@
+// Dettes résorbées : énoncé conservé après « Réessayer » (brouillons), part reprise en division,
+// partie de boutique reprise au retour (enregistrée par série, jamais par réponse).
+import { describe, expect, it } from 'vitest';
+import {
+  destinatairesValides,
+  donnerPart,
+  genererEnonceBoutique,
+  genererSerieBoutique,
+  plateauValide,
+  reprendrePart,
+} from '../src/logique/boutique.js';
+import { PLATEAU_VIDE, plateauDizainesValide } from '../src/logique/dizaines.js';
+import { partieValide } from '../src/logique/parties.js';
+import { CLE_PARTIES, ecrirePartie, effacerPartie, lirePartie } from '../src/services/parties.js';
+
+describe('Brouillon de la boutique', () => {
+  it('plateau : valeurs d’argent connues, sinon vide', () => {
+    expect(plateauValide([1, 2, 50])).toEqual([1, 2, 50]);
+    expect(plateauValide([3])).toEqual([]);
+    expect(plateauValide(null)).toEqual([]);
+    expect(plateauValide('1')).toEqual([]);
+  });
+
+  it('partage : un enfant existant ou null par part, sinon partage vide', () => {
+    const exercice = { parts: [2, 2, 2, 2], enfants: 2 };
+    expect(destinatairesValides([0, 1, null, 0], exercice)).toEqual([0, 1, null, 0]);
+    expect(destinatairesValides([0, 2, null, 0], exercice)).toEqual([null, null, null, null]);
+    expect(destinatairesValides([0], exercice)).toEqual([null, null, null, null]);
+    expect(destinatairesValides(undefined, exercice)).toEqual([null, null, null, null]);
+  });
+
+  it('donner puis reprendre une part : retour au tas, sans toucher aux autres', () => {
+    let d = [null, null, null];
+    d = donnerPart(d, 0, 1);
+    d = donnerPart(d, 2, 1);
+    expect(donnerPart(d, 0, 0)).toBe(d); // une part déjà donnée reste où elle est
+    expect(d).toEqual([1, null, 1]);
+    d = reprendrePart(d, 1);
+    expect(d).toEqual([1, null, null]);
+    expect(reprendrePart(d, 0)).toBe(d); // rien à reprendre
+    expect(reprendrePart(reprendrePart(d, 1), 1)).toEqual([null, null, null]);
+  });
+});
+
+describe('Brouillon des dizaines', () => {
+  it('plateau de 0 à 9 barres et cubes, sinon vide', () => {
+    expect(plateauDizainesValide({ dizaines: 3, unites: 9 })).toEqual({ dizaines: 3, unites: 9 });
+    expect(plateauDizainesValide({ dizaines: 10, unites: 0 })).toBe(PLATEAU_VIDE);
+    expect(plateauDizainesValide(null)).toBe(PLATEAU_VIDE);
+  });
+});
+
+describe('Partie de boutique reprise', () => {
+  const serie = genererSerieBoutique('addition', 1, () => 0.3);
+  const partie = { niveau: 1, serie, index: 2, premiers: [true, false], brouillon: [5] };
+  const contexte = { operation: 'addition', niveau: 1 };
+
+  it('même opération et même niveau : reprise telle quelle', () => {
+    expect(partieValide(JSON.parse(JSON.stringify(partie)), contexte)).toEqual(partie);
+    // Calcul en cours déjà répondu (avant « Suivant ») : son premier essai reste compté.
+    expect(partieValide({ ...partie, premiers: [true, false, true] }, contexte).premiers).toEqual([true, false, true]);
+  });
+
+  it('autre niveau, autre opération, série terminée ou illisible : nouvelle série', () => {
+    expect(partieValide(partie, { operation: 'addition', niveau: 2 })).toBeNull();
+    expect(partieValide(partie, { operation: 'soustraction', niveau: 1 })).toBeNull();
+    expect(partieValide({ ...partie, index: serie.length }, contexte)).toBeNull();
+    expect(partieValide({ ...partie, premiers: [true, 'oui'] }, contexte)).toBeNull();
+    expect(partieValide({ ...partie, premiers: [true, true, true, true] }, contexte)).toBeNull();
+    expect(partieValide({ ...partie, serie: [{ operation: 'addition' }] }, contexte)).toBeNull();
+    expect(partieValide(null, contexte)).toBeNull();
+    expect(partieValide('x', contexte)).toBeNull();
+  });
+
+  it('énoncés de la boutique conservés en JSON (division comprise)', () => {
+    const division = genererEnonceBoutique('division', 3, () => 0.7);
+    expect(JSON.parse(JSON.stringify(division))).toEqual(division);
+  });
+
+  it('stockage local par jeu ; illisible → aucune partie', () => {
+    ecrirePartie('boutique-addition', partie);
+    ecrirePartie('boutique-division', { niveau: 1 });
+    expect(lirePartie('boutique-addition')).toEqual(partie);
+    effacerPartie('boutique-addition');
+    expect(lirePartie('boutique-addition')).toBeNull();
+    expect(lirePartie('boutique-division')).toEqual({ niveau: 1 });
+    localStorage.setItem(CLE_PARTIES, '[');
+    expect(lirePartie('boutique-division')).toBeNull();
+  });
+});

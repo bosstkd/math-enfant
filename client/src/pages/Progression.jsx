@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Mascotte from '../components/Mascotte.jsx';
 import TableauProgression from '../components/TableauProgression.jsx';
 import { progressionLocale, synchroniserProgression } from '../services/progression.js';
+import Dessin from '../components/Dessin.jsx';
 
 export const MESSAGE_PROGRES = 'Regarde tous tes progrès !';
 
@@ -24,7 +25,7 @@ export default function Progression() {
   return (
     <main className="page progression">
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
-        <span aria-hidden="true">🏠</span> Accueil
+        <Dessin nom="maison" /> Accueil
       </button>
       <h1 className="titre-app">Mes progrès</h1>
       <Mascotte message={MESSAGE_PROGRES} />

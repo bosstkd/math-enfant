@@ -7,6 +7,7 @@ import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MESSAGES_BOUTIQUE } from '../src/pages/Boutique.jsx';
 import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, obtenirProfil } from '../src/services/progression.js';
+import { CLE_PARTIES } from '../src/services/parties.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
@@ -163,16 +164,60 @@ describe('Petite boutique — validation', () => {
     expect(screen.getByText(new RegExp(`il (en )?reste ${monnaie}\\.`))).toBeInTheDocument();
   });
 
-  it('« Réessayer » revient au même achat avec un plateau vide', async () => {
+  it('« Réessayer » revient au même achat avec l’argent posé conservé pour corriger ; « Suivant » vide le plateau', async () => {
     const utilisateur = userEvent.setup();
     rendreApp('/operation/addition/boutique');
     const panier = screen.getByRole('list', { name: 'Panier' }).textContent;
     await utilisateur.click(screen.getByRole('button', { name: 'Poser 1 €' }));
     await composer(utilisateur, attendu());
+    const poses = plateau().map((b) => b.getAttribute('aria-label'));
     await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
     await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(screen.getByRole('list', { name: 'Panier' }).textContent).toBe(panier);
+    expect(plateau().map((b) => b.getAttribute('aria-label'))).toEqual(poses);
+    // Correction : retirer l'euro en trop suffit.
+    await utilisateur.click(within(screen.getByTestId('plateau')).getAllByRole('button', { name: 'Retirer 1 €' })[0]);
+    await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
+    const correction = screen.getByRole('region', { name: 'Correction' });
+    expect(MESSAGES_BRAVO.some((m) => within(correction).queryByText(m))).toBe(true);
+    await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     expect(plateau()).toHaveLength(0);
+  });
+
+  it('partie quittée avant la fin : reprise au même achat au retour, puis enregistrée une seule fois en fin de série', async () => {
+    const utilisateur = userEvent.setup();
+    const premiere = rendreApp('/operation/addition/boutique');
+    for (let i = 1; i <= 2; i += 1) {
+      await composer(utilisateur, attendu());
+      await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
+      await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
+    }
+    await utilisateur.click(screen.getByRole('button', { name: 'Poser 2 €' }));
+    const panier = screen.getByRole('list', { name: 'Panier' }).textContent;
+    premiere.unmount();
+    expect(localStorage.getItem(CLE_SERIES)).toBeNull();
+    expect(fetch.mock.calls.some(([, o]) => o?.method === 'PUT')).toBe(false);
+
+    rendreApp('/operation/addition/boutique');
+    expect(screen.getByRole('list', { name: 'Calcul 3 sur 5' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Panier' }).textContent).toBe(panier);
+    expect(plateau().map((b) => b.getAttribute('aria-label'))).toEqual(['Retirer 2 €']);
+    await utilisateur.click(plateau()[0]);
+    for (let i = 3; i <= 5; i += 1) {
+      await composer(utilisateur, attendu());
+      await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
+      await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
+    }
+    expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(CLE_SERIES)).addition).toMatchObject({ niveau: 1, bonnes: 5 });
+    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).addition).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('boutique-addition');
+  });
+
+  it('partie gardée à un autre niveau ou illisible : nouvelle série', () => {
+    localStorage.setItem(CLE_PARTIES, JSON.stringify({ 'boutique-addition': { niveau: 2, serie: [], index: 3, premiers: [] } }));
+    rendreApp('/operation/addition/boutique');
+    expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
   });
 
   it('série de 5 achats réussis : niveau 2, progression de l’addition enregistrée', async () => {
@@ -298,6 +343,11 @@ describe('Petite boutique — division (partage)', () => {
     await utilisateur.click(screen.getByRole('button', { name: 'Enfant 2' }));
     expect(recus()[1]).toBe(1);
     expect(within(screen.getByTestId('tas')).getAllByRole('button')).toHaveLength(parts.length - 1);
+    // Toucher les parts reçues en reprend une : elle retourne dans le tas.
+    await utilisateur.click(screen.getByRole('button', { name: 'Reprendre une part à l’enfant 2' }));
+    expect(recus()[1]).toBe(0);
+    expect(within(screen.getByTestId('tas')).getAllByRole('button')).toHaveLength(parts.length);
+    expect(screen.getByRole('button', { name: 'Reprendre une part à l’enfant 2' })).toBeDisabled();
     // Toucher deux fois la même part annule le choix.
     const [suivante] = within(screen.getByTestId('tas')).getAllByRole('button');
     await utilisateur.click(suivante);
@@ -339,6 +389,14 @@ describe('Petite boutique — division (partage)', () => {
     expect(container.textContent).not.toMatch(MOTS_NEGATIFS);
     await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(partage().total).toBe(total);
+    // Le partage commencé est retrouvé après « Réessayer » et se corrige part par part.
+    await utilisateur.click(within(screen.getByTestId('tas')).getAllByRole('button')[0]);
+    await utilisateur.click(screen.getByRole('button', { name: 'Enfant 1' }));
+    await utilisateur.click(autre());
+    await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(screen.getAllByTestId('recu')[0].children).toHaveLength(1);
+    await utilisateur.click(screen.getByRole('button', { name: 'Reprendre une part à l’enfant 1' }));
+    expect(screen.getAllByTestId('recu')[0].children).toHaveLength(0);
     await utilisateur.click(autre());
     await utilisateur.click(screen.getByRole('button', { name: 'Solution' }));
     expect(screen.getByText(new RegExp(`entre ${enfants} enfants : ${chacun}( €)? chacun\\.$`))).toBeInTheDocument();

@@ -228,3 +228,32 @@ export function genererSerieBoutique(operation, niveau = 1, aleatoire = Math.ran
   }
   return serie;
 }
+
+// — Brouillons (état de l'énoncé conservé par <Exercice> après « Réessayer » et dans une partie reprise) —
+
+// Argent posé sur le plateau : liste de valeurs connues ; illisible → plateau vide.
+export const plateauValide = (valeurs) =>
+  Array.isArray(valeurs) && valeurs.every((v) => VALEURS_ARGENT.includes(v)) ? valeurs : [];
+
+// Partage : pour chaque part (ordre de `exercice.parts`), index de l'enfant qui l'a reçue ou null.
+export const PARTAGE_VIDE = (exercice) => exercice.parts.map(() => null);
+export function destinatairesValides(destinataires, exercice) {
+  const ok =
+    Array.isArray(destinataires) &&
+    destinataires.length === exercice.parts.length &&
+    destinataires.every((d) => d === null || (Number.isInteger(d) && d >= 0 && d < exercice.enfants));
+  return ok ? destinataires : PARTAGE_VIDE(exercice);
+}
+
+// Donne la part `part` (encore dans le tas) à l'enfant `enfant`.
+export function donnerPart(destinataires, part, enfant) {
+  if (destinataires[part] !== null) return destinataires;
+  return destinataires.map((d, i) => (i === part ? enfant : d));
+}
+
+// Reprend une part donnée à l'enfant `enfant` (la dernière de la liste) : elle retourne dans le tas.
+export function reprendrePart(destinataires, enfant) {
+  const part = destinataires.lastIndexOf(enfant);
+  if (part < 0) return destinataires;
+  return destinataires.map((d, i) => (i === part ? null : d));
+}

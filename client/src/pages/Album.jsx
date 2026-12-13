@@ -4,6 +4,7 @@ import Autocollant from '../components/Autocollant.jsx';
 import Mascotte from '../components/Mascotte.jsx';
 import { AUTOCOLLANTS } from '../data/autocollants.js';
 import { albumLocal, synchroniserAlbum } from '../services/album.js';
+import Dessin from '../components/Dessin.jsx';
 
 export const MESSAGE_ALBUM = 'Voici ton album !';
 
@@ -25,7 +26,7 @@ export default function Album() {
   return (
     <main className="page album">
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
-        <span aria-hidden="true">🏠</span> Accueil
+        <Dessin nom="maison" /> Accueil
       </button>
       <h1 className="titre-app">Mon album</h1>
       <Mascotte message={MESSAGE_ALBUM} humeur="presente" />

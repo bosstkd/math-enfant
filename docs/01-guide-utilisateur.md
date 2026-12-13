@@ -53,10 +53,10 @@ Dans chacun des quatre espaces (**Addition**, **Soustraction**, **Multiplication
 3. **Addition** — Pilou dit « Compose le total ! » : 2 ou 3 articles sont dans le panier ; l'enfant pose sur le plateau des pièces (1 €, 2 €) et des billets (5 €, 10 €, 20 €, 50 €) pour faire le prix total.
 4. **Soustraction** — Pilou dit « Rends la monnaie ! » : un article et la somme donnée (« Tu donnes 20 € ») s'affichent ; l'enfant pose la monnaie à rendre. La somme donnée est toujours plus grande que le prix.
 5. **Multiplication** — Pilou dit « Compose le total ! » : le panier contient plusieurs fois le même article (par exemple 4 × 📒 Cahier 5 €) ; l'enfant compose le prix total avec les pièces et billets. En cas d'aide, Pilou explique l'addition répétée (« 5 + 5 + 5 + 5 = 20 € »).
-6. **Division** — Pilou dit « Partage en parts égales ! » : des articles (au niveau 1) ou de l'argent pour jouer sont à partager entre 2 à 5 enfants dessinés. L'enfant touche une part (elle se soulève), puis touche un enfant pour la lui donner ; toucher à nouveau la part la repose. Quand il a fini (ou dès qu'il le souhaite), il choisit parmi 3 réponses « Chacun reçoit ? ». Le partage tombe toujours juste : il n'y a jamais de reste. En cas d'aide, Pilou montre les parts égales (« On partage 12 € entre 3 enfants : 4 € chacun. »).
+6. **Division** — Pilou dit « Partage en parts égales ! » : des articles (au niveau 1) ou de l'argent pour jouer sont à partager entre 2 à 5 enfants dessinés. L'enfant touche une part (elle se soulève), puis touche un enfant pour la lui donner ; toucher à nouveau la part la repose. Pour corriger son partage à tout moment, il touche les parts reçues par un enfant (« Reprendre une part ») : une part retourne dans le tas. Quand il a fini (ou dès qu'il le souhaite), il choisit parmi 3 réponses « Chacun reçoit ? ». Le partage tombe toujours juste : il n'y a jamais de reste. En cas d'aide, Pilou montre les parts égales (« On partage 12 € entre 3 enfants : 4 € chacun. »).
 7. Toucher une pièce ou un billet de la réserve le pose sur le plateau ; toucher une pièce posée la retire. Le total du plateau n'est pas affiché : c'est à l'enfant de compter.
-8. Le gros bouton **Valider** (ou la réponse choisie, pour le partage) vérifie la réponse : Pilou encourage et explique le calcul, exactement comme pour les autres calculs (indice, « Réessayer », « Solution », « Suivant »).
-9. Une partie compte 5 achats ou partages. Le bilan compte pour le **niveau** et le tableau **Mes progrès** de l'opération, comme une série de calculs.
+8. Le gros bouton **Valider** (ou la réponse choisie, pour le partage) vérifie la réponse : Pilou encourage et explique le calcul, exactement comme pour les autres calculs (indice, « Réessayer », « Solution », « Suivant »). Avec « Réessayer », l'argent posé (ou le partage commencé) est retrouvé tel quel : il suffit de le corriger.
+9. Une partie compte 5 achats ou partages. Le bilan compte pour le **niveau** et le tableau **Mes progrès** de l'opération, comme une série de calculs. Une partie quittée avant la fin est gardée sur l'appareil : en revenant dans la boutique de la même opération, l'enfant la reprend là où il l'avait laissée (même achat, même argent posé) ; elle compte une fois terminée. Si le niveau a changé entre-temps, une nouvelle partie commence.
 
 Au niveau 1, tous les montants (prix, totaux, sommes données, sommes ou articles à partager) restent inférieurs ou égaux à 20 ; aux niveaux 2 et 3, ils vont jusqu'à 100 € (addition : 2 articles au niveau 2, 3 au niveau 3 ; multiplication : 2 à 5 articles identiques aux niveaux 1 et 2, 6 à 9 au niveau 3 ; division : 21 à 50 € au niveau 2, 51 à 100 € au niveau 3, en pièces ou billets de même valeur, 20 parts au plus). Le bouton en haut ramène à l'espace de l'opération.
 
@@ -107,12 +107,12 @@ Après chaque réponse, Pilou dit une petite phrase et fait un petit geste : il 
 
 | Opération | Ce que montre l'image |
 | --- | --- |
-| Addition | deux boîtes de pommes 🍎 réunies par « + » : on compte tout |
-| Soustraction | une boîte de biscuits 🍪 dont ceux qu'on enlève sont estompés : on compte ceux qui restent |
-| Multiplication | plusieurs boîtes contenant le même nombre d'étoiles ⭐ |
-| Division | indice : tous les bonbons 🍬 en un seul tas (« Partage 12 en 3 groupes pareils ! ») — l'enfant fait les groupes lui-même ; solution : les bonbons partagés en boîtes égales |
+| Addition | deux boîtes de pommes réunies par « + » : on compte tout |
+| Soustraction | une boîte de biscuits dont ceux qu'on enlève sont estompés : on compte ceux qui restent |
+| Multiplication | plusieurs boîtes contenant le même nombre d'étoiles |
+| Division | indice : tous les bonbons en un seul tas (« Partage 12 en 3 groupes pareils ! ») — l'enfant fait les groupes lui-même ; solution : les bonbons partagés en boîtes égales |
 
-Pour les grands nombres, l'image reste lisible sur téléphone : chaque **dizaine** est dessinée comme un seul paquet (l'objet suivi de « 10 ») au lieu de dix objets. En multiplication et en division, au-delà de 20 objets, chaque boîte de la solution devient un seul paquet portant son nombre (par exemple 5 paquets « 🍬 10 » pour 50 ÷ 5). En division (exercices et petite boutique), l'indice ne montre jamais les boîtes déjà faites : il suffirait de compter une boîte pour lire la réponse.
+Pour les grands nombres, l'image reste lisible sur téléphone : chaque **dizaine** est dessinée comme un seul paquet (l'objet suivi de « 10 ») au lieu de dix objets. En multiplication et en division, au-delà de 20 objets, chaque boîte de la solution devient un seul paquet portant son nombre (par exemple 5 paquets « bonbon 10 » pour 50 ÷ 5). En division (exercices et petite boutique), l'indice ne montre jamais les boîtes déjà faites : il suffirait de compter une boîte pour lire la réponse.
 
 **Calculs avec retenue** (addition dont les unités dépassent 9, comme 38 + 25 ; soustraction où il y a moins d'unités en haut qu'en bas, comme 52 − 17) : à la place des objets, Pilou montre des **barres de dix et des cubes**, les mêmes que dans le jeu « Dizaines et unités ». La scène s'anime en moins de 5 secondes :
 
@@ -123,7 +123,7 @@ Le bouton **« Revoir »** rejoue l'animation autant de fois que souhaité ; en 
 
 Ensuite, l'enfant choisit :
 
-1. **« Réessayer »** : il refait le même calcul, sans avoir vu la réponse ;
+1. **« Réessayer »** : il refait le même calcul, sans avoir vu la réponse ; ce qu'il avait construit (argent posé, partage, barres et cubes du jeu des dizaines) est retrouvé pour être corrigé ;
 2. **« Solution »** : le calcul complet s'affiche (`3 + 4 = 7`) avec la phrase d'explication, puis **« Suivant »** passe au calcul suivant.
 
 Seul le premier essai compte pour le bilan de la série : réessayer ou regarder la solution ne pénalise jamais l'enfant.

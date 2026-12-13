@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import Etoiles from '../components/Etoiles.jsx';
 import Dessin from '../components/Dessin.jsx';
@@ -6,8 +5,9 @@ import Exercice from '../components/Exercice.jsx';
 import Partage from '../components/Partage.jsx';
 import PresentationJeu from '../components/PresentationJeu.jsx';
 import PorteMonnaie, { Argent } from '../components/PorteMonnaie.jsx';
+import useBrouillon from '../hooks/useBrouillon.js';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
-import { genererSerieBoutique, proposeBoutique, totalPlateau } from '../logique/boutique.js';
+import { genererSerieBoutique, plateauValide, proposeBoutique, totalPlateau } from '../logique/boutique.js';
 import { operationActive } from './EspaceOperation.jsx';
 
 // Bulle de Pilou au début de chaque énoncé.
@@ -39,11 +39,13 @@ function JeuBoutique({ operation }) {
   return (
     <main className="page boutique" style={{ '--couleur': operation.couleur }}>
       <button type="button" className="bouton-retour" onClick={() => naviguer(`/operation/${operation.id}`)}>
-        <span aria-hidden="true">⬅️</span> {operation.libelle}
+        <Dessin nom="fleche-retour" /> {operation.libelle}
       </button>
       <div className="boutique__decor" aria-hidden="true">
         <span className="boutique__store" />
-        <span className="boutique__vitrine">🏪</span>
+        <span className="boutique__vitrine">
+          <Dessin nom="boutique" />
+        </span>
       </div>
       <h1 className="boutique__titre">Petite boutique</h1>
       <p className="boutique__bandeau" data-testid="argent-pour-jouer">
@@ -59,6 +61,7 @@ function JeuBoutique({ operation }) {
         generer={genererSerieBoutique}
         Enonce={EnonceBoutique}
         messageDebut={MESSAGES_BOUTIQUE[operation.id]}
+        memoriser={`boutique-${operation.id}`}
       />
     </main>
   );
@@ -79,19 +82,20 @@ function PieceJouet() {
   );
 }
 
-// Un énoncé : partage (division), ou achat payé avec le porte-monnaie.
-function EnonceBoutique({ exercice, onRepondre }) {
+// Un énoncé : partage (division), ou achat payé avec le porte-monnaie. L'argent posé / le partage est gardé
+// par <Exercice> (brouillon) : retrouvé après « Réessayer » pour corriger.
+function EnonceBoutique(props) {
   return (
     <div className="boutique__enonce" data-testid="enonce-boutique">
-      {exercice.operation === 'division' ? <Partage exercice={exercice} onRepondre={onRepondre} /> : <Achat exercice={exercice} onRepondre={onRepondre} />}
+      {props.exercice.operation === 'division' ? <Partage {...props} /> : <Achat {...props} />}
     </div>
   );
 }
 
 // Achat : articles illustrés avec leur prix (multiplication : N fois le même), somme donnée (soustraction),
 // porte-monnaie et « Valider ».
-function Achat({ exercice, onRepondre }) {
-  const [valeurs, setValeurs] = useState([]);
+function Achat({ exercice, onRepondre, brouillon, onBrouillon }) {
+  const [valeurs, setValeurs] = useBrouillon(brouillon, onBrouillon, plateauValide);
   const quantite = exercice.operation === 'multiplication';
   return (
     <>

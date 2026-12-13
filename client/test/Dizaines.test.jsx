@@ -117,14 +117,31 @@ describe('Modes du jeu', () => {
     expect(within(assemblage).queryAllByTestId('cube')).toHaveLength(n % 10);
   });
 
-  it('Composer : « Réessayer » rend un plateau vide pour le même nombre', async () => {
+  it('Composer : « Réessayer » garde le plateau construit pour le même nombre ; « Suivant » le vide', async () => {
     const utilisateur = userEvent.setup();
     rendreApp('/dizaines');
     const n = cible();
+    await utilisateur.click(screen.getByRole('button', { name: 'Poser un cube' }));
     await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
     await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(cible()).toBe(n);
+    expect(plateau().getAllByRole('button', { name: 'Retirer un cube' })).toHaveLength(1);
+    await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
+    await utilisateur.click(screen.getByRole('button', { name: 'Solution' }));
+    await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     expect(plateau().queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('Décomposer : « Réessayer » garde les compteurs', async () => {
+    const utilisateur = userEvent.setup();
+    rendreApp('/dizaines');
+    await utilisateur.click(screen.getByRole('button', { name: /Décomposer/ }));
+    await utilisateur.click(screen.getByRole('button', { name: 'Ajouter une unité' }));
+    await utilisateur.click(screen.getByRole('button', { name: 'Ajouter une unité' }));
+    await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
+    await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
+    expect(within(screen.getByRole('group', { name: 'Unités' })).getByTestId('valeur')).toHaveTextContent('2');
+    expect(within(screen.getByRole('group', { name: 'Dizaines' })).getByTestId('valeur')).toHaveTextContent('0');
   });
 
   it('Lire : un assemblage et 3 gros boutons de réponse', async () => {

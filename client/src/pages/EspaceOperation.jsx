@@ -6,6 +6,7 @@ import Etoiles from '../components/Etoiles.jsx';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import { proposeBoutique } from '../logique/boutique.js';
 import { operationsActivesLocales } from '../services/reglages.js';
+import Dessin from '../components/Dessin.jsx';
 
 // Opération connue et activée par le parent, sinon null (la page redirige alors vers l'accueil).
 export function operationActive(id) {
@@ -29,7 +30,7 @@ function Espace({ operation }) {
   return (
     <main className="page espace-operation" style={{ '--couleur': operation.couleur }}>
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
-        <span aria-hidden="true">🏠</span> Accueil
+        <Dessin nom="maison" /> Accueil
       </button>
       <h1 className="espace-operation__titre">
         <IconeOperation operation={operation} taille={96} />
@@ -39,7 +40,7 @@ function Espace({ operation }) {
       {proposeBoutique(operation.id) && (
         <button type="button" className="carte-jeu" onClick={() => naviguer(`/operation/${operation.id}/boutique`)}>
           <span className="carte-jeu__icone" aria-hidden="true">
-            🏪
+            <Dessin nom="boutique" />
           </span>
           Petite boutique
         </button>
