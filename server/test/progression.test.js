@@ -108,6 +108,21 @@ describe('API de progression', () => {
     expect(lu.totaux).toEqual({ ...SANS_TOTAUX, addition: { bonnes: 7, exercices: 10 } });
   });
 
+  it('série renvoyée (même id) : comptée une seule fois ; id illisible refusé', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const ID = '11111111-2222-4333-8444-555555555555';
+    const route = `${url}/api/profils/${PROFIL}/progression/addition`;
+    expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 3, id: ID } })).status).toBe(200);
+    expect((await put(route, { niveau: 2, serie: { niveau: 1, bonnes: 3, id: ID } })).status).toBe(200); // renvoi
+    expect((await put(route, { niveau: 2, serie: { niveau: 1, bonnes: 4, id: '11111111-2222-4333-8444-666666666666' } })).status).toBe(200);
+    expect((await put(route, { niveau: 2, serie: { niveau: 1, bonnes: 4, id: 'x' } })).status).toBe(400);
+    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
+    expect(lu.totaux.addition).toEqual({ bonnes: 7, exercices: 10 });
+    expect(lu.niveaux.addition).toBe(2);
+    expect(JSON.stringify(lu)).not.toContain('idsSeries');
+  });
+
   it('PUT sans série : la dernière série connue est conservée', async () => {
     const depot = creerDepotMemoire();
     const url = await demarrer({ obtenirDepot: () => depot });
@@ -178,6 +193,25 @@ describe('Modèle MongoDB de progression', () => {
     expect(maj.$set.derniereSerie).toMatchObject({ niveau: 1, bonnes: 4 });
     expect(maj.$set.derniereSerie.le).toBeInstanceOf(Date);
     expect(maj.$inc).toEqual({ 'totaux.bonnes': 4, 'totaux.exercices': 5 });
+  });
+
+  it('enregistrer avec série identifiée : filtre $ne + $push borné ; doublon → niveau seul', async () => {
+    const col = fausseCollection();
+    const ID = '11111111-2222-4333-8444-555555555555';
+    const depot = creerDepotMongo(fausseBase(col));
+    await depot.enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4, id: ID });
+    const [filtre, maj] = col.findOneAndUpdate.mock.calls[0];
+    expect(filtre).toEqual({ profilId: PROFIL, operation: 'addition', idsSeries: { $ne: ID } });
+    expect(maj.$push).toEqual({ idsSeries: { $each: [ID], $slice: -100 } });
+    expect(maj.$inc).toEqual({ 'totaux.bonnes': 4, 'totaux.exercices': 5 });
+
+    col.findOneAndUpdate.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }));
+    expect(await depot.enregistrer(PROFIL, 'addition', 3, { niveau: 2, bonnes: 4, id: ID })).toBe(3);
+    const [filtre2, maj2] = col.findOneAndUpdate.mock.calls[2];
+    expect(filtre2).toEqual({ profilId: PROFIL, operation: 'addition' });
+    expect(maj2.$max).toEqual({ niveau: 3 });
+    expect(maj2.$inc).toBeUndefined();
+    expect(maj2.$set.derniereSerie).toBeUndefined();
   });
 
   it('enregistrer sans série : aucun cumul', async () => {

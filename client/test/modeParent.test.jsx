@@ -139,7 +139,7 @@ describe("Accueil de l'enfant", () => {
 
   it('suit les réglages enregistrés sur le serveur', async () => {
     fetch.mockImplementation(() =>
-      Promise.resolve(new Response(JSON.stringify({ operationsActives: ['addition', 'division'], le: '2026-12-10T10:00:00.000Z' }))),
+      Promise.resolve(new Response(JSON.stringify({ operationsActives: ['addition', 'division'], version: 1, le: '2026-12-10T10:00:00.000Z' }))),
     );
     rendreApp('/');
     const grille = screen.getByRole('navigation', { name: 'Choisir une opération' });

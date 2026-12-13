@@ -3,6 +3,7 @@
 // index unique { profilId, operation }. Le niveau ne descend jamais ($max).
 // `derniereSerie` = { niveau (de la série), bonnes (0–5, réussis du 1er coup), le (Date) } : dernière série jouée.
 // `totaux` = { bonnes, exercices } : cumul de toutes les séries ($inc), pour le taux de bonnes réponses (mode parent).
+// `idsSeries` = identifiants des dernières séries reçues (100 au plus) : une série renvoyée (même `id`) n'est comptée qu'une fois.
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
 
 export const OPERATIONS = ['addition', 'soustraction', 'multiplication', 'division'];
@@ -11,6 +12,7 @@ export const NIVEAU_MAX = 3;
 export const COLLECTION = 'progressions';
 export const TAILLE_SERIE = 5;
 export const SEUIL_ACQUISE = 4; // ≥ 4 sur 5 à la dernière série : notion acquise
+export const IDS_SERIES_GARDES = 100;
 
 const FORMAT_PROFIL = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -18,9 +20,18 @@ export const profilValide = (id) => typeof id === 'string' && FORMAT_PROFIL.test
 export const operationValide = (op) => OPERATIONS.includes(op);
 export const niveauValide = (n) => Number.isInteger(n) && n >= NIVEAU_MIN && n <= NIVEAU_MAX;
 export const bonnesValide = (n) => Number.isInteger(n) && n >= 0 && n <= TAILLE_SERIE;
-// Bilan d'une série envoyé par le client : { niveau, bonnes }.
+// Identifiant de série facultatif (UUID v4, créé par le navigateur) pour ignorer les renvois.
+export const idSerieValide = (id) => id === undefined || profilValide(id);
+// Bilan d'une série envoyé par le client : { niveau, bonnes, id? }.
 export const serieValide = (s) =>
-  s !== null && typeof s === 'object' && !Array.isArray(s) && niveauValide(s.niveau) && bonnesValide(s.bonnes);
+  s !== null &&
+  typeof s === 'object' &&
+  !Array.isArray(s) &&
+  niveauValide(s.niveau) &&
+  bonnesValide(s.bonnes) &&
+  idSerieValide(s.id);
+
+const DOUBLON = 11000; // code MongoDB « clé en double »
 
 // État d'une notion (opération) d'après sa dernière série : acquise (≥ 4/5), a-revoir, a-decouvrir (jamais jouée).
 export function etatNotion(serie) {
@@ -69,13 +80,20 @@ export function creerDepotMongo(db) {
     async lireReglages(profilId) {
       return reglagesDepuis(await reglages.findOne({ profilId }, { projection: { _id: 0 } }));
     },
-    async enregistrerReglages(profilId, operationsActives) {
-      const document = await reglages.findOneAndUpdate(
-        { profilId },
-        { $set: { operationsActives, misAJourLe: new Date() } },
-        { upsert: true, returnDocument: 'after' },
-      );
-      return reglagesDepuis(document);
+    // Enregistre si la clé correspond à celle du profil (ou si le profil n'en a pas encore) ; sinon renvoie null.
+    async enregistrerReglages(profilId, operationsActives, empreinte) {
+      try {
+        const document = await reglages.findOneAndUpdate(
+          { profilId, $or: [{ empreinteCleParent: { $exists: false } }, { empreinteCleParent: empreinte }] },
+          { $set: { operationsActives, misAJourLe: new Date(), empreinteCleParent: empreinte }, $inc: { version: 1 } },
+          { upsert: true, returnDocument: 'after' },
+        );
+        return reglagesDepuis(document);
+      } catch (err) {
+        // profil existant protégé par une autre clé : l'upsert tente une insertion, refusée par l'index unique
+        if (err?.code === DOUBLON) return null;
+        throw err;
+      }
     },
     async lire(profilId) {
       const documents = await collection
@@ -84,35 +102,56 @@ export function creerDepotMongo(db) {
       return progressionParOperation(documents);
     },
     // Enregistre le niveau atteint (et la dernière série si fournie) ; renvoie le niveau conservé (le plus haut connu).
+    // Une série déjà reçue (même `id`) n'est pas recomptée : seul le niveau est pris en compte.
     async enregistrer(profilId, operation, niveau, serie) {
       const maintenant = new Date();
       const $set = { misAJourLe: maintenant };
       const maj = { $max: { niveau }, $set, $setOnInsert: { creeLe: maintenant } };
+      const filtre = { profilId, operation };
+      const options = { upsert: true, returnDocument: 'after' };
       if (serie) {
         $set.derniereSerie = { niveau: serie.niveau, bonnes: serie.bonnes, le: maintenant };
         maj.$inc = { 'totaux.bonnes': serie.bonnes, 'totaux.exercices': TAILLE_SERIE };
+        if (serie.id) {
+          filtre.idsSeries = { $ne: serie.id };
+          maj.$push = { idsSeries: { $each: [serie.id], $slice: -IDS_SERIES_GARDES } };
+        }
       }
-      const document = await collection.findOneAndUpdate(
-        { profilId, operation },
-        maj,
-        { upsert: true, returnDocument: 'after' },
-      );
-      return document?.niveau ?? niveau;
+      try {
+        const document = await collection.findOneAndUpdate(filtre, maj, options);
+        return document?.niveau ?? niveau;
+      } catch (err) {
+        if (!(serie?.id && err?.code === DOUBLON)) throw err;
+        // série déjà enregistrée : l'upsert a tenté une insertion en double
+        const document = await collection.findOneAndUpdate(
+          { profilId, operation },
+          { $max: { niveau }, $set: { misAJourLe: maintenant } },
+          options,
+        );
+        return document?.niveau ?? niveau;
+      }
     },
   };
 }
 
 // Dépôt en mémoire (tests, démarrage sans base).
 export function creerDepotMemoire() {
-  const donnees = new Map(); // `${profilId}/${operation}` → { operation, niveau, derniereSerie?, totaux? }
-  const reglages = new Map(); // profilId → { operationsActives, misAJourLe }
+  const donnees = new Map(); // `${profilId}/${operation}` → { operation, niveau, derniereSerie?, totaux?, idsSeries? }
+  const reglages = new Map(); // profilId → { operationsActives, misAJourLe, version, empreinteCleParent }
   return {
     async initialiser() {},
     async lireReglages(profilId) {
       return reglagesDepuis(reglages.get(profilId));
     },
-    async enregistrerReglages(profilId, operationsActives) {
-      reglages.set(profilId, { operationsActives: [...operationsActives], misAJourLe: new Date() });
+    async enregistrerReglages(profilId, operationsActives, empreinte) {
+      const actuel = reglages.get(profilId);
+      if (actuel?.empreinteCleParent && actuel.empreinteCleParent !== empreinte) return null;
+      reglages.set(profilId, {
+        operationsActives: [...operationsActives],
+        misAJourLe: new Date(),
+        version: (actuel?.version ?? 0) + 1,
+        empreinteCleParent: empreinte,
+      });
       return reglagesDepuis(reglages.get(profilId));
     },
     async lire(profilId) {
@@ -122,7 +161,12 @@ export function creerDepotMemoire() {
       const cle = `${profilId}/${operation}`;
       const actuel = donnees.get(cle) ?? { operation, niveau: NIVEAU_MIN };
       const garde = { ...actuel, niveau: Math.max(actuel.niveau, niveau) };
+      if (serie?.id && actuel.idsSeries?.includes(serie.id)) {
+        donnees.set(cle, garde);
+        return garde.niveau;
+      }
       if (serie) {
+        if (serie.id) garde.idsSeries = [...(actuel.idsSeries ?? []), serie.id].slice(-IDS_SERIES_GARDES);
         garde.derniereSerie = { niveau: serie.niveau, bonnes: serie.bonnes, le: new Date() };
         const t = actuel.totaux ?? { bonnes: 0, exercices: 0 };
         garde.totaux = { bonnes: t.bonnes + serie.bonnes, exercices: t.exercices + TAILLE_SERIE };

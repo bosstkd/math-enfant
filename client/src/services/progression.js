@@ -2,10 +2,11 @@ import { OPERATIONS } from '../data/operations.js';
 import {
   NIVEAU_MIN,
   TAILLE_SERIE,
+  additionnerTotaux,
+  fusionnerTotaux,
   niveauValide,
   serieLaPlusRecente,
   serieValide,
-  totauxLesPlusAvances,
   totauxValides,
 } from '../logique/progression.js';
 
@@ -18,6 +19,9 @@ export const CLE_PROFIL = 'maths-en-jouant.profil';
 export const CLE_NIVEAUX = 'maths-en-jouant.niveaux';
 export const CLE_SERIES = 'maths-en-jouant.series'; // dernière série par opération : { niveau, bonnes, le }
 export const CLE_TOTAUX = 'maths-en-jouant.totaux'; // cumul par opération : { bonnes, exercices } (mode parent)
+// Envois pas encore reçus par le serveur : [{ id, operation, niveau, serie?: { niveau, bonnes } }] (ordre de jeu).
+export const CLE_ENVOIS = 'maths-en-jouant.envois';
+export const ENVOIS_MAX = 100; // au-delà, les plus anciens sont abandonnés
 
 // Chemin relatif au préfixe de l'application (BASE_HREF), jamais d'URL absolue.
 const BASE_API = `${import.meta.env.BASE_URL}api`;
@@ -125,21 +129,78 @@ function ecrireTotaux(operation, totaux) {
   ecrire(CLE_TOTAUX, JSON.stringify({ ...totauxLocaux(), [operation]: totaux }));
 }
 
+// File des envois en attente (illisible → vide).
+export function envoisEnAttente() {
+  try {
+    const brut = JSON.parse(lire(CLE_ENVOIS) ?? '[]');
+    if (!Array.isArray(brut)) return [];
+    return brut.filter(
+      (e) => e && FORMAT_UUID.test(e.id) && OPERATIONS.some((op) => op.id === e.operation) && (!e.serie || serieValide(e.serie)),
+    );
+  } catch {
+    return [];
+  }
+}
+
+const ecrireEnvois = (envois) => ecrire(CLE_ENVOIS, JSON.stringify(envois.slice(-ENVOIS_MAX)));
+
+// Cumul des séries en attente pour une opération.
+function totauxEnAttente(operation) {
+  return envoisEnAttente()
+    .filter((e) => e.operation === operation && e.serie)
+    .reduce((t, e) => additionnerTotaux(t, { bonnes: e.serie.bonnes, exercices: TAILLE_SERIE }), { bonnes: 0, exercices: 0 });
+}
+
 export const progressionLocale = () => ({ niveaux: niveauxLocaux(), series: seriesLocales(), totaux: totauxLocaux() });
 
 export const BASE_API_PROFILS = `${BASE_API}/profils`;
 const urlProgression = (profil) => `${BASE_API}/profils/${profil}/progression`;
 
+// Envoie les envois en attente, dans l'ordre. Chaque série porte un identifiant : le serveur ignore un renvoi
+// déjà reçu (réponse perdue), elle n'est donc jamais comptée deux fois. Arrêt au premier échec réseau ou 5xx ;
+// un refus 4xx (donnée invalide) retire l'envoi.
+let envoiEnCours = null;
+async function viderEnvois() {
+  for (;;) {
+    const [envoi] = envoisEnAttente();
+    if (!envoi) return;
+    const corps = { niveau: envoi.niveau };
+    if (envoi.serie) corps.serie = { niveau: envoi.serie.niveau, bonnes: envoi.serie.bonnes, id: envoi.id };
+    let rep;
+    try {
+      rep = await fetch(`${urlProgression(obtenirProfil())}/${envoi.operation}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(corps),
+      });
+    } catch {
+      return; // hors ligne : on réessaiera
+    }
+    if (rep.status >= 500) return;
+    ecrireEnvois(envoisEnAttente().filter((e) => e.id !== envoi.id));
+  }
+}
+export function envoyerEnAttente() {
+  if (!envoiEnCours) {
+    envoiEnCours = viderEnvois().finally(() => {
+      envoiEnCours = null;
+    });
+  }
+  return envoiEnCours;
+}
+
 // Récupère la progression enregistrée sur le serveur et la fusionne avec celle du navigateur
-// (niveau : le plus haut ; dernière série : la plus récente ; cumul : le plus avancé). En cas d'échec réseau, renvoie la progression locale.
+// (niveau : le plus haut ; dernière série : la plus récente ; cumul : celui du serveur + les séries en attente).
+// En cas d'échec réseau, renvoie la progression locale.
 export async function synchroniserProgression() {
   try {
+    await envoyerEnAttente();
     const rep = await fetch(urlProgression(obtenirProfil()), { headers: { Accept: 'application/json' } });
     if (!rep.ok) return progressionLocale();
     const { niveaux = {}, series = {}, totaux = {} } = (await rep.json()) ?? {};
     const locaux = totauxLocaux();
     for (const op of OPERATIONS) {
-      if (totaux?.[op.id] != null) ecrireTotaux(op.id, totauxLesPlusAvances(locaux[op.id], totaux[op.id]));
+      if (totaux?.[op.id] != null) ecrireTotaux(op.id, fusionnerTotaux(locaux[op.id], totaux[op.id], totauxEnAttente(op.id)));
       if (niveaux?.[op.id] != null) retenirLocal(op.id, niveaux[op.id]);
       if (series?.[op.id] != null) retenirSerie(op.id, series[op.id]);
     }
@@ -154,24 +215,17 @@ export async function synchroniserNiveaux() {
 }
 
 // Enregistre le niveau atteint et, si fourni, le bilan de la série jouée `{ niveau, bonnes }`
-// (localement tout de suite, puis sur le serveur).
+// (localement tout de suite, puis sur le serveur via la file d'envois : rien n'est perdu hors ligne).
 export async function enregistrerNiveau(operation, niveau, serie) {
   const retenu = retenirLocal(operation, niveau);
-  const corps = { niveau: retenu };
+  const envoi = { id: nouvelUuid(), operation, niveau: retenu };
   if (serie) {
     retenirSerie(operation, { ...serie, le: new Date().toISOString() }, true);
     const t = totauxLocaux()[operation];
     ecrireTotaux(operation, { bonnes: t.bonnes + serie.bonnes, exercices: t.exercices + TAILLE_SERIE });
-    corps.serie = { niveau: serie.niveau, bonnes: serie.bonnes };
+    envoi.serie = { niveau: serie.niveau, bonnes: serie.bonnes };
   }
-  try {
-    await fetch(`${urlProgression(obtenirProfil())}/${operation}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(corps),
-    });
-  } catch {
-    // sera renvoyé à la prochaine fin de série (le serveur garde le maximum)
-  }
+  ecrireEnvois([...envoisEnAttente(), envoi]);
+  await envoyerEnAttente();
   return retenu;
 }

@@ -1,6 +1,6 @@
 import express from 'express';
 import { niveauValide, operationValide, profilValide, serieValide } from './progression.js';
-import { operationsActivesValides } from './reglages.js';
+import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides } from './reglages.js';
 
 // Crée l'application Express.
 // - `etatBase` renvoie true si MongoDB est joignable.
@@ -52,7 +52,7 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     if (!niveauValide(niveau)) return res.status(400).json({ erreur: 'Niveau invalide (entier de 1 à 3)' });
     const serie = req.body?.serie;
     if (serie !== undefined && !serieValide(serie)) {
-      return res.status(400).json({ erreur: 'Série invalide ({ niveau: 1 à 3, bonnes: 0 à 5 })' });
+      return res.status(400).json({ erreur: 'Série invalide ({ niveau: 1 à 3, bonnes: 0 à 5, id?: UUID })' });
     }
     const depot = depotOu(res, profilId);
     if (!depot) return;
@@ -83,8 +83,13 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     }
     const depot = depotOu(res, profilId);
     if (!depot) return;
+    // Clé parent : secret aléatoire du navigateur ; la première reçue protège le profil.
+    const cle = req.get(ENTETE_CLE_PARENT);
+    if (!cleParentValide(cle)) return res.status(401).json({ erreur: 'Clé parent manquante ou invalide' });
     try {
-      res.json({ profilId, ...(await depot.enregistrerReglages(profilId, actives)) });
+      const reglages = await depot.enregistrerReglages(profilId, actives, empreinteCle(cle));
+      if (!reglages) return res.status(403).json({ erreur: 'Clé parent refusée pour ce profil' });
+      res.json({ profilId, ...reglages });
     } catch (err) {
       next(err);
     }

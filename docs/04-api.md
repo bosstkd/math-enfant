@@ -51,11 +51,13 @@ Réponse `200` :
 
 Enregistre le niveau atteint pour une opération (`addition`, `soustraction`, `multiplication`, `division`) et, facultativement, le bilan de la série qui vient d'être jouée. Le niveau conservé est le plus haut connu : un niveau inférieur à celui déjà enregistré est ignoré. La série fournie remplace la dernière série enregistrée (datée par le serveur) et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs).
 
-Corps (`serie` facultatif : `niveau` entier 1–3, `bonnes` entier 0–5) :
+Corps (`serie` facultatif : `niveau` entier 1–3, `bonnes` entier 0–5, `id` UUID v4 facultatif) :
 
 ```json
-{ "niveau": 2, "serie": { "niveau": 1, "bonnes": 4 } }
+{ "niveau": 2, "serie": { "niveau": 1, "bonnes": 4, "id": "6a1f0c2e-8b3d-4f5a-9c7e-1d2b3a4c5e6f" } }
 ```
+
+L'`id` identifie la série (créé par le navigateur) : une série renvoyée avec le même `id` (renvoi après une coupure réseau) n'est **comptée qu'une fois** ; seul son niveau est pris en compte. Le serveur garde les 100 derniers identifiants reçus par opération.
 
 Réponse `200` (niveau conservé) :
 
@@ -65,7 +67,7 @@ Réponse `200` (niveau conservé) :
 
 ## GET /api/profils/{profilId}/reglages
 
-Renvoie les opérations proposées à l'enfant (réglages de l'espace parent). Sans réglage enregistré, toutes les opérations sont actives et `le` vaut `null`.
+Renvoie les opérations proposées à l'enfant (réglages de l'espace parent). Sans réglage enregistré, toutes les opérations sont actives, `version` vaut `0` et `le` vaut `null`. `version` est un compteur incrémenté par le serveur à chaque enregistrement : c'est lui (et non la date `le`, donnée à titre indicatif) qui sert à la synchronisation. La lecture n'est pas protégée.
 
 Réponse `200` :
 
@@ -73,13 +75,22 @@ Réponse `200` :
 {
   "profilId": "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b",
   "operationsActives": ["addition", "division"],
+  "version": 3,
   "le": "2026-12-13T09:30:00.000Z"
 }
 ```
 
 ## PUT /api/profils/{profilId}/reglages
 
-Enregistre les opérations actives. La liste doit contenir **au moins une** opération connue, sans doublon ; elle est renvoyée dans l'ordre addition, soustraction, multiplication, division, avec la date d'enregistrement (`le`).
+Enregistre les opérations actives. La liste doit contenir **au moins une** opération connue, sans doublon ; elle est renvoyée dans l'ordre addition, soustraction, multiplication, division, avec la nouvelle `version` et la date d'enregistrement (`le`).
+
+**Clé parent obligatoire** : en-tête `X-Cle-Parent` (64 caractères hexadécimaux, secret aléatoire créé et gardé par le navigateur du parent). La première clé reçue pour un profil le protège (seule son empreinte SHA-256 est stockée) ; toute modification ultérieure doit présenter la même clé. Connaître l'identifiant du profil ne suffit donc plus pour changer ses réglages.
+
+```
+PUT /api/profils/3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b/reglages
+Content-Type: application/json
+X-Cle-Parent: 9f2c…(64 caractères hexadécimaux)
+```
 
 Corps :
 
@@ -93,7 +104,9 @@ Réponse `200` : même forme que la lecture.
 
 | Code | Cas |
 | --- | --- |
-| `400` | identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée, `operationsActives` vide, inconnue ou en double, corps JSON illisible |
+| `400` | identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (dont `id` qui n'est pas un UUID v4), `operationsActives` vide, inconnue ou en double, corps JSON illisible |
+| `401` | `PUT …/reglages` sans en-tête `X-Cle-Parent` ou clé mal formée |
+| `403` | `PUT …/reglages` avec une clé différente de celle qui protège le profil |
 | `404` | route inconnue sous `/api` |
 | `500` | erreur interne (sans détail technique) |
 | `503` | base de données pas encore connectée (routes de progression et de réglages) |
