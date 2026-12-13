@@ -63,3 +63,19 @@ describe('Exercices', () => {
     expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
   });
 });
+
+describe('Correction', () => {
+  it('les boutons Réessayer / Suivant mesurent au moins 64×64 px et tiennent à 2 dans 360 px', () => {
+    const bouton = regle('.bouton-action');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+    const actions = regle('.feedback__actions');
+    expect((360 - 2 * px(regle('.page').padding) - px(actions.gap)) / 2).toBeGreaterThanOrEqual(64);
+  });
+
+  it('les groupes d’objets passent à la ligne au lieu de déborder', () => {
+    expect(regle('.illustration')['flex-wrap']).toBe('wrap');
+    expect(regle('.illustration__groupe')['flex-wrap']).toBe('wrap');
+    expect(regle('.illustration__groupe')['max-width']).toBe('100%');
+  });
+});

@@ -32,9 +32,27 @@ Les boutons sont grands pour être faciles à toucher avec le doigt, même sur u
 
 1. Pilou dit : « Trouve la bonne réponse ! ». Un calcul s'affiche en grand, par exemple `7 + 5 = ?`.
 2. En dessous, **trois gros boutons** proposent chacun un nombre : un seul est le bon résultat.
-3. Touchez le bouton de votre choix : le calcul suivant apparaît.
+3. Touchez le bouton de votre choix : Pilou réagit aussitôt (voir ci-dessous).
 4. Une rangée de **cinq petits ronds** montre où l'on en est dans la série : un rond se colore à chaque calcul fait.
 5. Après le cinquième calcul, Pilou dit « Bravo, série terminée ! ». Touchez **« Rejouer »** pour une nouvelle série de 5 calculs.
+
+## Les encouragements de Pilou
+
+Après chaque réponse, Pilou dit une petite phrase et le calcul complet s'affiche (par exemple `3 + 4 = 7`).
+
+- **Bonne réponse** : Pilou félicite l'enfant (« Bravo, c'est juste ! », « Super, bien joué ! »…). Touchez **« Suivant »** pour passer au calcul suivant.
+- **Réponse à revoir** : Pilou encourage (« Presque ! Regardons ensemble. », « Bien essayé ! Voici l'astuce. »…) et montre une explication avec des objets à compter :
+
+| Opération | Ce que montre l'image |
+| --- | --- |
+| Addition | deux boîtes de pommes 🍎 réunies par « + » : on compte tout |
+| Soustraction | une boîte de biscuits 🍪 dont ceux qu'on enlève sont estompés : on compte ceux qui restent |
+| Multiplication | plusieurs boîtes contenant le même nombre d'étoiles ⭐ |
+| Division | les bonbons 🍬 partagés en boîtes égales : on compte ceux d'une boîte |
+
+Ensuite, l'enfant choisit : **« Réessayer »** pour refaire le même calcul, ou **« Suivant »** pour passer au calcul suivant.
+
+Les messages ne contiennent jamais de mot négatif, et aucun nombre d'erreurs n'est affiché.
 
 Il n'y a ni chronomètre ni compte à rebours : l'enfant prend tout le temps qu'il veut.
 
