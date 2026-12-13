@@ -78,3 +78,4 @@ Côté serveur (`server/src/`) : `reglages.js` (validation des opérations activ
 - **Tests** : Vitest partout. Côté interface, Testing Library vérifie le contenu, l'absence de liens externes ou de champs de saisie dans l'espace enfant, la navigation et le parcours parent complet. jsdom ne calculant pas la mise en page, les tailles minimales sont vérifiées sur les règles CSS.
 - **Configuration par l'environnement** : aucune valeur sensible dans le code ni dans les fichiers Compose (variables `${VAR}`, modèle `.env.example`) ; données MongoDB dans le volume nommé `donnees-mongo`.
 - **Intégration continue** : GitHub Actions lance les tests du client et du serveur, construit l'interface et recherche les secrets avec gitleaks (fichiers et historique).
+- **Dépôt de référence** : code publié sur GitHub (`bosstkd/math-enfant`, branche par défaut `main`) ; le contenu suivi par Git est contrôlé par `server/test/publication.test.js`.

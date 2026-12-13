@@ -32,6 +32,7 @@ Application web éducative (maths, enfants 6–10 ans), entièrement en françai
 - jsdom ne calcule pas la mise en page : les contraintes de taille sont testées sur les règles CSS (`test/styles.test.js`).
 
 ## Décisions
+- Dépôt de référence : `origin` = `https://github.com/bosstkd/math-enfant.git`, branche par défaut `main` ; jeton via gestionnaire d'identifiants (jamais dans l'URL), jamais de `push --force` sur `main`. `server/test/publication.test.js` (sauté hors dépôt Git) : `git ls-files` contient tout le projet et rien d'interdit (.env, node_modules, build, données Mongo), `git ls-files -ci --exclude-standard` vide, URLs des remotes sans identifiants. `.gitignore` : données Mongo ancrées à la racine (`/data/`, `/mongo-data/`) pour ne pas exclure `client/src/data/`.
 - Aucun secret dans le dépôt : `server/test/secrets.test.js` vérifie `.gitignore`, `.dockerignore`, `.env.example` (commentaires, valeurs sensibles vides), Compose (identifiants via `${VAR}` sans défaut sensible, volume nommé) et cherche des motifs de secrets. Secret réel trouvé → signaler à l'équipe pour révocation.
 - Règle de niveau appliquée côté client (logique pure) ; le serveur valide (entier 1–3) et ne laisse jamais baisser (`$max`).
 - Notion = opération ; état d'après la dernière série jouée dans l'opération (quel que soit son niveau). Jamais jouée → « À découvrir » (pas « À revoir »). Fusion serveur/local de la série : la plus récente (`le`, horloges client/serveur).

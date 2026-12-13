@@ -7,13 +7,17 @@ import { describe, expect, it } from 'vitest';
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lireRacine = (chemin) => readFileSync(join(racine, chemin), 'utf8');
 
-const DOSSIERS_IGNORES = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'data', 'mongo-data']);
+const DOSSIERS_IGNORES = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage']);
+const DOSSIERS_IGNORES_RACINE = new Set(['data', 'mongo-data']);
 const EXTENSIONS = /\.(js|jsx|mjs|cjs|json|ya?ml|conf|sh|md|html|css|example)$|Dockerfile$|^\.[a-z]+ignore$/;
 
 function fichiersDuProjet(dossier = racine) {
   return readdirSync(dossier).flatMap((nom) => {
     const chemin = join(dossier, nom);
-    if (statSync(chemin).isDirectory()) return DOSSIERS_IGNORES.has(nom) ? [] : fichiersDuProjet(chemin);
+    if (statSync(chemin).isDirectory()) {
+      const ignore = DOSSIERS_IGNORES.has(nom) || (dossier === racine && DOSSIERS_IGNORES_RACINE.has(nom));
+      return ignore ? [] : fichiersDuProjet(chemin);
+    }
     return EXTENSIONS.test(nom) && nom !== 'package-lock.json' ? [chemin] : [];
   });
 }
@@ -28,7 +32,7 @@ function variablesExemple() {
 
 describe('.gitignore racine', () => {
   const regles = lireRacine('.gitignore').split('\n').map((l) => l.trim());
-  it.each(['node_modules/', 'dist/', 'build/', 'coverage/', '.env', '.env.*', '!.env.example', 'data/', 'mongo-data/'])(
+  it.each(['node_modules/', 'dist/', 'build/', 'coverage/', '.env', '.env.*', '!.env.example', '/data/', '/mongo-data/'])(
     'contient %s',
     (regle) => expect(regles).toContain(regle),
   );
