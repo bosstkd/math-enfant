@@ -21,7 +21,7 @@ Renvoie la progression d'un profil anonyme (lecture du tableau de progression). 
 - `niveaux` : niveau atteint par opération (1 à 3).
 - `series` : dernière série jouée par opération (`niveau` de la série, `bonnes` = calculs réussis du premier coup sur 5, `le` = date ISO de réception par le serveur, indicative : le client ne la compare jamais à son horloge, il choisit la série d'après `totaux` et ses envois en attente), ou `null`.
 - `totaux` : cumul de toutes les séries par opération, `{ bonnes, exercices }` (`bonnes` = calculs réussis du premier coup ; 5 calculs par série) ; sert au taux de bonnes réponses de l'espace parent.
-- `notions` : état de chaque notion, `acquise` (dernière série ≥ 4 sur 5), `a-revoir` (moins de 4 sur 5) ou `a-decouvrir` (aucune série).
+L'état des notions (« Acquis », « À revoir », « À découvrir ») n'est pas renvoyé : l'interface le déduit de `series` (règle unique côté client).
 
 La réponse ne concerne que ce profil : aucun classement, aucune donnée d'autres profils.
 
@@ -37,7 +37,6 @@ Réponse `200` :
     "multiplication": null,
     "division": { "niveau": 3, "bonnes": 2, "le": "2026-12-12T17:05:00.000Z" }
   },
-  "notions": { "addition": "acquise", "soustraction": "a-decouvrir", "multiplication": "a-decouvrir", "division": "a-revoir" },
   "totaux": {
     "addition": { "bonnes": 9, "exercices": 10 },
     "soustraction": { "bonnes": 0, "exercices": 0 },

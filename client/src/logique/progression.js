@@ -43,6 +43,7 @@ export const BOUTONS_FIN = {
 
 // Tableau de progression : état d'une notion (une opération) d'après sa dernière série.
 // 'acquise' si la dernière série est réussie à 4 sur 5 ou plus, 'a-revoir' sinon, 'a-decouvrir' si jamais jouée.
+// Seule source de cette règle : l'API renvoie les séries brutes (`series`), jamais d'état de notion calculé.
 export const SEUIL_ACQUISE = SEUIL_MONTEE;
 export const TAILLE_SERIE = 5;
 

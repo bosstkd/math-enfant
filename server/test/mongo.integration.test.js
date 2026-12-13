@@ -61,10 +61,11 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(indexReglages.find((i) => i.key.profilId === 1)?.unique).toBe(true);
   });
 
-  it('profil inconnu : niveau 1 et notions à découvrir', async () => {
+  it('profil inconnu : niveau 1, sans série', async () => {
     const lu = await depot.lire(profil());
     expect(lu.niveaux).toEqual({ addition: 1, soustraction: 1, multiplication: 1, division: 1 });
-    expect(lu.notions.addition).toBe('a-decouvrir');
+    expect(lu.series.addition).toBeNull();
+    expect(lu).not.toHaveProperty('notions');
   });
 
   it('niveau : upsert puis $max (jamais de rétrogradation), un document par opération', async () => {
@@ -77,7 +78,7 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect((await depot.lire(p)).niveaux).toEqual({ addition: 3, soustraction: 1, multiplication: 1, division: 2 });
   });
 
-  it('série : dernière série datée, cumul $inc, notion calculée à la lecture', async () => {
+  it('série : dernière série datée, cumul $inc', async () => {
     const p = profil();
     await depot.enregistrer(p, 'soustraction', 1, { niveau: 1, bonnes: 2, id: randomUUID() });
     await depot.enregistrer(p, 'soustraction', 2, { niveau: 1, bonnes: 5, id: randomUUID() });
@@ -85,7 +86,6 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(lu.series.soustraction).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(Date.parse(lu.series.soustraction.le)).not.toBeNaN();
     expect(lu.totaux.soustraction).toEqual({ bonnes: 7, exercices: 10 });
-    expect(lu.notions.soustraction).toBe('acquise');
   });
 
   it('règle de niveau revérifiée : niveau non justifié ignoré', async () => {
@@ -155,7 +155,7 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
       });
       expect(rep.status).toBe(200);
       const lu = await (await fetch(url)).json();
-      expect(lu).toMatchObject({ profilId: p, niveaux: { addition: 2 }, notions: { addition: 'acquise' }, totaux: { addition: { bonnes: 4, exercices: 5 } } });
+      expect(lu).toMatchObject({ profilId: p, niveaux: { addition: 2 }, series: { addition: { niveau: 1, bonnes: 4 } }, totaux: { addition: { bonnes: 4, exercices: 5 } } });
     } finally {
       serveur.close();
     }

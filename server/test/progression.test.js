@@ -1,10 +1,10 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
 import {
   COLLECTION,
   creerDepotMemoire,
   creerDepotMongo,
-  etatNotion,
   niveauRetenu,
   niveauxParOperation,
   progressionParOperation,
@@ -16,7 +16,6 @@ const DEFAUT = { addition: 1, soustraction: 1, multiplication: 1, division: 1 };
 const SANS_SERIE = { addition: null, soustraction: null, multiplication: null, division: null };
 const ZERO = { bonnes: 0, exercices: 0 };
 const SANS_TOTAUX = { addition: ZERO, soustraction: ZERO, multiplication: ZERO, division: ZERO };
-const A_DECOUVRIR = { addition: 'a-decouvrir', soustraction: 'a-decouvrir', multiplication: 'a-decouvrir', division: 'a-decouvrir' };
 
 let serveur;
 async function demarrer(options) {
@@ -41,7 +40,7 @@ describe('API de progression', () => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
     const rep = await fetch(`${url}/api/profils/${PROFIL}/progression`);
     expect(rep.status).toBe(200);
-    expect(await rep.json()).toEqual({ profilId: PROFIL, niveaux: DEFAUT, series: SANS_SERIE, notions: A_DECOUVRIR, totaux: SANS_TOTAUX });
+    expect(await rep.json()).toEqual({ profilId: PROFIL, niveaux: DEFAUT, series: SANS_SERIE, totaux: SANS_TOTAUX });
   });
 
   it('enregistre le niveau par profil et par opération, puis le retrouve', async () => {
@@ -101,13 +100,13 @@ describe('API de progression', () => {
     expect((await rep.json()).erreur).toBeTruthy();
   });
 
-  it('lecture de la progression : dernière série et notions acquises / à revoir', async () => {
+  it('lecture de la progression : dernière série de chaque opération (la plus récente fait foi)', async () => {
     const depot = creerDepotMemoire();
     const url = await demarrer({ obtenirDepot: () => depot });
     const rep = await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 2, serie: { niveau: 1, bonnes: 4 } });
     expect(rep.status).toBe(200);
     await put(`${url}/api/profils/${PROFIL}/progression/division`, { niveau: 1, serie: { niveau: 1, bonnes: 5 } });
-    // la dernière série compte : 5/5 puis 3/5 → à revoir
+    // la dernière série compte : 5/5 puis 3/5 → 3/5 renvoyée
     await put(`${url}/api/profils/${PROFIL}/progression/division`, { niveau: 1, serie: { niveau: 1, bonnes: 3 } });
 
     const lu = await (await fetch(`${url}/api/profils/${PROFIL}/progression`)).json();
@@ -116,9 +115,8 @@ describe('API de progression', () => {
     expect(Number.isNaN(Date.parse(lu.series.addition.le))).toBe(false);
     expect(lu.series.division).toMatchObject({ niveau: 1, bonnes: 3 });
     expect(lu.series.soustraction).toBeNull();
-    expect(lu.notions).toEqual({ addition: 'acquise', soustraction: 'a-decouvrir', multiplication: 'a-decouvrir', division: 'a-revoir' });
     // aucun classement, aucune donnée d'un autre profil
-    expect(Object.keys(lu).sort()).toEqual(['niveaux', 'notions', 'profilId', 'series', 'totaux']);
+    expect(Object.keys(lu).sort()).toEqual(['niveaux', 'profilId', 'series', 'totaux']);
   });
 
   it('cumule les réponses de toutes les séries (taux de bonnes réponses du mode parent)', async () => {
@@ -266,7 +264,7 @@ describe('Modèle MongoDB de progression', () => {
     expect(col.find.mock.calls[0][0]).toEqual({ profilId: PROFIL });
   });
 
-  it('progressionParOperation : séries valides datées, notions calculées, séries invalides ignorées', () => {
+  it('progressionParOperation : séries valides datées, séries invalides ignorées, aucune notion calculée', () => {
     const le = new Date('2026-12-01T10:00:00Z');
     const p = progressionParOperation([
       { operation: 'addition', niveau: 2, derniereSerie: { niveau: 1, bonnes: 5, le } },
@@ -274,16 +272,19 @@ describe('Modèle MongoDB de progression', () => {
     ]);
     expect(p.series.addition).toEqual({ niveau: 1, bonnes: 5, le: le.toISOString() });
     expect(p.series.multiplication).toBeNull();
-    expect(p.notions.addition).toBe('acquise');
-    expect(p.notions.multiplication).toBe('a-decouvrir');
+    expect(p).not.toHaveProperty('notions');
   });
 
-  it('etatNotion : acquise à 4 sur 5 ou plus, sinon à revoir', () => {
-    expect(etatNotion({ niveau: 1, bonnes: 4 })).toBe('acquise');
-    expect(etatNotion({ niveau: 3, bonnes: 5 })).toBe('acquise');
-    expect(etatNotion({ niveau: 1, bonnes: 3 })).toBe('a-revoir');
-    expect(etatNotion({ niveau: 1, bonnes: 0 })).toBe('a-revoir');
-    expect(etatNotion(null)).toBe('a-decouvrir');
+  it('règle « notion acquise » : une seule source, côté client (aucune copie serveur à garder alignée)', async () => {
+    const serveur = await import('../src/progression.js');
+    expect(serveur).not.toHaveProperty('etatNotion');
+    expect(serveur).not.toHaveProperty('SEUIL_ACQUISE');
+    const sources = readdirSync(new URL('../src/', import.meta.url))
+      .filter((f) => f.endsWith('.js'))
+      .map((f) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8'));
+    for (const texte of sources) {
+      expect(texte).not.toMatch(/'acquise'|'a-revoir'|'a-decouvrir'|SEUIL_ACQUISE/);
+    }
   });
 
   it('niveauRetenu : seule une série ≥ 4/5 jouée au niveau atteint débloque le suivant', () => {

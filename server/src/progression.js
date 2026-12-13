@@ -12,7 +12,6 @@ export const NIVEAU_MIN = 1;
 export const NIVEAU_MAX = 3;
 export const COLLECTION = 'progressions';
 export const TAILLE_SERIE = 5;
-export const SEUIL_ACQUISE = 4; // ≥ 4 sur 5 à la dernière série : notion acquise
 export const SEUIL_MONTEE = 4; // ≥ 4 sur 5 : niveau suivant (même règle que `bilanSerie` côté client)
 export const IDS_SERIES_GARDES = 100;
 
@@ -46,12 +45,6 @@ export function niveauRetenu(stocke, demande, serie) {
 
 const DOUBLON = 11000; // code MongoDB « clé en double »
 
-// État d'une notion (opération) d'après sa dernière série : acquise (≥ 4/5), a-revoir, a-decouvrir (jamais jouée).
-export function etatNotion(serie) {
-  if (!serie) return 'a-decouvrir';
-  return serie.bonnes >= SEUIL_ACQUISE ? 'acquise' : 'a-revoir';
-}
-
 // Niveaux de toutes les opérations (niveau 1 si rien n'est enregistré).
 export function niveauxParOperation(documents) {
   const niveaux = Object.fromEntries(OPERATIONS.map((op) => [op, NIVEAU_MIN]));
@@ -61,7 +54,9 @@ export function niveauxParOperation(documents) {
 
 const totalValide = (n) => Number.isInteger(n) && n >= 0;
 
-// Progression complète : niveaux, dernière série, état de chaque notion et cumul des réponses.
+// Progression complète : niveaux, dernière série et cumul des réponses.
+// L'état des notions (acquise / à revoir / à découvrir) n'est pas calculé ici : il se déduit de `series`
+// côté client (`etatNotion`, client/src/logique/progression.js), seule source de cette règle.
 export function progressionParOperation(documents) {
   const niveaux = niveauxParOperation(documents);
   const series = Object.fromEntries(OPERATIONS.map((op) => [op, null]));
@@ -77,8 +72,7 @@ export function progressionParOperation(documents) {
       series[d.operation] = { niveau: s.niveau, bonnes: s.bonnes, le };
     }
   }
-  const notions = Object.fromEntries(OPERATIONS.map((op) => [op, etatNotion(series[op])]));
-  return { niveaux, series, notions, totaux };
+  return { niveaux, series, totaux };
 }
 
 // Dépôt MongoDB.

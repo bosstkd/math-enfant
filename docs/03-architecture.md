@@ -58,7 +58,7 @@ Sont enregistrés, par **profil anonyme** : par opération, le niveau atteint, l
 | `creeLe` | date | création du document |
 | `misAJourLe` | date | dernier enregistrement |
 
-Index unique sur (`profilId`, `operation`), créé au démarrage. L'enregistrement lit d'abord le niveau stocké, recalcule le niveau justifié par la série (`niveauRetenu` : série ≥ 4/5 jouée au niveau atteint → niveau suivant, plafonné par le niveau envoyé et 3) puis écrit avec `$max` : un niveau ne peut jamais redescendre, même si une requête plus ancienne arrive en retard, ni sauter plus d'un niveau par série. La dernière série est remplacée à chaque enregistrement qui en contient une. L'état des notions (`acquise` / `a-revoir` / `a-decouvrir`) est calculé à la lecture (`progressionParOperation`), jamais stocké.
+Index unique sur (`profilId`, `operation`), créé au démarrage. L'enregistrement lit d'abord le niveau stocké, recalcule le niveau justifié par la série (`niveauRetenu` : série ≥ 4/5 jouée au niveau atteint → niveau suivant, plafonné par le niveau envoyé et 3) puis écrit avec `$max` : un niveau ne peut jamais redescendre, même si une requête plus ancienne arrive en retard, ni sauter plus d'un niveau par série. La dernière série est remplacée à chaque enregistrement qui en contient une. L'état des notions (`acquise` / `a-revoir` / `a-decouvrir`) n'est ni stocké ni calculé par le serveur : la règle (`etatNotion`, `client/src/logique/progression.js`) n'existe que côté client, qui l'applique à la dernière série (`series`).
 
 Une série identifiée déjà reçue n'est pas recomptée : le filtre `idsSeries: { $ne: id }` ne trouve pas le document, l'upsert tente une insertion refusée par l'index unique (code 11000) et seul le niveau est alors enregistré.
 

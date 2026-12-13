@@ -76,6 +76,13 @@ describe('État des notions (tableau de progression)', () => {
     expect(etatNotion(null)).toBe('a-decouvrir');
   });
 
+  it('même seuil que le passage de niveau : une série qui débloque le niveau suivant rend la notion acquise', () => {
+    for (let bonnes = 0; bonnes <= 5; bonnes++) {
+      const monte = ['monte', 'sommet'].includes(bilanSerie(1, bonnes).issue);
+      expect(etatNotion({ niveau: 1, bonnes }) === 'acquise').toBe(monte);
+    }
+  });
+
   it('libellés courts (1–2 mots) sans mot négatif', () => {
     for (const l of Object.values(LIBELLES_NOTION)) {
       expect(l).not.toMatch(MOTS_NEGATIFS);
