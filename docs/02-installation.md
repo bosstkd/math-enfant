@@ -138,7 +138,7 @@ Ce script valide `docker-compose.devpilot.yml`, construit les images, démarre l
 
 ## Sauvegarde
 
-Les données (collections `progressions` : niveau, dernière série et cumul des réponses par profil anonyme et par opération ; `reglages` : opérations actives choisies par le parent) sont stockées dans le volume `donnees-mongo`. Pour une sauvegarde :
+Les données (collections `progressions` : niveau, dernière série et cumul des réponses par profil anonyme et par opération ; `reglages` : opérations actives choisies par le parent ; `albums` : autocollants obtenus par profil anonyme) sont stockées dans le volume `donnees-mongo`. Pour une sauvegarde :
 
 ```bash
 docker compose exec mongo mongodump --archive > sauvegarde.archive

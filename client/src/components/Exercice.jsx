@@ -1,10 +1,13 @@
 import { useState } from 'react';
+import Autocollant from './Autocollant.jsx';
 import Feedback from './Feedback.jsx';
 import Mascotte from './Mascotte.jsx';
 import { genererSerie } from '../logique/generateur.js';
 import { BOUTONS_FIN, MESSAGES_FIN, bilanSerie, niveauValide } from '../logique/progression.js';
+import { gagnerAutocollant } from '../services/album.js';
 
 export const MESSAGE_DEBUT = 'Trouve la bonne réponse !';
+export const MESSAGE_AUTOCOLLANT = 'Tu as gagné un autocollant !';
 
 // Série de 5 calculs : l'enfant touche une des 3 réponses, reçoit une correction encourageante
 // (<Feedback>), puis réessaie ou passe au calcul suivant. Aucun score d'erreurs n'est affiché.
@@ -14,6 +17,8 @@ export const MESSAGE_DEBUT = 'Trouve la bonne réponse !';
 // La série suivante utilise la propriété `niveau` en vigueur (mise à jour par le parent).
 // Réutilisable par les jeux (ex. petite boutique) : `generer(operationId, niveau, aleatoire)` fabrique la série,
 // `Enonce({ exercice, onRepondre })` affiche un calcul et appelle `onRepondre(valeur)`, `messageDebut` = bulle de Pilou.
+// Série terminée (toutes les questions répondues) : 1 autocollant gagné (`gagner`, quel que soit le score) ;
+// une série quittée avant la fin n'appelle jamais `gagner` (rien n'est affiché).
 export default function Exercice({
   operation,
   niveau = 1,
@@ -23,6 +28,7 @@ export default function Exercice({
   generer = genererSerie,
   Enonce = EnonceChoix,
   messageDebut = MESSAGE_DEBUT,
+  gagner = gagnerAutocollant,
 }) {
   const [serie, setSerie] = useState(() => generer(operation.id, niveau, aleatoire));
   const [index, setIndex] = useState(0);
@@ -31,6 +37,7 @@ export default function Exercice({
   // Résultat du premier essai de chaque calcul (true/false), pour le bilan de fin de série.
   const [premiers, setPremiers] = useState([]);
   const [bilan, setBilan] = useState(null);
+  const [autocollant, setAutocollant] = useState(null);
 
   function repondre(valeur) {
     const exercice = serie[index];
@@ -52,6 +59,7 @@ export default function Exercice({
       const resultat = { ...bilanSerie(niveau, bonnes), bonnes, niveauSerie: niveauValide(niveau) };
       setBilan(resultat);
       onFinSerie?.(resultat);
+      setAutocollant(gagner());
     }
   }
 
@@ -61,17 +69,24 @@ export default function Exercice({
     setRetour(null);
     setPremiers([]);
     setBilan(null);
+    setAutocollant(null);
   }
 
   if (index >= serie.length) {
     const issue = bilan?.issue ?? 'continue';
     return (
       <section className="exercice" aria-label="Série terminée">
-        <Mascotte message={MESSAGES_FIN[issue]} />
+        <Mascotte message={MESSAGES_FIN[issue]} humeur="joie" />
         {issue === 'monte' && (
           <p className="exercice__trophee" aria-hidden="true">
             🏆
           </p>
+        )}
+        {autocollant && (
+          <div className="gain" data-testid="autocollant-gagne">
+            <p className="gain__titre">{MESSAGE_AUTOCOLLANT}</p>
+            <Autocollant autocollant={autocollant} grand />
+          </div>
         )}
         <button type="button" className="bouton-rejouer" onClick={rejouer}>
           {BOUTONS_FIN[issue]}

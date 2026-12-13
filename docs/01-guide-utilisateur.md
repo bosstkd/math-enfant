@@ -25,6 +25,8 @@ Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le ta
 
 Sous les opérations, une carte violette **« 🧱 Dizaines et unités »** ouvre le jeu des dizaines (voir plus bas). Elle est visible dès que l'addition ou la soustraction est proposée à l'enfant.
 
+Un bouton rose **« 📒 Mon album »** ouvre l'album d'autocollants (voir plus bas).
+
 Si le parent a retiré certaines opérations, seules les opérations choisies apparaissent sur la page d'accueil.
 
 Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté.
@@ -72,6 +74,13 @@ Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barre
 
 Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de 10 à 50 ; aux niveaux 2 et 3, de 10 à 99. Comme pour les opérations, 4 réussites du premier coup sur 5 débloquent le niveau suivant. Aucun chronomètre, aucune pénalité. Le bouton « Accueil » ramène à la page d'accueil.
 
+## Pilou présente les jeux
+
+La première fois que l'enfant ouvre la **Petite boutique** ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+
+1. Touchez **« C'est parti ! »** pour fermer la présentation.
+2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.
+
 ## Les niveaux
 
 Chaque opération a **trois niveaux**, affichés sous le titre par **trois étoiles** : les étoiles jaunes montrent le niveau atteint. On commence au niveau 1.
@@ -91,7 +100,7 @@ Le niveau de chaque opération est **retenu automatiquement** : en revenant plus
 
 ## Les encouragements de Pilou
 
-Après chaque réponse, Pilou dit une petite phrase.
+Après chaque réponse, Pilou dit une petite phrase et fait un petit geste : il sautille, les yeux rieurs, pour une bonne réponse ; il hoche la tête avec un sourire et lève l'aile pour encourager quand la réponse est à revoir. Il n'a jamais l'air triste ni fâché. (Si l'appareil demande de réduire les animations, Pilou reste immobile.)
 
 - **Bonne réponse** : Pilou félicite l'enfant (« Bravo, c'est juste ! », « Super, bien joué ! »…). Le calcul complet s'affiche (par exemple `3 + 4 = 7`). Touchez **« Suivant »** pour passer au calcul suivant.
 - **Réponse à revoir** : Pilou encourage (« Presque ! Regardons ensemble. », « Bien essayé ! Voici l'astuce. »…) et montre un **indice** avec des objets à compter. La bonne réponse n'est **pas** encore affichée (le calcul reste sous la forme `3 + 4 = ?`) : l'enfant peut compter lui-même et réessayer pour de vrai.
@@ -133,6 +142,24 @@ Les calculs proposés selon le niveau :
 | Division | exacte, par 1 à 5 | exacte, par 2 à 7 | exacte, par 6 à 10 |
 
 Le résultat d'une soustraction n'est jamais négatif ; les multiplications vont de × 1 à × 10 ; les divisions tombent toujours juste (sans reste), avec un résultat de 1 à 10.
+
+## Gagner des autocollants
+
+1. Jouez une série jusqu'au bout : les 5 calculs ont reçu une réponse (même si certaines sont à revoir).
+2. L'écran de fin de série affiche **« Tu as gagné un autocollant ! »** avec le grand autocollant gagné, et Pilou saute de joie.
+3. Chaque série terminée donne **un** autocollant, que la série soit réussie ou non : aucun autocollant n'est réservé aux bonnes réponses.
+4. Les autocollants pas encore obtenus sortent en priorité. Quand les 24 sont dans l'album, des autocollants déjà obtenus peuvent ressortir.
+
+Une série quittée avant la fin (bouton « Accueil », retour…) ne donne pas d'autocollant, et rien n'est affiché pour le signaler.
+
+## Mon album
+
+1. Sur la page d'accueil, touchez **« 📒 Mon album »**.
+2. L'album montre les 24 emplacements : les autocollants obtenus en couleur, les autres en silhouette grise à trouver.
+3. Aucun chiffre n'est affiché (ni total, ni nombre d'exemplaires), et l'album n'est montré nulle part ailleurs : ni dans l'espace parent, ni en partage, ni en classement.
+4. Touchez **« Accueil »** pour revenir.
+
+Les autocollants sont gardés dans le navigateur (ils restent après un rechargement de la page) et sauvegardés sur le serveur avec le même profil anonyme que la progression ; aucune information personnelle n'est demandée.
 
 ## Voir mes progrès
 
@@ -196,4 +223,4 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 - Aucun champ où l'enfant pourrait écrire son nom, son adresse ou d'autres informations (la seule case à remplir, dans l'espace parent, attend un nombre).
 - Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
 - Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois.
-- Aucun chronomètre ni classement.
+- Aucun chronomètre ni classement ; les autocollants ne sont ni comptés ni partagés.

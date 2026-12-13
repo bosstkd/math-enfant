@@ -50,6 +50,9 @@ export default function Accueil() {
       <button type="button" className="bouton-progres" onClick={() => naviguer('/progression')}>
         <span aria-hidden="true">⭐</span> Mes progrès
       </button>
+      <button type="button" className="bouton-album" onClick={() => naviguer('/album')}>
+        <span aria-hidden="true">📒</span> Mon album
+      </button>
       <button type="button" className="bouton-parent" onClick={() => naviguer('/parent')}>
         <span aria-hidden="true">🔒</span> Parents
       </button>

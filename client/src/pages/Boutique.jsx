@@ -3,6 +3,7 @@ import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import Etoiles from '../components/Etoiles.jsx';
 import Exercice from '../components/Exercice.jsx';
 import Partage from '../components/Partage.jsx';
+import PresentationJeu from '../components/PresentationJeu.jsx';
 import PorteMonnaie, { Argent } from '../components/PorteMonnaie.jsx';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import { genererSerieBoutique, proposeBoutique, totalPlateau } from '../logique/boutique.js';
@@ -15,6 +16,9 @@ export const MESSAGES_BOUTIQUE = {
   multiplication: 'Compose le total !',
   division: 'Partage en parts égales !',
 };
+
+// Présentation du jeu par Pilou (première ouverture, puis bouton « Présentation »).
+export const PRESENTATION_BOUTIQUE = 'Bienvenue à la boutique : achète, rends la monnaie ou partage avec l’argent du jeu !';
 
 // Petite boutique (route /operation/:id/boutique) : addition (payer le panier), soustraction (rendre la monnaie),
 // multiplication (payer N fois le même article) et division (partager entre 2 à 5 enfants).
@@ -46,6 +50,7 @@ function JeuBoutique({ operation }) {
         Argent pour jouer
       </p>
       <Etoiles niveau={niveau} />
+      <PresentationJeu jeu="boutique" message={PRESENTATION_BOUTIQUE} />
       <Exercice
         operation={operation}
         niveau={niveau}

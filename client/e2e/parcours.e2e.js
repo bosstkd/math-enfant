@@ -23,11 +23,22 @@ test('5 bonnes réponses : correction, niveau 2 atteint et série envoyée à l�
   expect(envois[0].url).toMatch(/\/test\/les-maths-en-jouant\/api\/profils\/[0-9a-f-]{36}\/progression\/addition$/);
   expect(envois[0].corps).toMatchObject({ niveau: 2, serie: { niveau: 1, bonnes: 5 } });
 
+  // Autocollant gagné pour la série terminée.
+  await expect(page.getByText('Tu as gagné un autocollant !')).toBeVisible();
+  const gagne = await page.getByTestId('autocollant-gagne').getByRole('img').getAttribute('data-autocollant');
+
   // Série suivante au niveau 2 : résultat de l'addition entre 10 et 30.
   await page.getByRole('button', { name: 'Continuer' }).click();
   const resultat = await resultatAffiche(page);
   expect(resultat).toBeGreaterThanOrEqual(10);
   expect(resultat).toBeLessThanOrEqual(30);
+
+  // Il est dans l'album, et y reste après un rechargement de la page.
+  await page.goto('./album');
+  await expect(page.getByTestId(`autocollant-${gagne}`)).toHaveAttribute('data-etat', 'obtenu');
+  await page.reload();
+  await expect(page.getByTestId(`autocollant-${gagne}`)).toHaveAttribute('data-etat', 'obtenu');
+  await expect(page.locator('[data-etat=obtenu]')).toHaveCount(1);
 });
 
 test('série jouée hors ligne : gardée dans le navigateur puis envoyée au retour du réseau, sans autre série', async ({ page }) => {

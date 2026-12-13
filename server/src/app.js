@@ -1,4 +1,5 @@
 import express from 'express';
+import { attributionValide, autocollantValide } from './album.js';
 import { niveauValide, notionValide, profilValide, serieValide } from './progression.js';
 import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides } from './reglages.js';
 
@@ -90,6 +91,32 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
       const reglages = await depot.enregistrerReglages(profilId, actives, empreinteCle(cle));
       if (!reglages) return res.status(403).json({ erreur: 'Clé parent refusée pour ce profil' });
       res.json({ profilId, ...reglages });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Album d'autocollants (espace enfant) : lecture, et ajout d'un autocollant gagné en fin de série.
+  app.get('/api/profils/:profilId/album', async (req, res, next) => {
+    const { profilId } = req.params;
+    const depot = depotOu(res, profilId);
+    if (!depot) return;
+    try {
+      res.json({ profilId, ...(await depot.lireAlbum(profilId)) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/profils/:profilId/album/:autocollant', async (req, res, next) => {
+    const { profilId, autocollant } = req.params;
+    if (!autocollantValide(autocollant)) return res.status(400).json({ erreur: 'Autocollant inconnu' });
+    const id = req.body?.id;
+    if (!attributionValide(id)) return res.status(400).json({ erreur: "Identifiant d'attribution invalide (UUID)" });
+    const depot = depotOu(res, profilId);
+    if (!depot) return;
+    try {
+      res.json({ profilId, ...(await depot.ajouterAutocollant(profilId, autocollant, id)) });
     } catch (err) {
       next(err);
     }

@@ -5,6 +5,7 @@
 // `derniereSerie` = { niveau (de la série), bonnes (0–5, réussis du 1er coup), le (Date) } : dernière série jouée.
 // `totaux` = { bonnes, exercices } : cumul de toutes les séries ($inc), pour le taux de bonnes réponses (mode parent).
 // `idsSeries` = identifiants des dernières séries reçues (100 au plus) : une série renvoyée (même `id`) n'est comptée qu'une fois.
+import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
 
 export const OPERATIONS = ['addition', 'soustraction', 'multiplication', 'division'];
@@ -83,10 +84,35 @@ export function progressionParOperation(documents) {
 export function creerDepotMongo(db) {
   const collection = db.collection(COLLECTION);
   const reglages = db.collection(COLLECTION_REGLAGES);
+  const albums = db.collection(COLLECTION_ALBUMS);
   return {
     async initialiser() {
       await collection.createIndex({ profilId: 1, operation: 1 }, { unique: true });
       await reglages.createIndex({ profilId: 1 }, { unique: true });
+      await albums.createIndex({ profilId: 1 }, { unique: true });
+    },
+    async lireAlbum(profilId) {
+      return albumDepuis(await albums.findOne({ profilId }, { projection: { _id: 0, autocollants: 1 } }));
+    },
+    // Ajoute un exemplaire de l'autocollant, sauf si l'attribution `id` a déjà été reçue ; renvoie l'album.
+    async ajouterAutocollant(profilId, autocollant, id) {
+      const maintenant = new Date();
+      try {
+        await albums.updateOne(
+          { profilId, idsAttributions: { $ne: id } },
+          {
+            $inc: { [`autocollants.${autocollant}`]: 1 },
+            $push: { idsAttributions: { $each: [id], $slice: -IDS_ATTRIBUTIONS_GARDES } },
+            $set: { misAJourLe: maintenant },
+            $setOnInsert: { creeLe: maintenant },
+          },
+          { upsert: true },
+        );
+      } catch (err) {
+        // attribution déjà reçue : l'upsert a tenté une insertion en double, refusée par l'index unique
+        if (err?.code !== DOUBLON) throw err;
+      }
+      return this.lireAlbum(profilId);
     },
     async lireReglages(profilId) {
       return reglagesDepuis(await reglages.findOne({ profilId }, { projection: { _id: 0 } }));
@@ -152,8 +178,22 @@ export function creerDepotMongo(db) {
 export function creerDepotMemoire() {
   const donnees = new Map(); // `${profilId}/${operation}` → { operation, niveau, derniereSerie?, totaux?, idsSeries? }
   const reglages = new Map(); // profilId → { operationsActives, misAJourLe, version, empreinteCleParent }
+  const albums = new Map(); // profilId → { autocollants, idsAttributions }
   return {
     async initialiser() {},
+    async lireAlbum(profilId) {
+      return albumDepuis(albums.get(profilId));
+    },
+    async ajouterAutocollant(profilId, autocollant, id) {
+      const actuel = albums.get(profilId) ?? { autocollants: {}, idsAttributions: [] };
+      if (!actuel.idsAttributions.includes(id)) {
+        albums.set(profilId, {
+          autocollants: { ...actuel.autocollants, [autocollant]: (actuel.autocollants[autocollant] ?? 0) + 1 },
+          idsAttributions: [...actuel.idsAttributions, id].slice(-IDS_ATTRIBUTIONS_GARDES),
+        });
+      }
+      return albumDepuis(albums.get(profilId));
+    },
     async lireReglages(profilId) {
       return reglagesDepuis(reglages.get(profilId));
     },

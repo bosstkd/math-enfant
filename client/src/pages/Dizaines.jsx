@@ -7,6 +7,7 @@ import Etoiles from '../components/Etoiles.jsx';
 import Exercice from '../components/Exercice.jsx';
 import IconeOperation from '../components/IconeOperation.jsx';
 import PlateauDizaines from '../components/PlateauDizaines.jsx';
+import PresentationJeu from '../components/PresentationJeu.jsx';
 import { JEU_DIZAINES } from '../data/operations.js';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import {
@@ -21,6 +22,9 @@ import {
   valeurAssemblage,
 } from '../logique/dizaines.js';
 import { operationsActivesLocales } from '../services/reglages.js';
+
+// Présentation du jeu par Pilou (première ouverture, puis bouton « Présentation »).
+export const PRESENTATION_DIZAINES = 'Une barre vaut dix cubes : construis et lis les nombres !';
 
 // Jeu « Dizaines et unités » (route /dizaines) : proposé si l'addition ou la soustraction est activée par le parent,
 // sinon retour à l'accueil. Trois modes (Composer, Lire, Décomposer) ; niveau et progression propres
@@ -45,6 +49,7 @@ function JeuDizaines() {
         <span>{JEU_DIZAINES.libelle}</span>
       </h1>
       <Etoiles niveau={niveau} />
+      <PresentationJeu jeu="dizaines" message={PRESENTATION_DIZAINES} />
       <div className="dizaines__modes" role="group" aria-label="Modes">
         {MODES_DIZAINES.map((m) => (
           <button key={m} type="button" className="bouton-mode" aria-pressed={m === mode} onClick={() => setMode(m)}>

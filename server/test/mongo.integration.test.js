@@ -142,6 +142,18 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect((await depot.lireReglages(p)).operationsActives).toEqual(['addition', 'division']);
   });
 
+  it('album : $inc par autocollant, attribution renvoyée comptée une fois (même en simultané)', async () => {
+    const p = profil();
+    expect(await depot.lireAlbum(p)).toEqual({ autocollants: {} });
+    const id = randomUUID();
+    await Promise.all(Array.from({ length: 5 }, () => depot.ajouterAutocollant(p, 'soleil', id)));
+    await depot.ajouterAutocollant(p, 'soleil', randomUUID());
+    expect(await depot.ajouterAutocollant(p, 'lune', randomUUID())).toEqual({ autocollants: { soleil: 2, lune: 1 } });
+    expect(await db.collection('albums').countDocuments({ profilId: p })).toBe(1);
+    const index = await db.collection('albums').indexes();
+    expect(index.find((i) => i.key.profilId === 1)?.unique).toBe(true);
+  });
+
   it('API complète branchée sur la vraie base : PUT puis GET', async () => {
     const p = profil();
     const serveur = creerApp({ obtenirDepot: () => depot }).listen(0);

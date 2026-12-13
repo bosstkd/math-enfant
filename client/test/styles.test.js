@@ -191,3 +191,30 @@ describe('Correction avec retenue', () => {
   });
 });
 
+
+describe('Album, présentation et mascotte animée', () => {
+  it('boutons « Mon album » et « Présentation » d’au moins 64×64 px', () => {
+    for (const s of ['.bouton-album', '.bouton-presentation']) {
+      expect(px(regle(s)['min-width']), s).toBeGreaterThanOrEqual(64);
+      expect(px(regle(s)['min-height']), s).toBeGreaterThanOrEqual(64);
+    }
+  });
+
+  it('album : 4 colonnes souples qui tiennent dans 360 px', () => {
+    expect(regle('.album__grille')['grid-template-columns']).toBe('repeat(4, minmax(0, 1fr))');
+    expect(regle('.album__case')['min-width']).toBe('0');
+    expect(regle('.autocollant').width).toBe('100%');
+  });
+
+  it('gestes de Pilou : courts (≤ 3 s), jamais en boucle, coupés si mouvement réduit', () => {
+    const secondes = (v) => Number.parseFloat(v) / (v.endsWith('ms') ? 1000 : 1);
+    for (const s of ['.mascotte--presente .mascotte__aile--droite', '.mascotte--joie .mascotte__corps', '.mascotte--encourage .mascotte__corps']) {
+      const r = regle(s);
+      expect(r['animation-name'], s).toMatch(/^mascotte-/);
+      const repetitions = Number(r['animation-iteration-count']);
+      expect(Number.isInteger(repetitions), s).toBe(true);
+      expect(secondes(r['animation-duration']) * repetitions, s).toBeLessThanOrEqual(3);
+    }
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.mascotte \* \{\s*animation: none;/);
+  });
+});

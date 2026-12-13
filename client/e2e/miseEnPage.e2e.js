@@ -219,7 +219,29 @@ for (const { nom, viewport } of ECRANS) {
         await page.getByRole('button', { name: 'Suivant' }).click();
       }
       await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
+      await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
       await verifierMiseEnPage(page, 'dizaines (fin de série)');
+    });
+
+    test('mon album : 24 emplacements (couleur / silhouette), pas de défilement horizontal', async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem('maths-en-jouant.album', JSON.stringify({ soleil: 1, licorne: 2, couronne: 1 }));
+      });
+      await page.goto('./');
+      await page.getByRole('button', { name: /Mon album/ }).click();
+      await expect(page.getByRole('heading', { name: 'Mon album' })).toBeVisible();
+      await expect(page.getByRole('listitem')).toHaveCount(24);
+      await expect(page.locator('[data-etat=obtenu]')).toHaveCount(3);
+      await verifierMiseEnPage(page, 'mon album');
+    });
+
+    test('présentation d’un jeu par Pilou, puis bouton pour la revoir', async ({ page }) => {
+      await page.goto('./dizaines');
+      await expect(page.getByTestId('presentation')).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (présentation)');
+      await page.getByRole('button', { name: 'C’est parti !' }).click();
+      await expect(page.getByRole('button', { name: /Présentation/ })).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (bouton Présentation)');
     });
 
     test('mes progrès : pas de défilement horizontal', async ({ page }) => {

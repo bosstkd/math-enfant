@@ -50,6 +50,7 @@ export function Illustration({ explication, libelle = explication.solution }) {
 // Retour après une réponse : message de Pilou. Si la réponse est à revoir, d'abord un indice
 // (illustration + phrase, sans le résultat) avec « Réessayer » ou « Solution » ; la solution
 // n'apparaît qu'à la demande, suivie de « Suivant ». Aucun score affiché.
+// Pilou réagit : joie (bonne réponse) ou encouragement (réponse à revoir), jamais de tristesse.
 // Jeu « Dizaines et unités » (`explication.assemblage`) : le bon assemblage de barres et de cubes est dessiné
 // avec la solution (tout de suite si la réponse est juste), jamais pendant l'indice.
 // Addition / soustraction avec retenue (`explication.retenue`) : <CorrectionRetenue> (barres et cubes animés,
@@ -62,7 +63,7 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
 
   return (
     <section className={`feedback feedback--${correcte ? 'bravo' : 'aide'}`} aria-label="Correction">
-      <Mascotte message={message} />
+      <Mascotte message={message} humeur={correcte ? 'joie' : 'encourage'} />
       {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
       {!correcte && (
         <>

@@ -1353,3 +1353,195 @@ body {
 .bouton-revoir {
   max-width: 240px;
 }
+
+/* Mascotte animée (CSS seul, quelques mouvements puis repos ; coupé si mouvement réduit).
+   presente : salut d'une aile ; joie : petit saut ; encourage : hochement de tête. */
+.mascotte__corps {
+  transform-box: view-box;
+  transform-origin: 50% 90%;
+}
+
+.mascotte__aile--droite {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.mascotte--presente .mascotte__aile--droite {
+  animation-name: mascotte-saluer;
+  animation-duration: 0.6s;
+  animation-iteration-count: 3;
+  animation-timing-function: ease-in-out;
+}
+
+.mascotte--joie .mascotte__corps {
+  animation-name: mascotte-sauter;
+  animation-duration: 0.5s;
+  animation-iteration-count: 2;
+  animation-timing-function: ease-out;
+}
+
+.mascotte--encourage .mascotte__corps {
+  animation-name: mascotte-hocher;
+  animation-duration: 0.7s;
+  animation-iteration-count: 2;
+  animation-timing-function: ease-in-out;
+}
+
+@keyframes mascotte-saluer {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  50% {
+    rotate: 25deg;
+  }
+}
+
+@keyframes mascotte-sauter {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  40% {
+    translate: 0 -12px;
+  }
+}
+
+@keyframes mascotte-hocher {
+  0%,
+  100% {
+    rotate: 0deg;
+  }
+  30% {
+    rotate: -6deg;
+  }
+  70% {
+    rotate: 6deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascotte * {
+    animation: none;
+  }
+}
+
+/* Présentation d'un jeu par Pilou, puis bouton pour la revoir. */
+.presentation {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 24px;
+}
+
+.bouton-presentation {
+  min-width: 64px;
+  min-height: 64px;
+  padding: 8px 20px;
+  border: 3px solid #8338ec;
+  border-radius: 32px;
+  background: #fff;
+  color: #8338ec;
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-presentation:focus-visible {
+  outline: 4px solid #3d2c1e;
+  outline-offset: 3px;
+}
+
+/* Accueil : accès à l'album d'autocollants. */
+.bouton-album {
+  min-width: 64px;
+  min-height: 64px;
+  padding: 8px 24px;
+  border: none;
+  border-radius: 32px;
+  background: #ff006e;
+  color: #fff;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+  touch-action: manipulation;
+}
+
+.bouton-album:focus-visible {
+  outline: 4px solid #3d2c1e;
+  outline-offset: 3px;
+}
+
+/* Album : 4 colonnes souples (aucun défilement horizontal à 360 px), aucun chiffre affiché. */
+.album__grille {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.album__case {
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.autocollant {
+  width: 100%;
+  max-width: 96px;
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: clamp(1.75rem, 9vw, 3rem);
+}
+
+.autocollant--obtenu {
+  background: var(--couleur);
+  border: 4px solid #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15);
+}
+
+.autocollant--silhouette {
+  background: #ece4db;
+  border: 4px dashed #c9b8a6;
+}
+
+.autocollant--silhouette .autocollant__dessin {
+  filter: grayscale(1) brightness(0);
+  opacity: 0.15;
+}
+
+.autocollant--grand {
+  width: 140px;
+  max-width: 100%;
+  font-size: 4.5rem;
+}
+
+/* Écran de fin de série : l'autocollant gagné. */
+.gain {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.gain__titre {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: bold;
+  color: #ff006e;
+  text-align: center;
+}

@@ -103,16 +103,36 @@ Corps :
 
 Réponse `200` : même forme que la lecture.
 
+## GET /api/profils/{profilId}/album
+
+Album d'autocollants du profil (espace enfant). Autocollants absents = pas encore obtenus.
+
+```json
+{ "profilId": "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b", "autocollants": { "soleil": 1, "licorne": 2 } }
+```
+
+Identifiants possibles (24) : `soleil`, `arc-en-ciel`, `etoile`, `lune`, `fusee`, `planete`, `chat`, `chien`, `lapin`, `panda`, `renard`, `tortue`, `papillon`, `coccinelle`, `poisson`, `dauphin`, `licorne`, `dinosaure`, `fleur`, `arbre`, `fraise`, `gateau`, `ballon`, `couronne`.
+
+## PUT /api/profils/{profilId}/album/{autocollant}
+
+Ajoute un exemplaire de l'autocollant gagné en fin de série (choisi par le navigateur, sans aucun score). Corps :
+
+```json
+{ "id": "6a1f0c2e-8b3d-4f5a-9c7e-1d2b3a4c5e6f" }
+```
+
+`id` (UUID v4, créé par le navigateur) identifie l'attribution : renvoyée deux fois, elle n'est **comptée qu'une fois** (100 derniers identifiants gardés). Réponse `200` : l'album complet, même forme que la lecture.
+
 ## Erreurs
 
 | Code | Cas |
 | --- | --- |
-| `400` | identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (dont `id` qui n'est pas un UUID v4), `operationsActives` vide, inconnue ou en double, corps JSON illisible |
+| `400` | identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (dont `id` qui n'est pas un UUID v4), `operationsActives` vide, inconnue ou en double, autocollant inconnu ou `id` d'attribution qui n'est pas un UUID v4, corps JSON illisible |
 | `401` | `PUT …/reglages` sans en-tête `X-Cle-Parent` ou clé mal formée |
 | `403` | `PUT …/reglages` avec une clé différente de celle qui protège le profil |
 | `404` | route inconnue sous `/api` |
 | `500` | erreur interne (sans détail technique) |
-| `503` | base de données pas encore connectée (routes de progression et de réglages) |
+| `503` | base de données pas encore connectée (routes de progression, de réglages et d'album) |
 
 Toutes les erreurs ont la forme :
 
