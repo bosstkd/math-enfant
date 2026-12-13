@@ -59,10 +59,10 @@ Le niveau de chaque opération est **retenu automatiquement** : en revenant plus
 
 ## Les encouragements de Pilou
 
-Après chaque réponse, Pilou dit une petite phrase et le calcul complet s'affiche (par exemple `3 + 4 = 7`).
+Après chaque réponse, Pilou dit une petite phrase.
 
-- **Bonne réponse** : Pilou félicite l'enfant (« Bravo, c'est juste ! », « Super, bien joué ! »…). Touchez **« Suivant »** pour passer au calcul suivant.
-- **Réponse à revoir** : Pilou encourage (« Presque ! Regardons ensemble. », « Bien essayé ! Voici l'astuce. »…) et montre une explication avec des objets à compter :
+- **Bonne réponse** : Pilou félicite l'enfant (« Bravo, c'est juste ! », « Super, bien joué ! »…). Le calcul complet s'affiche (par exemple `3 + 4 = 7`). Touchez **« Suivant »** pour passer au calcul suivant.
+- **Réponse à revoir** : Pilou encourage (« Presque ! Regardons ensemble. », « Bien essayé ! Voici l'astuce. »…) et montre un **indice** avec des objets à compter. La bonne réponse n'est **pas** encore affichée (le calcul reste sous la forme `3 + 4 = ?`) : l'enfant peut compter lui-même et réessayer pour de vrai.
 
 | Opération | Ce que montre l'image |
 | --- | --- |
@@ -71,7 +71,14 @@ Après chaque réponse, Pilou dit une petite phrase et le calcul complet s'affic
 | Multiplication | plusieurs boîtes contenant le même nombre d'étoiles ⭐ |
 | Division | les bonbons 🍬 partagés en boîtes égales : on compte ceux d'une boîte |
 
-Ensuite, l'enfant choisit : **« Réessayer »** pour refaire le même calcul, ou **« Suivant »** pour passer au calcul suivant.
+Pour les grands nombres, l'image reste lisible sur téléphone : chaque **dizaine** est dessinée comme un seul paquet (l'objet suivi de « 10 ») au lieu de dix objets. En multiplication et en division, au-delà de 20 objets, chaque boîte devient un seul paquet portant son nombre (par exemple 5 paquets « 🍬 10 » pour 50 ÷ 5).
+
+Ensuite, l'enfant choisit :
+
+1. **« Réessayer »** : il refait le même calcul, sans avoir vu la réponse ;
+2. **« Solution »** : le calcul complet s'affiche (`3 + 4 = 7`) avec la phrase d'explication, puis **« Suivant »** passe au calcul suivant.
+
+Seul le premier essai compte pour le bilan de la série : réessayer ou regarder la solution ne pénalise jamais l'enfant.
 
 Les messages ne contiennent jamais de mot négatif, et aucun nombre d'erreurs n'est affiché.
 
@@ -147,5 +154,5 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 - Aucune publicité, aucun achat, aucun lien vers un autre site.
 - Aucun champ où l'enfant pourrait écrire son nom, son adresse ou d'autres informations (la seule case à remplir, dans l'espace parent, attend un nombre).
 - Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
-- Si l'appareil est hors ligne, les séries jouées et les réglages modifiés sont gardés et envoyés automatiquement au retour du réseau, sans être comptés deux fois.
+- Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois.
 - Aucun chronomètre ni classement.

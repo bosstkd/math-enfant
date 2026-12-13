@@ -77,6 +77,9 @@ describe('Correction', () => {
     expect(regle('.illustration')['flex-wrap']).toBe('wrap');
     expect(regle('.illustration__groupe')['flex-wrap']).toBe('wrap');
     expect(regle('.illustration__groupe')['max-width']).toBe('100%');
+    // Paquet (dizaine ou groupe entier) : un objet + son nombre, sur une seule ligne.
+    expect(regle('.illustration__paquet').display).toBe('inline-flex');
+    expect(regle('.illustration__nombre')['font-weight']).toBe('bold');
   });
 });
 

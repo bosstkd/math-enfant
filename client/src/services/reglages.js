@@ -80,10 +80,22 @@ async function envoyer(operationsActives) {
   }
 }
 
+// Renvoie le changement en attente s'il y en a un (renvoi automatique) ; promesse partagée.
+let renvoiEnCours = null;
+export const reglagesEnAttente = () => reglagesStockes()?.enAttente === true;
+export function envoyerReglagesEnAttente() {
+  if (!renvoiEnCours) {
+    renvoiEnCours = (reglagesEnAttente() ? envoyer(reglagesStockes().operationsActives) : Promise.resolve()).finally(() => {
+      renvoiEnCours = null;
+    });
+  }
+  return renvoiEnCours;
+}
+
 // Synchronise avec le serveur (envoi du changement en attente, puis lecture). Hors ligne : réglages locaux.
 export async function synchroniserReglages() {
   try {
-    if (reglagesStockes()?.enAttente) await envoyer(reglagesStockes().operationsActives);
+    await envoyerReglagesEnAttente();
     const rep = await fetch(urlReglages(), { headers: { Accept: 'application/json' } });
     if (rep.ok) {
       const serveur = (await rep.json()) ?? {};

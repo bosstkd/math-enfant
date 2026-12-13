@@ -290,6 +290,23 @@ body {
   line-height: 1;
 }
 
+.illustration__paquet {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  font-size: 1.5rem;
+  line-height: 1;
+  border: 2px solid var(--couleur);
+  border-radius: 12px;
+}
+
+.illustration__nombre {
+  font-size: 1.1rem;
+  font-weight: bold;
+  color: #3d2c1e;
+}
+
 .illustration__objet--enleve {
   opacity: 0.25;
   filter: grayscale(1);

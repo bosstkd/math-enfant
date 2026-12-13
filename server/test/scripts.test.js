@@ -198,6 +198,78 @@ esac`;
   });
 });
 
+describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)', () => {
+  const curl = 'while [ $# -gt 0 ]; do [ "$1" = -o ] && { shift; touch "$1"; }; shift; done';
+  const dpkgDeb = 'mkdir -p "$3/usr/lib/x86_64-linux-gnu" && touch "$3/usr/lib/x86_64-linux-gnu/libcrypto.so.1.1"';
+  const ldconfigVide = 'echo "0 libs found"';
+  function preparer(cpu, commandes, env = {}) {
+    const cwd = dossierTemporaire();
+    writeFileSync(join(cwd, 'cpuinfo'), `processor : 0\nflags : fpu sse4_2 ${cpu}\n`);
+    const sim = simuler(commandes);
+    const r = executer('scripts/preparer-mongodb.sh', [], {
+      bin: sim.bin,
+      cwd,
+      env: { MATHS_CPUINFO: join(cwd, 'cpuinfo'), MATHS_CACHE_LIBS_MONGO: join(cwd, 'cache'), ...env },
+    });
+    return { r, sim, cwd };
+  }
+
+  it('processeur avec AVX : rien à préparer (version récente par défaut)', () => {
+    const { r, sim } = preparer('avx avx2', { curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe('');
+    expect(sim.appels()).toEqual([]);
+  });
+
+  it('base fournie (MONGODB_URI_TEST, CI) : rien à préparer', () => {
+    const { r } = preparer('', { curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide }, { MONGODB_URI_TEST: 'mongodb://127.0.0.1/t' });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('');
+  });
+
+  it('sans AVX : MongoDB 4.4 et libssl1.1 extraite dans le cache utilisateur (sans sudo)', () => {
+    const { r, sim, cwd } = preparer('', { curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('export MONGOMS_VERSION=4.4.');
+    expect(r.stdout).toContain('export MONGOMS_DISTRO=debian-11');
+    expect(r.stdout).toContain(`export LD_LIBRARY_PATH="${join(cwd, 'cache')}/racine/usr/lib/x86_64-linux-gnu`);
+    const appels = sim.appels();
+    expect(appels.some((a) => /^curl .*deb\.debian\.org\/debian\/pool\/main\/o\/openssl\/libssl1\.1_/.test(a))).toBe(true);
+    expect(appels.some((a) => a.startsWith('dpkg-deb -x'))).toBe(true);
+    expect(appels.join('\n')).not.toMatch(/sudo|apt-get/);
+
+    // Deuxième passage : bibliothèque déjà en cache, aucun téléchargement.
+    const sim2 = simuler({ curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
+    const r2 = executer('scripts/preparer-mongodb.sh', [], {
+      bin: sim2.bin,
+      cwd,
+      env: { MATHS_CPUINFO: join(cwd, 'cpuinfo'), MATHS_CACHE_LIBS_MONGO: join(cwd, 'cache') },
+    });
+    expect(r2.status).toBe(0);
+    expect(sim2.appels().filter((a) => a.startsWith('curl'))).toEqual([]);
+  });
+
+  it('sans AVX, libssl1.1 déjà installée : pas de téléchargement', () => {
+    const { r, sim } = preparer('', { curl, 'dpkg-deb': dpkgDeb, ldconfig: 'echo "\tlibcrypto.so.1.1 (libc6,x86-64) => /usr/lib/libcrypto.so.1.1"' });
+    expect(r.status).toBe(0);
+    expect(r.stdout).not.toContain('LD_LIBRARY_PATH');
+    expect(sim.appels().filter((a) => a.startsWith('curl'))).toEqual([]);
+  });
+
+  it('échoue si le téléchargement est impossible', () => {
+    const { r } = preparer('', { curl: 'exit 6', 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
+    expect(r.status).not.toBe(0);
+  });
+
+  it('utilisé par devpilot-verify.sh, et la CI fournit une vraie base MongoDB obligatoire', () => {
+    expect(lire('devpilot-verify.sh')).toContain('./scripts/preparer-mongodb.sh');
+    const ci = lire('.github/workflows/ci.yml');
+    expect(ci).toMatch(/image: mongo:8/);
+    expect(ci).toContain('MONGODB_URI_TEST');
+    expect(ci).toMatch(/MONGO_OBLIGATOIRE: .*'1'/);
+  });
+});
+
 describe('scripts/proteger-branche-main.sh (protection GitHub)', () => {
   const gh = `if [ "$2" = "--method" ]; then cat > "$(dirname "$0")/corps.json"; exit 0; fi
 echo "\${ETAT_PROTECTION:-false,false,true}"`;

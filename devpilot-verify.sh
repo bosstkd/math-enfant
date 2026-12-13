@@ -3,6 +3,18 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+echo "=== server : préparation de MongoDB pour les tests d'intégration ==="
+# Vrai mongod temporaire (mongodb-memory-server) ; CPU sans AVX : MongoDB 4.4 + libssl1.1 en cache utilisateur.
+# Impossible ici : tests d'intégration sautés avec avertissement (exécutés par la CI) ; MONGO_OBLIGATOIRE=1 → échec.
+if exports=$(./scripts/preparer-mongodb.sh); then
+  eval "$exports"
+elif [ "${MONGO_OBLIGATOIRE:-0}" = 1 ]; then
+  echo "ÉCHEC : MongoDB impossible à préparer et MONGO_OBLIGATOIRE=1" >&2
+  exit 1
+else
+  echo "AVERTISSEMENT : MongoDB impossible à préparer ici, tests d'intégration MongoDB sautés." >&2
+fi
+
 for module in server client; do
   echo "=== $module : installation ==="
   (cd "$module" && npm ci --no-audit --no-fund)

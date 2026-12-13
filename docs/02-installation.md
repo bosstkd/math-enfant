@@ -75,17 +75,33 @@ Le serveur de développement du client relaie `/api` vers `http://localhost:3000
 ./devpilot-verify.sh
 ```
 
-Ce script installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans un vrai navigateur. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
+Ce script prépare MongoDB pour les tests d'intégration, installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans un vrai navigateur. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
 
 ### Tests dans un vrai navigateur
 
-Les tests Playwright (`client/e2e/*.e2e.js`) ouvrent l'interface dans Chromium, aux largeurs 360 px (téléphone) et 768 px (tablette), sous le préfixe `/test/les-maths-en-jouant/` (`vite build` puis `vite preview` sur le port 4173). Ils **mesurent** la taille de chaque bouton (au moins 64 × 64 px, 48 px pour le bouton discret « Parents ») et l'absence de défilement horizontal sur chaque écran, et jouent un parcours complet : correction affichée, passage au niveau 2, série envoyée à l'API (simulée).
+Les tests Playwright (`client/e2e/*.e2e.js`) ouvrent l'interface dans Chromium, aux largeurs 360 px (téléphone) et 768 px (tablette), sous le préfixe `/test/les-maths-en-jouant/` (`vite build` puis `vite preview` sur le port 4173). Ils **mesurent** la taille de chaque bouton (au moins 64 × 64 px, 48 px pour le bouton discret « Parents ») et l'absence de défilement horizontal sur chaque écran, vérifient au niveau 3 que l'illustration d'une correction reste compacte (24 éléments au plus, moins de 60 % de la hauteur d'écran), et jouent un parcours complet : correction affichée, passage au niveau 2, série envoyée à l'API (simulée).
 
 ```bash
 cd client && npx playwright install chromium && npm run test:e2e
 ```
 
 Sans droits administrateur, `./scripts/preparer-chromium.sh` prépare Chromium : il télécharge le navigateur s'il manque et, sur Debian/Ubuntu, extrait les bibliothèques système manquantes dans un cache utilisateur (`~/.cache/maths-en-jouant/libs-chromium`, modifiable par `MATHS_CACHE_LIBS`). Il affiche le dossier à placer dans `LD_LIBRARY_PATH`. Si Chromium reste impossible à lancer, `devpilot-verify.sh` saute ces tests avec un avertissement (la CI les exécute toujours) ; `E2E_OBLIGATOIRE=1 ./devpilot-verify.sh` transforme ce saut en échec.
+
+### Tests d'intégration MongoDB
+
+`server/test/mongo.integration.test.js` exerce le dépôt MongoDB et l'API sur une vraie base (index uniques, `$max`, cumul, séries en double, réglages protégés par clé).
+
+| Variable | Rôle |
+| --- | --- |
+| `MONGODB_URI_TEST` | base à utiliser (la CI fournit un service `mongo:8`) ; la base de test créée est supprimée à la fin |
+| `MONGO_OBLIGATOIRE` | `1` : échec si MongoDB ne peut pas être lancé (sinon tests sautés avec avertissement) |
+| `MONGOMS_VERSION`, `MONGOMS_DISTRO` | version du `mongod` temporaire (lus par mongodb-memory-server) |
+
+Sans `MONGODB_URI_TEST`, un `mongod` temporaire est téléchargé une fois (`~/.cache/mongodb-binaries`) et lancé par `mongodb-memory-server-core`. `./scripts/preparer-mongodb.sh` (appelé par `devpilot-verify.sh`) gère les processeurs sans instructions AVX, où MongoDB 5 et plus ne démarre pas : il choisit MongoDB 4.4 et extrait sans sudo la bibliothèque `libssl1.1` dans `~/.cache/maths-en-jouant/libs-mongodb` (modifiable par `MATHS_CACHE_LIBS_MONGO`). Il affiche des lignes `export` à évaluer :
+
+```bash
+eval "$(./scripts/preparer-mongodb.sh)" && (cd server && npm test)
+```
 
 ## Démarrage avec Docker Compose
 

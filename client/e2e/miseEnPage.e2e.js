@@ -27,13 +27,17 @@ for (const { nom, viewport } of ECRANS) {
         await expect(page.getByTestId('enonce')).toBeVisible();
         await verifierMiseEnPage(page, `${operation} (énoncé)`);
 
-        // Réponse à revoir : correction illustrée avec Réessayer / Suivant.
+        // Réponse à revoir : indice illustré (résultat caché) avec Réessayer / Solution, puis Suivant.
         const bonne = await resultatAffiche(page);
         const reponses = page.getByRole('group', { name: 'Réponses' }).getByRole('button');
         const textes = await reponses.allTextContents();
         await reponses.nth(textes.findIndex((t) => Number(t) !== bonne)).click();
         await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
-        await verifierMiseEnPage(page, `${operation} (correction)`);
+        await expect(page.getByTestId('solution')).toHaveText(/= \?$/);
+        await verifierMiseEnPage(page, `${operation} (indice)`);
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await expect(page.getByTestId('solution')).toHaveText(new RegExp(`= ${bonne}$`));
+        await verifierMiseEnPage(page, `${operation} (solution)`);
 
         await page.getByRole('button', { name: 'Suivant' }).click();
         for (let i = 1; i < 5; i++) {
@@ -42,6 +46,27 @@ for (const { nom, viewport } of ECRANS) {
         }
         await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
         await verifierMiseEnPage(page, `${operation} (fin de série)`);
+      });
+    }
+
+    for (const operation of ['multiplication', 'division', 'addition', 'soustraction']) {
+      test(`${operation} niveau 3 : illustration compacte (dizaines/paquets), lisible sans défilement horizontal`, async ({ page }) => {
+        await page.addInitScript((op) => {
+          localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ [op]: 3 }));
+        }, operation);
+        await page.goto(`./operation/${operation}`);
+        await expect(page.getByRole('img', { name: 'Niveau 3 sur 3' })).toBeVisible();
+        const bonne = await resultatAffiche(page);
+        const reponses = page.getByRole('group', { name: 'Réponses' }).getByRole('button');
+        const textes = await reponses.allTextContents();
+        await reponses.nth(textes.findIndex((t) => Number(t) !== bonne)).click();
+        const illustration = page.getByTestId('illustration');
+        await expect(illustration).toBeVisible();
+        const elements = await illustration.locator('.illustration__objet, .illustration__paquet').count();
+        expect(elements).toBeLessThanOrEqual(24);
+        const boite = await illustration.boundingBox();
+        expect(boite.height, 'illustration plus haute que l’écran').toBeLessThanOrEqual(viewport.height * 0.6);
+        await verifierMiseEnPage(page, `${operation} niveau 3 (indice)`);
       });
     }
 

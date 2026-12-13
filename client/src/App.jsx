@@ -1,10 +1,20 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import Accueil from './pages/Accueil.jsx';
 import EspaceOperation from './pages/EspaceOperation.jsx';
 import ModeParent from './pages/ModeParent.jsx';
 import Progression from './pages/Progression.jsx';
+import { demarrerRenvoiAutomatique, relancerEnvois } from './services/renvoi.js';
 
 export default function App() {
+  const { pathname } = useLocation();
+
+  // Envois en attente relancés au retour du réseau / de l'application, et à chaque écran.
+  useEffect(() => demarrerRenvoiAutomatique(), []);
+  useEffect(() => {
+    relancerEnvois();
+  }, [pathname]);
+
   return (
     <Routes>
       <Route path="/" element={<Accueil />} />

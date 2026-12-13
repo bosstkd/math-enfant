@@ -1,0 +1,158 @@
+// Intégration avec un vrai serveur MongoDB (aucune fausse collection) :
+// - MONGODB_URI_TEST fourni (CI : service « mongo ») → cette base est utilisée ;
+// - sinon un mongod temporaire est lancé par mongodb-memory-server (binaire téléchargé une fois
+//   dans ~/.cache/mongodb-binaries ; CPU sans AVX : voir scripts/preparer-mongodb.sh).
+// MongoDB impossible à lancer : tests sautés avec avertissement, ou échec si MONGO_OBLIGATOIRE=1.
+import { randomUUID } from 'node:crypto';
+import { MongoClient } from 'mongodb';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { creerApp } from '../src/app.js';
+import { COLLECTION, IDS_SERIES_GARDES, creerDepotMongo } from '../src/progression.js';
+import { COLLECTION_REGLAGES, empreinteCle } from '../src/reglages.js';
+
+const ATTENTE_DEMARRAGE = 600_000; // premier téléchargement du binaire
+
+async function demarrerMongo() {
+  if (process.env.MONGODB_URI_TEST) return { uri: process.env.MONGODB_URI_TEST, arreter: async () => {} };
+  const { MongoMemoryServer } = await import('mongodb-memory-server-core');
+  const instance = await MongoMemoryServer.create();
+  return { uri: instance.getUri(), arreter: () => instance.stop() };
+}
+
+let mongo = null;
+let client = null;
+let raison = '';
+try {
+  mongo = await demarrerMongo();
+  client = await MongoClient.connect(mongo.uri, { serverSelectionTimeoutMS: 10_000 });
+} catch (err) {
+  raison = String(err?.message ?? err).split('\n')[0];
+  if (process.env.MONGO_OBLIGATOIRE === '1') throw new Error(`MongoDB indispensable (MONGO_OBLIGATOIRE=1) : ${raison}`);
+  console.warn(`AVERTISSEMENT : MongoDB indisponible ici, tests d'intégration sautés (exécutés par la CI) : ${raison}`);
+  await mongo?.arreter().catch(() => {});
+  mongo = null;
+}
+
+const disponible = Boolean(client);
+const nomBase = `maths-en-jouant-test-${randomUUID().slice(0, 8)}`;
+let db;
+let depot;
+
+describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30_000 }, () => {
+  beforeAll(async () => {
+    db = client.db(nomBase);
+    depot = creerDepotMongo(db);
+    await depot.initialiser();
+    await depot.initialiser(); // idempotent (redémarrage de l'API)
+  }, ATTENTE_DEMARRAGE);
+
+  afterAll(async () => {
+    await db?.dropDatabase();
+    await client?.close();
+    await mongo?.arreter();
+  });
+
+  const profil = () => randomUUID();
+
+  it('index uniques créés', async () => {
+    const index = await db.collection(COLLECTION).indexes();
+    expect(index.find((i) => i.key.profilId === 1 && i.key.operation === 1)?.unique).toBe(true);
+    const indexReglages = await db.collection(COLLECTION_REGLAGES).indexes();
+    expect(indexReglages.find((i) => i.key.profilId === 1)?.unique).toBe(true);
+  });
+
+  it('profil inconnu : niveau 1 et notions à découvrir', async () => {
+    const lu = await depot.lire(profil());
+    expect(lu.niveaux).toEqual({ addition: 1, soustraction: 1, multiplication: 1, division: 1 });
+    expect(lu.notions.addition).toBe('a-decouvrir');
+  });
+
+  it('niveau : upsert puis $max (jamais de rétrogradation), un document par opération', async () => {
+    const p = profil();
+    expect(await depot.enregistrer(p, 'addition', 2)).toBe(2);
+    expect(await depot.enregistrer(p, 'addition', 1)).toBe(2);
+    expect(await depot.enregistrer(p, 'addition', 3)).toBe(3);
+    await depot.enregistrer(p, 'division', 2);
+    expect(await db.collection(COLLECTION).countDocuments({ profilId: p })).toBe(2);
+    expect((await depot.lire(p)).niveaux).toEqual({ addition: 3, soustraction: 1, multiplication: 1, division: 2 });
+  });
+
+  it('série : dernière série datée, cumul $inc, notion calculée à la lecture', async () => {
+    const p = profil();
+    await depot.enregistrer(p, 'soustraction', 1, { niveau: 1, bonnes: 2, id: randomUUID() });
+    await depot.enregistrer(p, 'soustraction', 2, { niveau: 1, bonnes: 5, id: randomUUID() });
+    const lu = await depot.lire(p);
+    expect(lu.series.soustraction).toMatchObject({ niveau: 1, bonnes: 5 });
+    expect(Date.parse(lu.series.soustraction.le)).not.toBeNaN();
+    expect(lu.totaux.soustraction).toEqual({ bonnes: 7, exercices: 10 });
+    expect(lu.notions.soustraction).toBe('acquise');
+  });
+
+  it('même série reçue deux fois (réponse perdue) : comptée une seule fois, niveau pris en compte', async () => {
+    const p = profil();
+    const id = randomUUID();
+    await depot.enregistrer(p, 'multiplication', 1, { niveau: 1, bonnes: 3, id });
+    // Renvoi : le filtre idsSeries $ne échoue, l'upsert tente une insertion → E11000 → niveau seul.
+    expect(await depot.enregistrer(p, 'multiplication', 2, { niveau: 1, bonnes: 3, id })).toBe(2);
+    const lu = await depot.lire(p);
+    expect(lu.totaux.multiplication).toEqual({ bonnes: 3, exercices: 5 });
+    expect(lu.niveaux.multiplication).toBe(2);
+  });
+
+  it('identifiants de séries gardés : les 100 derniers seulement ($slice)', async () => {
+    const p = profil();
+    for (let i = 0; i < IDS_SERIES_GARDES + 3; i += 1) await depot.enregistrer(p, 'addition', 1, { niveau: 1, bonnes: 1, id: randomUUID() });
+    const doc = await db.collection(COLLECTION).findOne({ profilId: p, operation: 'addition' });
+    expect(doc.idsSeries).toHaveLength(IDS_SERIES_GARDES);
+    expect(doc.totaux).toEqual({ bonnes: IDS_SERIES_GARDES + 3, exercices: 5 * (IDS_SERIES_GARDES + 3) });
+  });
+
+  it('envois simultanés : aucun doublon de document ni de série', async () => {
+    const p = profil();
+    const id = randomUUID();
+    await Promise.all(Array.from({ length: 5 }, () => depot.enregistrer(p, 'division', 2, { niveau: 2, bonnes: 4, id })));
+    expect(await db.collection(COLLECTION).countDocuments({ profilId: p })).toBe(1);
+    expect((await depot.lire(p)).totaux.division).toEqual({ bonnes: 4, exercices: 5 });
+  });
+
+  it('réglages : protégés par la première clé, version incrémentée, empreinte jamais renvoyée', async () => {
+    const p = profil();
+    const cle = empreinteCle('a'.repeat(64));
+    expect(await depot.lireReglages(p)).toMatchObject({ operationsActives: ['addition', 'soustraction', 'multiplication', 'division'], version: 0 });
+    const r1 = await depot.enregistrerReglages(p, ['addition'], cle);
+    expect(r1).toMatchObject({ operationsActives: ['addition'], version: 1 });
+    expect(r1).not.toHaveProperty('empreinteCleParent');
+    expect(await depot.enregistrerReglages(p, ['division'], empreinteCle('b'.repeat(64)))).toBeNull();
+    expect(await depot.enregistrerReglages(p, ['division', 'addition'], cle)).toMatchObject({
+      operationsActives: ['addition', 'division'],
+      version: 2,
+    });
+    expect((await depot.lireReglages(p)).operationsActives).toEqual(['addition', 'division']);
+  });
+
+  it('API complète branchée sur la vraie base : PUT puis GET', async () => {
+    const p = profil();
+    const serveur = creerApp({ obtenirDepot: () => depot }).listen(0);
+    await new Promise((r) => serveur.once('listening', r));
+    try {
+      const url = `http://127.0.0.1:${serveur.address().port}/api/profils/${p}/progression`;
+      const rep = await fetch(`${url}/addition`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: randomUUID() } }),
+      });
+      expect(rep.status).toBe(200);
+      const lu = await (await fetch(url)).json();
+      expect(lu).toMatchObject({ profilId: p, niveaux: { addition: 2 }, notions: { addition: 'acquise' }, totaux: { addition: { bonnes: 4, exercices: 5 } } });
+    } finally {
+      serveur.close();
+    }
+  });
+});
+
+describe('Disponibilité de MongoDB pour les tests d’intégration', () => {
+  it('signale clairement un saut', () => {
+    if (!disponible) expect(raison).not.toBe('');
+    else expect(raison).toBe('');
+  });
+});

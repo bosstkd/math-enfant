@@ -38,11 +38,13 @@ const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
 const repeter = (n, groupe) => Array.from({ length: n }, () => ({ ...groupe }));
 
 // Explication illustrée d'un exercice { operation, a, b, resultat }.
-// Renvoie { phrase, solution, objet, signe, groupes: [{ nombre, enleves }] } :
-// chaque groupe est une boîte de `nombre` objets dont les `enleves` derniers sont barrés.
+// `phrase` donne le résultat (montrée seulement quand l'enfant demande la solution) ;
+// `indice` guide sans donner le résultat (montré avant « Réessayer »).
+// `groupes` : chaque groupe est une boîte de `nombre` objets dont les `enleves` derniers sont barrés.
 const MODELES = {
   addition: ({ a, b, resultat }) => ({
     phrase: `${a} et encore ${b}, on compte tout : ${resultat}.`,
+    indice: `${a} et encore ${b} : compte tout !`,
     signe: '+',
     groupes: [
       { nombre: a, enleves: 0 },
@@ -51,28 +53,58 @@ const MODELES = {
   }),
   soustraction: ({ a, b, resultat }) => ({
     phrase: `On en enlève ${b} sur ${a}, il en reste ${resultat}.`,
+    indice: `On en enlève ${b} sur ${a} : compte ceux qui restent !`,
     signe: null,
     groupes: [{ nombre: a, enleves: b }],
   }),
   multiplication: ({ a, b, resultat }) => ({
     phrase: `${pluriel(a, 'groupe')} de ${b}, ça fait ${resultat} en tout.`,
+    indice: `${pluriel(a, 'groupe')} de ${b} : compte tout !`,
     signe: null,
     groupes: repeter(a, { nombre: b, enleves: 0 }),
   }),
   division: ({ a, b, resultat }) => ({
     phrase: `${a} partagés en ${pluriel(b, 'groupe')} : ${resultat} dans chaque groupe.`,
+    indice: `${a} partagés en ${pluriel(b, 'groupe')} : compte un groupe !`,
     signe: null,
     groupes: repeter(b, { nombre: resultat, enleves: 0 }),
   }),
 };
 
+// Représentation compacte des illustrations (lisible sur un téléphone de 360 px) :
+// - une dizaine d'objets est dessinée comme un seul « paquet de 10 » (objet + nombre) ;
+// - multiplication / division : au-delà de SEUIL_OBJETS objets, chaque groupe devient un seul paquet.
+export const DIZAINE = 10;
+export const SEUIL_OBJETS = 20;
+export const MORCEAUX_MAX = 24; // nombre maximal d'éléments dessinés dans une illustration (testé)
+
+// Décompose `n` objets en paquets de 10 puis objets seuls : [{ valeur, enleve }].
+function enDizaines(n, enleve) {
+  const paquets = Array.from({ length: Math.floor(n / DIZAINE) }, () => ({ valeur: DIZAINE, enleve }));
+  const unites = Array.from({ length: n % DIZAINE }, () => ({ valeur: 1, enleve }));
+  return [...paquets, ...unites];
+}
+
+// Éléments à dessiner pour un groupe : objets gardés puis objets enlevés (barrés).
+export function morceauxGroupe({ nombre, enleves }, compact = false) {
+  if (compact) return nombre > 0 ? [{ valeur: nombre, enleve: false }] : [];
+  return [...enDizaines(nombre - enleves, false), ...enDizaines(enleves, true)];
+}
+
+const totalObjets = (groupes) => groupes.reduce((s, g) => s + g.nombre, 0);
+
 export function expliquer(exercice) {
   const modele = MODELES[exercice.operation];
   if (!modele) throw new Error(`Opération inconnue : ${exercice.operation}`);
   const { a, b, resultat, operation } = exercice;
+  const base = modele(exercice);
+  const compact = (operation === 'multiplication' || operation === 'division') && totalObjets(base.groupes) > SEUIL_OBJETS;
+  const symbole = trouverOperation(operation).symbole;
   return {
-    ...modele(exercice),
+    ...base,
+    groupes: base.groupes.map((g) => ({ ...g, morceaux: morceauxGroupe(g, compact) })),
     objet: OBJETS[operation],
-    solution: `${a} ${trouverOperation(operation).symbole} ${b} = ${resultat}`,
+    question: `${a} ${symbole} ${b} = ?`,
+    solution: `${a} ${symbole} ${b} = ${resultat}`,
   };
 }
