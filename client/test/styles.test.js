@@ -1,0 +1,47 @@
+// @vitest-environment node
+// jsdom ne calcule pas la mise en page : on vérifie les règles CSS qui garantissent
+// la taille minimale des boutons et l'absence de défilement horizontal à 360 px.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+
+function regle(selecteur) {
+  const echappe = selecteur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = css.match(new RegExp(`(?:^|\\n)${echappe}\\s*\\{([^}]*)\\}`));
+  if (!m) throw new Error(`Règle ${selecteur} introuvable`);
+  return Object.fromEntries(
+    m[1]
+      .split(';')
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .map((d) => {
+        const i = d.indexOf(':');
+        return [d.slice(0, i).trim(), d.slice(i + 1).trim()];
+      }),
+  );
+}
+
+const px = (v) => Number.parseFloat(v);
+
+describe('Mise en page responsive', () => {
+  it('les boutons mesurent au moins 64×64 px', () => {
+    const bouton = regle('.bouton-operation');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+  });
+
+  it('la grille tient dans 360 px avec des boutons d’au moins 64 px de large', () => {
+    const page = regle('.page');
+    const grille = regle('.grille-operations');
+    expect(grille['grid-template-columns']).toBe('repeat(2, minmax(0, 1fr))');
+    expect(page.width).toBe('100%');
+    const largeurColonne = (360 - 2 * px(page.padding) - px(grille.gap)) / 2;
+    expect(largeurColonne).toBeGreaterThanOrEqual(64);
+  });
+
+  it('aucune largeur fixe ne dépasse 360 px', () => {
+    const largeurs = [...css.matchAll(/(?:^|[\s;{])(?:min-)?width:\s*(\d+)px/g)].map((m) => Number(m[1]));
+    for (const l of largeurs) expect(l).toBeLessThanOrEqual(360);
+  });
+});

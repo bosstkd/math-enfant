@@ -1,0 +1,15 @@
+# Étape 1 : build de l'interface React
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+ARG BASE_HREF=/
+ENV BASE_HREF=${BASE_HREF}
+RUN npm run build
+
+# Étape 2 : service web (nginx) sur le port 8080, relais /api vers le serveur
+FROM nginx:1.27-alpine
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 8080

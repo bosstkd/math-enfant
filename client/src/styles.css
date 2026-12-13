@@ -1,0 +1,122 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  font-family: 'Comic Sans MS', 'Chalkboard SE', 'Trebuchet MS', system-ui, sans-serif;
+  background: linear-gradient(180deg, #fff3c4 0%, #ffe5ec 100%);
+  min-height: 100vh;
+  color: #3d2c1e;
+}
+
+.page {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.titre-app {
+  margin: 8px 0 0;
+  font-size: clamp(1.5rem, 6vw, 2.25rem);
+  text-align: center;
+  color: #8338ec;
+}
+
+.mascotte {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.mascotte__dessin {
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+}
+
+.mascotte__bulle {
+  margin: 0;
+  padding: 12px 16px;
+  background: #fff;
+  border-radius: 20px;
+  font-size: 1.25rem;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+/* Grille 2×2 : s'adapte à la largeur, jamais de largeur fixe (pas de défilement horizontal à 360 px). */
+.grille-operations {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bouton-operation {
+  min-width: 64px;
+  min-height: 140px;
+  width: 100%;
+  padding: 16px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 24px;
+  background: var(--couleur);
+  color: #fff;
+  font: inherit;
+  font-size: clamp(1rem, 4.5vw, 1.375rem);
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+  touch-action: manipulation;
+  overflow-wrap: anywhere;
+}
+
+.bouton-operation:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15);
+}
+
+.bouton-operation:focus-visible,
+.bouton-retour:focus-visible {
+  outline: 4px solid #8338ec;
+  outline-offset: 3px;
+}
+
+.bouton-retour {
+  align-self: flex-start;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 8px 20px;
+  border: none;
+  border-radius: 32px;
+  background: #fff;
+  color: #3d2c1e;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.1);
+}
+
+.espace-operation__titre {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  color: var(--couleur);
+}

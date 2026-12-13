@@ -1,0 +1,36 @@
+# Architecture
+
+## Vue d'ensemble
+
+| Composant | Technologie | Rôle |
+| --- | --- | --- |
+| Interface (`client/`) | React 19, Vite, React Router | Application monopage destinée à l'enfant |
+| Service web | nginx | Sert l'interface sur le port 8080 et relaie `/api/` vers l'API |
+| API (`server/`) | Node.js 22, Express 5 | Points d'accès HTTP sous `/api` |
+| Base de données | MongoDB 7 | Stockage (progression, réglages parent : à venir) |
+
+Le navigateur ne parle qu'au service web ; celui-ci transmet les requêtes `/api/...` à l'API, qui seule accède à MongoDB.
+
+## Interface
+
+- `src/data/operations.js` : liste unique des quatre opérations (identifiant, libellé, symbole, couleur). Toutes les pages s'appuient sur cette liste.
+- `src/pages/Accueil.jsx` : page d'accueil, grille 2 × 2 de boutons et mascotte.
+- `src/pages/EspaceOperation.jsx` : espace d'une opération, à l'adresse `/operation/<identifiant>` (`addition`, `soustraction`, `multiplication`, `division`). Un identifiant inconnu renvoie à l'accueil.
+- `src/components/Mascotte.jsx` : Pilou le hibou, dessiné en SVG, avec une bulle de message.
+- `src/components/IconeOperation.jsx` : icône SVG d'une opération (symbole dans une pastille colorée).
+- `src/styles.css` : mise en page « mobile d'abord ». La grille utilise des colonnes fluides (`minmax(0, 1fr)`), sans largeur fixe, ce qui évite tout défilement horizontal dès 360 px de large ; chaque bouton mesure au moins 64 × 64 px.
+
+## Routage et préfixe d'URL
+
+L'argument de build `BASE_HREF` est transmis à Vite (`base`), qui préfixe les ressources ; le routeur utilise la même valeur comme `basename`. nginx renvoie `index.html` pour toute route inconnue afin que les adresses profondes fonctionnent. Les appels d'API se font par chemins relatifs.
+
+## Données
+
+Aucune donnée n'est encore enregistrée. L'API se connecte à MongoDB via `MONGODB_URI` (avec plusieurs tentatives au démarrage) et reste disponible si la base ne l'est pas.
+
+## Choix techniques
+
+- **Pas de texte saisi par l'enfant** : aucune donnée personnelle collectée, pas de compte enfant.
+- **Illustrations en SVG intégré** : légères, nettes sur tous les écrans, aucune ressource externe.
+- **Tests** : Vitest partout. Côté interface, Testing Library vérifie le contenu, l'absence de liens externes ou de champs de saisie, et la navigation. jsdom ne calculant pas la mise en page, les tailles minimales sont vérifiées sur les règles CSS.
+- **Intégration continue** : GitHub Actions lance les tests du client et du serveur et construit l'interface.

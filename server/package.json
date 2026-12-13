@@ -1,0 +1,18 @@
+{
+  "name": "les-maths-en-jouant-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "mongodb": "^7.10.0"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.2"
+  }
+}
