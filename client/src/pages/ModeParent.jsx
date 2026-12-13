@@ -1,0 +1,62 @@
+import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import ControleParental from '../components/ControleParental.jsx';
+import TableauParent from '../components/TableauParent.jsx';
+import { basculerOperation } from '../logique/reglages.js';
+import { progressionLocale, synchroniserProgression } from '../services/progression.js';
+import {
+  enregistrerOperationsActives,
+  operationsActivesLocales,
+  synchroniserReglages,
+} from '../services/reglages.js';
+
+// Mode parent (route /parent) : contrôle parental, puis progrès et choix des opérations.
+// Le déverrouillage n'est gardé qu'en mémoire : la question est reposée à chaque visite.
+export default function ModeParent() {
+  const naviguer = useNavigate();
+  const [deverrouille, setDeverrouille] = useState(false);
+
+  return (
+    <main className="page mode-parent">
+      <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
+        <span aria-hidden="true">🏠</span> Accueil
+      </button>
+      <h1 className="titre-app">Espace parent</h1>
+      {deverrouille ? <Consultation /> : <ControleParental onDeverrouiller={() => setDeverrouille(true)} />}
+    </main>
+  );
+}
+
+function Consultation() {
+  const [progression, setProgression] = useState(progressionLocale);
+  const [actives, setActives] = useState(operationsActivesLocales);
+
+  useEffect(() => {
+    let actif = true;
+    synchroniserProgression().then((p) => actif && setProgression(p));
+    synchroniserReglages().then((a) => actif && setActives(a));
+    return () => {
+      actif = false;
+    };
+  }, []);
+
+  function basculer(id) {
+    const nouvelles = basculerOperation(actives, id);
+    setActives(nouvelles);
+    enregistrerOperationsActives(nouvelles);
+  }
+
+  return (
+    <section className="consultation-parent" aria-label="Progrès et réglages">
+      <p className="consultation-parent__aide">
+        Décochez une opération pour ne plus la proposer à votre enfant (au moins une reste proposée).
+      </p>
+      <TableauParent
+        niveaux={progression.niveaux}
+        totaux={progression.totaux}
+        actives={actives}
+        onBasculer={basculer}
+      />
+    </section>
+  );
+}

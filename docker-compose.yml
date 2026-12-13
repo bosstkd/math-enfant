@@ -1,0 +1,25 @@
+# Lancement local : docker compose up --build  →  http://localhost:8080
+services:
+  web:
+    build:
+      context: ./client
+      args:
+        BASE_HREF: /
+    ports:
+      - "8080:8080"
+    depends_on:
+      - api
+  api:
+    build: ./server
+    environment:
+      PORT: "3000"
+      MONGODB_URI: mongodb://mongo:27017/maths-en-jouant
+    depends_on:
+      - mongo
+  mongo:
+    image: mongo:7
+    volumes:
+      - donnees-mongo:/data/db
+
+volumes:
+  donnees-mongo:

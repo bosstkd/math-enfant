@@ -1,0 +1,105 @@
+// @vitest-environment node
+// jsdom ne calcule pas la mise en page : on vérifie les règles CSS qui garantissent
+// la taille minimale des boutons et l'absence de défilement horizontal à 360 px.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+
+function regle(selecteur) {
+  const echappe = selecteur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = css.match(new RegExp(`(?:^|\\n)${echappe}\\s*\\{([^}]*)\\}`));
+  if (!m) throw new Error(`Règle ${selecteur} introuvable`);
+  return Object.fromEntries(
+    m[1]
+      .split(';')
+      .map((d) => d.trim())
+      .filter(Boolean)
+      .map((d) => {
+        const i = d.indexOf(':');
+        return [d.slice(0, i).trim(), d.slice(i + 1).trim()];
+      }),
+  );
+}
+
+const px = (v) => Number.parseFloat(v);
+
+describe('Mise en page responsive', () => {
+  it('les boutons mesurent au moins 64×64 px', () => {
+    const bouton = regle('.bouton-operation');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+  });
+
+  it('la grille tient dans 360 px avec des boutons d’au moins 64 px de large', () => {
+    const page = regle('.page');
+    const grille = regle('.grille-operations');
+    expect(grille['grid-template-columns']).toBe('repeat(2, minmax(0, 1fr))');
+    expect(page.width).toBe('100%');
+    const largeurColonne = (360 - 2 * px(page.padding) - px(grille.gap)) / 2;
+    expect(largeurColonne).toBeGreaterThanOrEqual(64);
+  });
+
+  it('aucune largeur fixe ne dépasse 360 px', () => {
+    const largeurs = [...css.matchAll(/(?:^|[\s;{])(?:min-)?width:\s*(\d+)px/g)].map((m) => Number(m[1]));
+    for (const l of largeurs) expect(l).toBeLessThanOrEqual(360);
+  });
+});
+
+describe('Exercices', () => {
+  it('les boutons de réponse mesurent au moins 64×64 px et tiennent à 3 dans 360 px', () => {
+    const bouton = regle('.bouton-reponse');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+    const grille = regle('.exercice__reponses');
+    expect(grille['grid-template-columns']).toBe('repeat(3, minmax(0, 1fr))');
+    const largeur = (360 - 2 * px(regle('.page').padding) - 2 * px(grille.gap)) / 3;
+    expect(largeur).toBeGreaterThanOrEqual(64);
+  });
+
+  it('le bouton Rejouer mesure au moins 64×64 px', () => {
+    const bouton = regle('.bouton-rejouer');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+  });
+});
+
+describe('Correction', () => {
+  it('les boutons Réessayer / Suivant mesurent au moins 64×64 px et tiennent à 2 dans 360 px', () => {
+    const bouton = regle('.bouton-action');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+    const actions = regle('.feedback__actions');
+    expect((360 - 2 * px(regle('.page').padding) - px(actions.gap)) / 2).toBeGreaterThanOrEqual(64);
+  });
+
+  it('les groupes d’objets passent à la ligne au lieu de déborder', () => {
+    expect(regle('.illustration')['flex-wrap']).toBe('wrap');
+    expect(regle('.illustration__groupe')['flex-wrap']).toBe('wrap');
+    expect(regle('.illustration__groupe')['max-width']).toBe('100%');
+  });
+});
+
+describe('Tableau de progression', () => {
+  it('le bouton « Mes progrès » mesure au moins 64×64 px', () => {
+    const bouton = regle('.bouton-progres');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(64);
+  });
+
+  it('une seule colonne souple : pas de défilement horizontal à 360 px', () => {
+    expect(regle('.tableau-progression')['grid-template-columns']).toBe('minmax(0, 1fr)');
+    expect(regle('.tableau-progression__ligne')['grid-template-columns']).toBe('auto minmax(0, 1fr)');
+  });
+});
+
+describe('Mode parent', () => {
+  it('le bouton « Parents » reste touchable (≥ 48 px) et le tableau tient dans 360 px', () => {
+    const bouton = regle('.bouton-parent');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(48);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(48);
+    expect(regle('.tableau-parent')['grid-template-columns']).toBe('minmax(0, 1fr)');
+    expect(regle('.tableau-parent__ligne')['grid-template-columns']).toBe('auto minmax(0, 1fr)');
+    expect(regle('.controle-parental__champ').width).toBe('100%');
+  });
+});

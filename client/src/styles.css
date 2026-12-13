@@ -1,0 +1,544 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 0;
+  font-family: 'Comic Sans MS', 'Chalkboard SE', 'Trebuchet MS', system-ui, sans-serif;
+  background: linear-gradient(180deg, #fff3c4 0%, #ffe5ec 100%);
+  min-height: 100vh;
+  color: #3d2c1e;
+}
+
+.page {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.titre-app {
+  margin: 8px 0 0;
+  font-size: clamp(1.5rem, 6vw, 2.25rem);
+  text-align: center;
+  color: #8338ec;
+}
+
+.mascotte {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.mascotte__dessin {
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+}
+
+.mascotte__bulle {
+  margin: 0;
+  padding: 12px 16px;
+  background: #fff;
+  border-radius: 20px;
+  font-size: 1.25rem;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+/* Grille 2×2 : s'adapte à la largeur, jamais de largeur fixe (pas de défilement horizontal à 360 px). */
+.grille-operations {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bouton-operation {
+  min-width: 64px;
+  min-height: 140px;
+  width: 100%;
+  padding: 16px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none;
+  border-radius: 24px;
+  background: var(--couleur);
+  color: #fff;
+  font: inherit;
+  font-size: clamp(1rem, 4.5vw, 1.375rem);
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+  touch-action: manipulation;
+  overflow-wrap: anywhere;
+}
+
+.bouton-operation:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15);
+}
+
+.bouton-operation:focus-visible,
+.bouton-retour:focus-visible {
+  outline: 4px solid #8338ec;
+  outline-offset: 3px;
+}
+
+.bouton-retour {
+  align-self: flex-start;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 8px 20px;
+  border: none;
+  border-radius: 32px;
+  background: #fff;
+  color: #3d2c1e;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.1);
+}
+
+.espace-operation__titre {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: clamp(1.75rem, 8vw, 2.5rem);
+  color: var(--couleur);
+}
+
+/* Exercices : un calcul en grand et 3 gros boutons de réponse. */
+.exercice {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.exercice__progression {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  gap: 10px;
+}
+
+.exercice__point {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--couleur);
+}
+
+.exercice__point--fait {
+  background: var(--couleur);
+}
+
+.exercice__point--actuel {
+  transform: scale(1.3);
+}
+
+.exercice__enonce {
+  margin: 0;
+  padding: 12px 24px;
+  background: #fff;
+  border-radius: 24px;
+  font-size: clamp(2rem, 11vw, 3.5rem);
+  font-weight: bold;
+  text-align: center;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.1);
+}
+
+.exercice__reponses {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.bouton-reponse {
+  min-width: 64px;
+  min-height: 96px;
+  width: 100%;
+  border: none;
+  border-radius: 24px;
+  background: var(--couleur);
+  color: #fff;
+  font: inherit;
+  font-size: clamp(1.75rem, 9vw, 2.75rem);
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+  touch-action: manipulation;
+}
+
+.bouton-rejouer {
+  min-width: 64px;
+  min-height: 80px;
+  max-width: 320px;
+  width: 100%;
+  border: none;
+  border-radius: 24px;
+  background: var(--couleur);
+  color: #fff;
+  font: inherit;
+  font-size: 1.75rem;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+  touch-action: manipulation;
+}
+
+.bouton-reponse:active,
+.bouton-rejouer:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15);
+}
+
+.bouton-reponse:focus-visible,
+.bouton-rejouer:focus-visible {
+  outline: 4px solid #8338ec;
+  outline-offset: 3px;
+}
+
+/* Correction : message de Pilou, illustration à compter, boutons Réessayer / Suivant. */
+.feedback {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.feedback__phrase {
+  margin: 0;
+  font-size: 1.25rem;
+  text-align: center;
+}
+
+.feedback__solution {
+  margin: 0;
+  padding: 8px 20px;
+  background: #fff;
+  border-radius: 20px;
+  font-size: clamp(1.75rem, 9vw, 2.75rem);
+  font-weight: bold;
+  color: #3d2c1e;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.1);
+}
+
+.feedback__actions {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.illustration {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+}
+
+.illustration__morceau {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.illustration__signe {
+  font-size: 2rem;
+  font-weight: bold;
+}
+
+.illustration__groupe {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px;
+  min-height: 40px;
+  min-width: 40px;
+  max-width: 100%;
+  padding: 6px;
+  background: #fff;
+  border: 3px dashed var(--couleur);
+  border-radius: 16px;
+}
+
+.illustration__objet {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+
+.illustration__objet--enleve {
+  opacity: 0.25;
+  filter: grayscale(1);
+}
+
+.bouton-action {
+  min-width: 64px;
+  min-height: 80px;
+  width: 100%;
+  border: none;
+  border-radius: 24px;
+  background: var(--couleur);
+  color: #fff;
+  font: inherit;
+  font-size: 1.5rem;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.15);
+  touch-action: manipulation;
+}
+
+.bouton-action--secondaire {
+  background: #fff;
+  color: #3d2c1e;
+  border: 4px solid var(--couleur);
+}
+
+.bouton-action:active {
+  transform: translateY(3px);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15);
+}
+
+.bouton-action:focus-visible {
+  outline: 4px solid #8338ec;
+  outline-offset: 3px;
+}
+
+/* Niveau atteint : 3 étoiles, pleines jusqu'au niveau. */
+.niveau {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: 4px;
+  text-align: center;
+}
+
+.niveau__etoile {
+  color: rgba(0, 0, 0, 0.15);
+}
+
+.niveau__etoile--pleine {
+  color: #ffbe0b;
+}
+
+.exercice__trophee {
+  margin: 0;
+  font-size: 4rem;
+  text-align: center;
+}
+
+/* Accueil : accès au tableau de progression. */
+.bouton-progres {
+  min-width: 64px;
+  min-height: 64px;
+  padding: 8px 24px;
+  border: none;
+  border-radius: 32px;
+  background: #8338ec;
+  color: #fff;
+  font: inherit;
+  font-size: 1.25rem;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.15);
+  touch-action: manipulation;
+}
+
+.bouton-progres:focus-visible {
+  outline: 4px solid #3d2c1e;
+  outline-offset: 3px;
+}
+
+/* Tableau de progression : une carte par opération (icône, nom, étoiles, état de la notion). */
+.tableau-progression {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.tableau-progression__ligne {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 4px;
+  padding: 12px;
+  background: #fff;
+  border-left: 8px solid var(--couleur);
+  border-radius: 20px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+.tableau-progression__ligne .icone-operation {
+  grid-row: span 3;
+}
+
+.tableau-progression__libelle {
+  font-size: 1.25rem;
+  font-weight: bold;
+  color: #3d2c1e;
+  overflow-wrap: anywhere;
+}
+
+.tableau-progression__etoiles {
+  text-align: left;
+  font-size: 1.75rem;
+}
+
+.notion {
+  justify-self: start;
+  padding: 4px 12px;
+  border-radius: 16px;
+  font-size: 1.125rem;
+  font-weight: bold;
+}
+
+.notion--acquise {
+  background: #d8f5dd;
+  color: #1f6b2c;
+}
+
+.notion--a-revoir {
+  background: #fff0c2;
+  color: #7a5200;
+}
+
+.notion--a-decouvrir {
+  background: #ece4ff;
+  color: #4b2a8a;
+}
+
+/* Accueil : accès discret à l'espace parent (protégé par une question de contrôle). */
+.bouton-parent {
+  min-width: 48px;
+  min-height: 48px;
+  margin-top: 8px;
+  padding: 4px 16px;
+  border: 2px solid #c9bba8;
+  border-radius: 24px;
+  background: transparent;
+  color: #6b5a48;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-parent:focus-visible {
+  outline: 4px solid #3d2c1e;
+  outline-offset: 3px;
+}
+
+/* Espace parent : contrôle parental puis consultation. */
+.controle-parental {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.controle-parental__question {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: bold;
+  color: #3d2c1e;
+  overflow-wrap: anywhere;
+}
+
+.controle-parental__champ {
+  width: 100%;
+  max-width: 200px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border: 3px solid #c9bba8;
+  border-radius: 16px;
+  font: inherit;
+  font-size: 1.5rem;
+  text-align: center;
+}
+
+.controle-parental__message {
+  margin: 0;
+  color: #7a5200;
+}
+
+.consultation-parent {
+  width: 100%;
+}
+
+.tableau-parent {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.tableau-parent__ligne {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 12px;
+  background: #fff;
+  border-left: 8px solid var(--couleur);
+  border-radius: 20px;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+.tableau-parent__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: #3d2c1e;
+  overflow-wrap: anywhere;
+}
+
+.tableau-parent__libelle {
+  font-size: 1.25rem;
+}
+
+.tableau-parent__choix {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.tableau-parent__choix input {
+  width: 28px;
+  height: 28px;
+}

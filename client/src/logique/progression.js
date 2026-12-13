@@ -1,0 +1,107 @@
+// Règle de passage de niveau (logique pure, sans React).
+// Une série compte les calculs réussis du premier coup (« Réessayer » ne change pas le bilan).
+
+export const NIVEAU_MIN = 1;
+export const NIVEAU_MAX = 3;
+export const SEUIL_MONTEE = 4; // ≥ 4 bonnes réponses sur 5 : niveau suivant
+export const SEUIL_REJOUER = 2; // ≤ 2 bonnes réponses sur 5 : on propose de rejouer le même niveau
+
+// Ramène une valeur quelconque à un niveau valide (1 par défaut).
+export function niveauValide(valeur) {
+  const n = Number(valeur);
+  if (!Number.isInteger(n)) return NIVEAU_MIN;
+  return Math.min(NIVEAU_MAX, Math.max(NIVEAU_MIN, n));
+}
+
+// Bilan d'une série : { niveau, issue }. Jamais de rétrogradation.
+// issue : 'monte' (niveau suivant débloqué), 'sommet' (déjà au niveau max),
+//         'continue' (3 sur 5 : même niveau), 'rejouer' (≤ 2 : rejouer le même niveau).
+export function bilanSerie(niveau, bonnes) {
+  const actuel = niveauValide(niveau);
+  if (bonnes >= SEUIL_MONTEE) {
+    return actuel < NIVEAU_MAX ? { niveau: actuel + 1, issue: 'monte' } : { niveau: actuel, issue: 'sommet' };
+  }
+  if (bonnes <= SEUIL_REJOUER) return { niveau: actuel, issue: 'rejouer' };
+  return { niveau: actuel, issue: 'continue' };
+}
+
+// Messages de Pilou en fin de série (une phrase, aucun mot négatif, aucun score).
+export const MESSAGES_FIN = {
+  monte: 'Bravo, nouveau niveau débloqué !',
+  sommet: 'Champion, tu es tout en haut !',
+  continue: 'Bien joué, encore une série ?',
+  rejouer: 'On rejoue ce niveau ensemble ?',
+};
+
+// Libellé du bouton de fin de série.
+export const BOUTONS_FIN = {
+  monte: 'Continuer',
+  sommet: 'Rejouer',
+  continue: 'Rejouer',
+  rejouer: 'Rejouer',
+};
+
+// Tableau de progression : état d'une notion (une opération) d'après sa dernière série.
+// 'acquise' si la dernière série est réussie à 4 sur 5 ou plus, 'a-revoir' sinon, 'a-decouvrir' si jamais jouée.
+export const SEUIL_ACQUISE = SEUIL_MONTEE;
+export const TAILLE_SERIE = 5;
+
+export function etatNotion(serie) {
+  if (!serie) return 'a-decouvrir';
+  return serie.bonnes >= SEUIL_ACQUISE ? 'acquise' : 'a-revoir';
+}
+
+// Ramène une série enregistrée à { niveau, bonnes, le } ou null si illisible.
+export function serieValide(serie) {
+  if (!serie || typeof serie !== 'object') return null;
+  const bonnes = Number(serie.bonnes);
+  if (!Number.isInteger(bonnes) || bonnes < 0 || bonnes > TAILLE_SERIE) return null;
+  const n = Number(serie.niveau);
+  if (!Number.isInteger(n) || n < NIVEAU_MIN || n > NIVEAU_MAX) return null;
+  const le = typeof serie.le === 'string' && !Number.isNaN(Date.parse(serie.le)) ? serie.le : null;
+  return { niveau: n, bonnes, le };
+}
+
+// La plus récente de deux séries (date `le`) ; une série datée l'emporte sur une série sans date.
+export function serieLaPlusRecente(a, b) {
+  if (!a) return b ?? null;
+  if (!b) return a;
+  const ta = a.le ? Date.parse(a.le) : -Infinity;
+  const tb = b.le ? Date.parse(b.le) : -Infinity;
+  return tb > ta ? b : a;
+}
+
+// Libellés courts affichés à l'enfant (aucun mot négatif).
+export const LIBELLES_NOTION = {
+  acquise: 'Acquis',
+  'a-revoir': 'À revoir',
+  'a-decouvrir': 'À découvrir',
+};
+export const ICONES_NOTION = {
+  acquise: '✅',
+  'a-revoir': '🔁',
+  'a-decouvrir': '🌱',
+};
+
+// Cumul des réponses d'une opération (mode parent) : { bonnes, exercices }, bonnes = réussis du 1er coup.
+export function totauxValides(totaux) {
+  const bonnes = Number(totaux?.bonnes);
+  const exercices = Number(totaux?.exercices);
+  if (!Number.isInteger(bonnes) || !Number.isInteger(exercices) || bonnes < 0 || bonnes > exercices) {
+    return { bonnes: 0, exercices: 0 };
+  }
+  return { bonnes, exercices };
+}
+
+// Taux de bonnes réponses en pourcentage entier, ou null si aucun calcul joué.
+export function tauxReussite(totaux) {
+  const { bonnes, exercices } = totauxValides(totaux);
+  return exercices === 0 ? null : Math.round((100 * bonnes) / exercices);
+}
+
+// Fusion de deux cumuls (navigateur / serveur) : les deux ne font que croître, on garde le plus avancé.
+export function totauxLesPlusAvances(a, b) {
+  const ta = totauxValides(a);
+  const tb = totauxValides(b);
+  return tb.exercices > ta.exercices ? tb : ta;
+}

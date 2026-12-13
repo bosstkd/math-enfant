@@ -1,0 +1,12 @@
+node_modules/
+dist/
+build/
+coverage/
+target/
+__pycache__/
+.vite/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store

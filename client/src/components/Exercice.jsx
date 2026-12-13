@@ -1,0 +1,115 @@
+import { useState } from 'react';
+import Feedback from './Feedback.jsx';
+import Mascotte from './Mascotte.jsx';
+import { genererSerie } from '../logique/generateur.js';
+import { BOUTONS_FIN, MESSAGES_FIN, bilanSerie, niveauValide } from '../logique/progression.js';
+
+export const MESSAGE_DEBUT = 'Trouve la bonne réponse !';
+
+// Série de 5 calculs : l'enfant touche une des 3 réponses, reçoit une correction encourageante
+// (<Feedback>), puis réessaie ou passe au calcul suivant. Aucun score d'erreurs n'est affiché.
+// Pas de chronomètre : on avance uniquement au rythme de l'enfant.
+// Fin de série : bilan (calculs réussis du premier coup) → `onFinSerie({ niveau, issue, bonnes, niveauSerie })`
+// (`niveau` = niveau retenu après la série, `niveauSerie` = niveau auquel la série a été jouée).
+// La série suivante utilise la propriété `niveau` en vigueur (mise à jour par le parent).
+export default function Exercice({ operation, niveau = 1, aleatoire = Math.random, onReponse, onFinSerie }) {
+  const [serie, setSerie] = useState(() => genererSerie(operation.id, niveau, aleatoire));
+  const [index, setIndex] = useState(0);
+  // Réponse en cours de correction : { correcte, numero } ou null. `numero` renouvelle le message.
+  const [retour, setRetour] = useState(null);
+  // Résultat du premier essai de chaque calcul (true/false), pour le bilan de fin de série.
+  const [premiers, setPremiers] = useState([]);
+  const [bilan, setBilan] = useState(null);
+
+  function repondre(valeur) {
+    const exercice = serie[index];
+    const correcte = valeur === exercice.resultat;
+    onReponse?.({ exercice, reponse: valeur, correcte });
+    if (premiers[index] === undefined) {
+      const copie = [...premiers];
+      copie[index] = correcte;
+      setPremiers(copie);
+    }
+    setRetour({ correcte, numero: (retour?.numero ?? 0) + 1 });
+  }
+
+  function suivant() {
+    setRetour(null);
+    setIndex(index + 1);
+    if (index + 1 >= serie.length) {
+      const bonnes = premiers.filter(Boolean).length;
+      const resultat = { ...bilanSerie(niveau, bonnes), bonnes, niveauSerie: niveauValide(niveau) };
+      setBilan(resultat);
+      onFinSerie?.(resultat);
+    }
+  }
+
+  function rejouer() {
+    setSerie(genererSerie(operation.id, bilan?.niveau ?? niveau, aleatoire));
+    setIndex(0);
+    setRetour(null);
+    setPremiers([]);
+    setBilan(null);
+  }
+
+  if (index >= serie.length) {
+    const issue = bilan?.issue ?? 'continue';
+    return (
+      <section className="exercice" aria-label="Série terminée">
+        <Mascotte message={MESSAGES_FIN[issue]} />
+        {issue === 'monte' && (
+          <p className="exercice__trophee" aria-hidden="true">
+            🏆
+          </p>
+        )}
+        <button type="button" className="bouton-rejouer" onClick={rejouer}>
+          {BOUTONS_FIN[issue]}
+        </button>
+      </section>
+    );
+  }
+
+  const exercice = serie[index];
+  return (
+    <section className="exercice" aria-label="Exercice">
+      {!retour && <Mascotte message={MESSAGE_DEBUT} />}
+      <ol className="exercice__progression" aria-label={`Calcul ${index + 1} sur ${serie.length}`}>
+        {serie.map((e, i) => (
+          <li
+            key={i}
+            className={`exercice__point${i < index ? ' exercice__point--fait' : ''}${i === index ? ' exercice__point--actuel' : ''}`}
+          />
+        ))}
+      </ol>
+      {retour ? (
+        <Feedback
+          key={retour.numero}
+          exercice={exercice}
+          correcte={retour.correcte}
+          aleatoire={aleatoire}
+          onReessayer={() => setRetour(null)}
+          onSuivant={suivant}
+        />
+      ) : (
+        <Enonce exercice={exercice} onRepondre={repondre} />
+      )}
+    </section>
+  );
+}
+
+function Enonce({ exercice, onRepondre }) {
+  return (
+    <>
+      <p className="exercice__enonce" data-testid="enonce">
+        {exercice.enonce}
+      </p>
+      <div className="exercice__reponses" role="group" aria-label="Réponses">
+        {exercice.propositions.map((p) => (
+          <button key={p} type="button" className="bouton-reponse" onClick={() => onRepondre(p)}>
+            {p}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,106 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import TableauProgression from '../src/components/TableauProgression.jsx';
+import { OPERATIONS } from '../src/data/operations.js';
+import { LIBELLES_NOTION } from '../src/logique/progression.js';
+import { MESSAGE_PROGRES } from '../src/pages/Progression.jsx';
+import { CLE_NIVEAUX, CLE_SERIES, obtenirProfil } from '../src/services/progression.js';
+import { MOTS_NEGATIFS } from './motsNegatifs.js';
+import { rendreApp } from './rendu.jsx';
+
+const ligne = (id) => screen.getByTestId(`progres-${id}`);
+const etoiles = (id) => within(ligne(id)).getByRole('img', { name: /^Niveau \d sur 3$/ }).getAttribute('aria-label');
+const etat = (id) => ligne(id).querySelector('.notion').dataset.etat;
+
+describe('Composant TableauProgression', () => {
+  it('affiche une ligne par opération avec son niveau en étoiles', () => {
+    render(<TableauProgression niveaux={{ addition: 3, division: 2 }} series={{}} />);
+    expect(within(screen.getByRole('list', { name: 'Mes progrès' })).getAllByRole('listitem')).toHaveLength(4);
+    for (const op of OPERATIONS) expect(within(ligne(op.id)).getByText(op.libelle)).toBeInTheDocument();
+    expect(etoiles('addition')).toBe('Niveau 3 sur 3');
+    expect(etoiles('division')).toBe('Niveau 2 sur 3');
+    expect(etoiles('soustraction')).toBe('Niveau 1 sur 3');
+    expect(ligne('addition').querySelectorAll('.niveau__etoile--pleine')).toHaveLength(3);
+  });
+
+  it('notion acquise si la dernière série est réussie à 4 sur 5 ou plus, sinon à revoir', () => {
+    render(
+      <TableauProgression
+        niveaux={{}}
+        series={{
+          addition: { niveau: 1, bonnes: 4 },
+          soustraction: { niveau: 2, bonnes: 5 },
+          multiplication: { niveau: 1, bonnes: 3 },
+          division: { niveau: 1, bonnes: 0 },
+        }}
+      />,
+    );
+    expect(etat('addition')).toBe('acquise');
+    expect(etat('soustraction')).toBe('acquise');
+    expect(etat('multiplication')).toBe('a-revoir');
+    expect(etat('division')).toBe('a-revoir');
+    expect(within(ligne('addition')).getByText(LIBELLES_NOTION.acquise)).toBeInTheDocument();
+    expect(within(ligne('division')).getByText(LIBELLES_NOTION['a-revoir'])).toBeInTheDocument();
+  });
+
+  it('opération jamais jouée : « À découvrir »', () => {
+    render(<TableauProgression />);
+    for (const op of OPERATIONS) expect(etat(op.id)).toBe('a-decouvrir');
+  });
+
+  it('aucun classement, aucun score, aucune comparaison, aucun mot négatif', () => {
+    const { container } = render(
+      <TableauProgression niveaux={{ addition: 2 }} series={{ addition: { niveau: 1, bonnes: 2 } }} />,
+    );
+    const texte = container.textContent;
+    expect(texte).not.toMatch(MOTS_NEGATIFS);
+    expect(texte).not.toMatch(/class|rang|top|meilleur|premier|autres|score|points|\d\s*\/\s*5|sur 5/i);
+    for (const l of [...Object.values(LIBELLES_NOTION), MESSAGE_PROGRES]) expect(l).not.toMatch(MOTS_NEGATIFS);
+  });
+});
+
+describe('Page « Mes progrès »', () => {
+  it("s'ouvre depuis l'accueil et revient à l'accueil", async () => {
+    const utilisateur = userEvent.setup();
+    rendreApp('/');
+    await utilisateur.click(screen.getByRole('button', { name: 'Mes progrès' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Mes progrès' })).toBeInTheDocument();
+    expect(screen.getByText(MESSAGE_PROGRES)).toBeInTheDocument();
+    await utilisateur.click(screen.getByRole('button', { name: /accueil/i }));
+    expect(screen.getByRole('navigation', { name: 'Choisir une opération' })).toBeInTheDocument();
+  });
+
+  it('affiche la progression enregistrée dans le navigateur', () => {
+    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ multiplication: 3 }));
+    localStorage.setItem(CLE_SERIES, JSON.stringify({ multiplication: { niveau: 3, bonnes: 5, le: '2026-12-01T10:00:00.000Z' } }));
+    rendreApp('/progression');
+    expect(etoiles('multiplication')).toBe('Niveau 3 sur 3');
+    expect(etat('multiplication')).toBe('acquise');
+    expect(etat('addition')).toBe('a-decouvrir');
+  });
+
+  it('complète avec la progression lue sur le serveur (chemin relatif)', async () => {
+    fetch.mockImplementation(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            niveaux: { soustraction: 2 },
+            series: { soustraction: { niveau: 2, bonnes: 3, le: '2026-12-02T10:00:00.000Z' } },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    rendreApp('/progression');
+    expect(await within(ligne('soustraction')).findByRole('img', { name: 'Niveau 2 sur 3' })).toBeInTheDocument();
+    expect(etat('soustraction')).toBe('a-revoir');
+    expect(fetch.mock.calls[0][0]).toBe(`/api/profils/${obtenirProfil()}/progression`);
+  });
+
+  it('ne contient ni lien externe ni champ de saisie', () => {
+    const { container } = rendreApp('/progression');
+    expect(container.querySelectorAll('a[href^="http"], a[href^="//"], a[target]')).toHaveLength(0);
+    expect(container.querySelectorAll('input, textarea, select, form, [contenteditable]')).toHaveLength(0);
+  });
+});

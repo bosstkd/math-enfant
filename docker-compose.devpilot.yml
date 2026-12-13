@@ -1,0 +1,30 @@
+# Environnement de test DevPilot : interface servie sous /test/les-maths-en-jouant/
+services:
+  web:
+    build:
+      context: ./client
+      args:
+        BASE_HREF: /test/les-maths-en-jouant/
+    expose:
+      - "8080"
+    depends_on:
+      - api
+    restart: unless-stopped
+  api:
+    build: ./server
+    environment:
+      PORT: "3000"
+      MONGODB_URI: mongodb://mongo:27017/maths-en-jouant
+    expose:
+      - "3000"
+    depends_on:
+      - mongo
+    restart: unless-stopped
+  mongo:
+    image: mongo:7
+    volumes:
+      - donnees-mongo:/data/db
+    restart: unless-stopped
+
+volumes:
+  donnees-mongo:
