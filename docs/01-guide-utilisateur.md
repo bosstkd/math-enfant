@@ -21,7 +21,9 @@ La page d'accueil présente :
 | Multiplication | × | vert |
 | Division | ÷ | orange |
 
-Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas).
+Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas), et un petit bouton discret **« 🔒 Parents »** ouvre l'espace parent (voir « L'espace parent »).
+
+Si le parent a retiré certaines opérations, seules les opérations choisies apparaissent sur la page d'accueil.
 
 Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté.
 
@@ -103,6 +105,36 @@ Le résultat d'une soustraction n'est jamais négatif ; les multiplications vont
 
 Le tableau ne montre que les progrès de l'enfant : aucun score, aucun classement, aucune comparaison avec d'autres enfants. Il est retenu de la même façon que les niveaux (dans le navigateur et sur le serveur).
 
+## L'espace parent
+
+L'espace parent permet de suivre les progrès de l'enfant et de choisir les opérations qu'il travaille.
+
+### Entrer dans l'espace parent
+
+1. Sur la page d'accueil, touchez le petit bouton **« 🔒 Parents »**, sous « Mes progrès ».
+2. Une question de contrôle s'affiche, écrite en toutes lettres, par exemple : « Combien font trente-sept plus vingt-huit ? ».
+3. Écrivez le résultat **en chiffres** dans la case « Réponse » (ici `65`), puis touchez **« Valider »**.
+4. Si le résultat n'est pas le bon, une autre question est proposée : recommencez, sans limite de temps ni d'essais.
+
+Cette question (lire des nombres écrits en lettres et additionner deux nombres à deux chiffres) est hors de portée d'un jeune enfant. Elle est reposée à chaque fois que l'on revient dans l'espace parent.
+
+### Consulter les progrès
+
+Une fois la question résolue, une carte par opération indique :
+
+- le **niveau atteint** : « Niveau 2 sur 3 » ;
+- le **taux de bonnes réponses** : la part des calculs réussis du premier coup, sur toutes les séries jouées dans cette opération, par exemple « Bonnes réponses : 72 % (18 sur 25) ». Une opération jamais jouée indique « Pas encore pratiquée ».
+
+### Choisir les opérations à travailler
+
+1. Sur chaque carte, la case **« Proposée à l'enfant »** est cochée quand l'opération apparaît sur la page d'accueil de l'enfant.
+2. Décochez la case pour retirer l'opération : elle disparaît aussitôt de la page d'accueil (et son adresse renvoie à l'accueil). Cochez-la de nouveau pour la remettre.
+3. Il reste toujours au moins une opération : la case de la dernière opération proposée ne peut pas être décochée.
+
+Le choix est enregistré automatiquement, dans le navigateur et sur le serveur. Les progrès de l'opération retirée sont conservés.
+
+Touchez **« Accueil »** pour quitter l'espace parent.
+
 ## Revenir à l'accueil
 
 1. Dans l'espace d'une opération, touchez le bouton blanc **« Accueil »** (avec une petite maison), en haut à gauche.
@@ -113,5 +145,6 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 ## Sécurité pour l'enfant
 
 - Aucune publicité, aucun achat, aucun lien vers un autre site.
-- Aucun champ où l'enfant pourrait écrire son nom, son adresse ou d'autres informations.
+- Aucun champ où l'enfant pourrait écrire son nom, son adresse ou d'autres informations (la seule case à remplir, dans l'espace parent, attend un nombre).
+- Les réglages sont protégés par la question de contrôle de l'espace parent.
 - Aucun chronomètre ni classement.

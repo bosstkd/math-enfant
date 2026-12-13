@@ -92,3 +92,14 @@ describe('Tableau de progression', () => {
     expect(regle('.tableau-progression__ligne')['grid-template-columns']).toBe('auto minmax(0, 1fr)');
   });
 });
+
+describe('Mode parent', () => {
+  it('le bouton « Parents » reste touchable (≥ 48 px) et le tableau tient dans 360 px', () => {
+    const bouton = regle('.bouton-parent');
+    expect(px(bouton['min-width'])).toBeGreaterThanOrEqual(48);
+    expect(px(bouton['min-height'])).toBeGreaterThanOrEqual(48);
+    expect(regle('.tableau-parent')['grid-template-columns']).toBe('minmax(0, 1fr)');
+    expect(regle('.tableau-parent__ligne')['grid-template-columns']).toBe('auto minmax(0, 1fr)');
+    expect(regle('.controle-parental__champ').width).toBe('100%');
+  });
+});

@@ -82,3 +82,26 @@ export const ICONES_NOTION = {
   'a-revoir': '🔁',
   'a-decouvrir': '🌱',
 };
+
+// Cumul des réponses d'une opération (mode parent) : { bonnes, exercices }, bonnes = réussis du 1er coup.
+export function totauxValides(totaux) {
+  const bonnes = Number(totaux?.bonnes);
+  const exercices = Number(totaux?.exercices);
+  if (!Number.isInteger(bonnes) || !Number.isInteger(exercices) || bonnes < 0 || bonnes > exercices) {
+    return { bonnes: 0, exercices: 0 };
+  }
+  return { bonnes, exercices };
+}
+
+// Taux de bonnes réponses en pourcentage entier, ou null si aucun calcul joué.
+export function tauxReussite(totaux) {
+  const { bonnes, exercices } = totauxValides(totaux);
+  return exercices === 0 ? null : Math.round((100 * bonnes) / exercices);
+}
+
+// Fusion de deux cumuls (navigateur / serveur) : les deux ne font que croître, on garde le plus avancé.
+export function totauxLesPlusAvances(a, b) {
+  const ta = totauxValides(a);
+  const tb = totauxValides(b);
+  return tb.exercices > ta.exercices ? tb : ta;
+}

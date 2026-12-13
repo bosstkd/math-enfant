@@ -1,5 +1,13 @@
 import { OPERATIONS } from '../data/operations.js';
-import { NIVEAU_MIN, niveauValide, serieLaPlusRecente, serieValide } from '../logique/progression.js';
+import {
+  NIVEAU_MIN,
+  TAILLE_SERIE,
+  niveauValide,
+  serieLaPlusRecente,
+  serieValide,
+  totauxLesPlusAvances,
+  totauxValides,
+} from '../logique/progression.js';
 
 // Progression de l'enfant, par profil anonyme et par opération.
 // - Le profil est un identifiant aléatoire (UUID) gardé dans le navigateur : aucun nom, aucune donnée personnelle.
@@ -9,6 +17,7 @@ import { NIVEAU_MIN, niveauValide, serieLaPlusRecente, serieValide } from '../lo
 export const CLE_PROFIL = 'maths-en-jouant.profil';
 export const CLE_NIVEAUX = 'maths-en-jouant.niveaux';
 export const CLE_SERIES = 'maths-en-jouant.series'; // dernière série par opération : { niveau, bonnes, le }
+export const CLE_TOTAUX = 'maths-en-jouant.totaux'; // cumul par opération : { bonnes, exercices } (mode parent)
 
 // Chemin relatif au préfixe de l'application (BASE_HREF), jamais d'URL absolue.
 const BASE_API = `${import.meta.env.BASE_URL}api`;
@@ -21,7 +30,7 @@ function stockage() {
     return null;
   }
 }
-function lire(cle) {
+export function lire(cle) {
   try {
     const s = stockage();
     return s ? s.getItem(cle) : (memoire.get(cle) ?? null);
@@ -29,7 +38,7 @@ function lire(cle) {
     return memoire.get(cle) ?? null;
   }
 }
-function ecrire(cle, valeur) {
+export function ecrire(cle, valeur) {
   memoire.set(cle, valeur);
   try {
     stockage()?.setItem(cle, valeur);
@@ -101,18 +110,36 @@ function retenirSerie(operation, serie, remplacer = false) {
   return retenue;
 }
 
-export const progressionLocale = () => ({ niveaux: niveauxLocaux(), series: seriesLocales() });
+// Cumul des réponses par opération ({ bonnes: 0, exercices: 0 } si jamais jouée).
+export function totauxLocaux() {
+  let brut = {};
+  try {
+    brut = JSON.parse(lire(CLE_TOTAUX) ?? '{}') ?? {};
+  } catch {
+    brut = {};
+  }
+  return Object.fromEntries(OPERATIONS.map((op) => [op.id, totauxValides(brut[op.id])]));
+}
 
+function ecrireTotaux(operation, totaux) {
+  ecrire(CLE_TOTAUX, JSON.stringify({ ...totauxLocaux(), [operation]: totaux }));
+}
+
+export const progressionLocale = () => ({ niveaux: niveauxLocaux(), series: seriesLocales(), totaux: totauxLocaux() });
+
+export const BASE_API_PROFILS = `${BASE_API}/profils`;
 const urlProgression = (profil) => `${BASE_API}/profils/${profil}/progression`;
 
 // Récupère la progression enregistrée sur le serveur et la fusionne avec celle du navigateur
-// (niveau : le plus haut ; dernière série : la plus récente). En cas d'échec réseau, renvoie la progression locale.
+// (niveau : le plus haut ; dernière série : la plus récente ; cumul : le plus avancé). En cas d'échec réseau, renvoie la progression locale.
 export async function synchroniserProgression() {
   try {
     const rep = await fetch(urlProgression(obtenirProfil()), { headers: { Accept: 'application/json' } });
     if (!rep.ok) return progressionLocale();
-    const { niveaux = {}, series = {} } = (await rep.json()) ?? {};
+    const { niveaux = {}, series = {}, totaux = {} } = (await rep.json()) ?? {};
+    const locaux = totauxLocaux();
     for (const op of OPERATIONS) {
+      if (totaux?.[op.id] != null) ecrireTotaux(op.id, totauxLesPlusAvances(locaux[op.id], totaux[op.id]));
       if (niveaux?.[op.id] != null) retenirLocal(op.id, niveaux[op.id]);
       if (series?.[op.id] != null) retenirSerie(op.id, series[op.id]);
     }
@@ -133,6 +160,8 @@ export async function enregistrerNiveau(operation, niveau, serie) {
   const corps = { niveau: retenu };
   if (serie) {
     retenirSerie(operation, { ...serie, le: new Date().toISOString() }, true);
+    const t = totauxLocaux()[operation];
+    ecrireTotaux(operation, { bonnes: t.bonnes + serie.bonnes, exercices: t.exercices + TAILLE_SERIE });
     corps.serie = { niveau: serie.niveau, bonnes: serie.bonnes };
   }
   try {

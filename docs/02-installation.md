@@ -58,7 +58,7 @@ Le fichier `docker-compose.devpilot.yml` construit l'interface avec `BASE_HREF=/
 
 ## Sauvegarde
 
-Les données (collection `progressions` : niveau atteint par profil anonyme et par opération) sont stockées dans le volume `donnees-mongo`. Pour une sauvegarde :
+Les données (collections `progressions` : niveau, dernière série et cumul des réponses par profil anonyme et par opération ; `reglages` : opérations actives choisies par le parent) sont stockées dans le volume `donnees-mongo`. Pour une sauvegarde :
 
 ```bash
 docker compose exec mongo mongodump --archive > sauvegarde.archive

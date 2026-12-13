@@ -5,12 +5,14 @@ import IconeOperation from '../components/IconeOperation.jsx';
 import { trouverOperation } from '../data/operations.js';
 import Etoiles from '../components/Etoiles.jsx';
 import { enregistrerNiveau, niveauLocal, synchroniserNiveaux } from '../services/progression.js';
+import { operationsActivesLocales } from '../services/reglages.js';
 
 // Espace d'une opération : série d'exercices au niveau atteint par l'enfant (1 à 3).
 export default function EspaceOperation() {
   const { id } = useParams();
   const operation = trouverOperation(id);
-  if (!operation) return <Navigate to="/" replace />;
+  // Opération inconnue ou désactivée par le parent : retour à l'accueil.
+  if (!operation || !operationsActivesLocales().includes(operation.id)) return <Navigate to="/" replace />;
   return <Espace key={operation.id} operation={operation} />;
 }
 

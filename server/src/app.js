@@ -1,5 +1,6 @@
 import express from 'express';
 import { niveauValide, operationValide, profilValide, serieValide } from './progression.js';
+import { operationsActivesValides } from './reglages.js';
 
 // Crée l'application Express.
 // - `etatBase` renvoie true si MongoDB est joignable.
@@ -57,6 +58,33 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     if (!depot) return;
     try {
       res.json({ profilId, operation, niveau: await depot.enregistrer(profilId, operation, niveau, serie) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Réglages du mode parent : opérations proposées à l'enfant.
+  app.get('/api/profils/:profilId/reglages', async (req, res, next) => {
+    const { profilId } = req.params;
+    const depot = depotOu(res, profilId);
+    if (!depot) return;
+    try {
+      res.json({ profilId, ...(await depot.lireReglages(profilId)) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/profils/:profilId/reglages', async (req, res, next) => {
+    const { profilId } = req.params;
+    const actives = req.body?.operationsActives;
+    if (!operationsActivesValides(actives)) {
+      return res.status(400).json({ erreur: 'Opérations actives invalides (au moins une opération connue, sans doublon)' });
+    }
+    const depot = depotOu(res, profilId);
+    if (!depot) return;
+    try {
+      res.json({ profilId, ...(await depot.enregistrerReglages(profilId, actives)) });
     } catch (err) {
       next(err);
     }
