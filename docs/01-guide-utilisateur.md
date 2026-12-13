@@ -146,5 +146,6 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 
 - Aucune publicité, aucun achat, aucun lien vers un autre site.
 - Aucun champ où l'enfant pourrait écrire son nom, son adresse ou d'autres informations (la seule case à remplir, dans l'espace parent, attend un nombre).
-- Les réglages sont protégés par la question de contrôle de l'espace parent.
+- Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
+- Si l'appareil est hors ligne, les séries jouées et les réglages modifiés sont gardés et envoyés automatiquement au retour du réseau, sans être comptés deux fois.
 - Aucun chronomètre ni classement.

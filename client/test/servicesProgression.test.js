@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  CLE_ENVOIS,
   CLE_NIVEAUX,
+  envoisEnAttente,
+  totauxLocaux,
   CLE_PROFIL,
   CLE_SERIES,
   seriesLocales,
@@ -104,7 +107,7 @@ describe('Dernière série par opération', () => {
     await enregistrerNiveau('addition', 2, { niveau: 1, bonnes: 4 });
     expect(seriesLocales().addition).toMatchObject({ niveau: 1, bonnes: 4 });
     expect(Number.isNaN(Date.parse(seriesLocales().addition.le))).toBe(false);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ niveau: 2, serie: { niveau: 1, bonnes: 4 } });
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: expect.stringMatching(UUID) } });
   });
 
   it('la dernière série remplace la précédente', async () => {
@@ -136,5 +139,55 @@ describe('Dernière série par opération', () => {
     expect(series.division.bonnes).toBe(5); // serveur plus récent
     expect(series.multiplication.bonnes).toBe(4);
     expect(series.soustraction).toBeNull();
+  });
+});
+
+describe('File des envois (séries jamais perdues côté serveur)', () => {
+  const corpsPut = () => fetch.mock.calls.filter(([, o]) => o?.method === 'PUT').map(([, o]) => JSON.parse(o.body));
+
+  it('hors ligne : les séries restent en attente puis sont renvoyées dans l’ordre au retour du réseau', async () => {
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 2 });
+    await enregistrerNiveau('addition', 2, { niveau: 1, bonnes: 5 });
+    expect(envoisEnAttente()).toHaveLength(2);
+
+    fetch.mockClear();
+    fetch.mockImplementation((_url, o) =>
+      o?.method === 'PUT' ? reponseJson({ niveau: 2 }) : reponseJson({ totaux: { addition: { bonnes: 7, exercices: 10 } } }),
+    );
+    const { totaux } = await synchroniserProgression();
+    expect(corpsPut().map((c) => c.serie.bonnes)).toEqual([2, 5]);
+    expect(new Set(corpsPut().map((c) => c.serie.id)).size).toBe(2);
+    expect(envoisEnAttente()).toEqual([]);
+    expect(totaux.addition).toEqual({ bonnes: 7, exercices: 10 });
+  });
+
+  it('serveur indisponible (5xx) : l’envoi reste en attente ; refus 4xx : abandonné', async () => {
+    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, 503));
+    await enregistrerNiveau('division', 1, { niveau: 1, bonnes: 3 });
+    expect(envoisEnAttente()).toHaveLength(1);
+    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, 400));
+    await enregistrerNiveau('division', 1, { niveau: 1, bonnes: 3 });
+    expect(envoisEnAttente()).toEqual([]);
+  });
+
+  it('cumul exact : serveur + séries en attente (jamais le plus grand des deux seulement)', async () => {
+    // une série jouée sur le serveur seul n'est pas connue ici, une série jouée ici n'est pas encore arrivée
+    localStorage.setItem(CLE_ENVOIS, JSON.stringify([{ id: '11111111-2222-4333-8444-555555555555', operation: 'addition', niveau: 1, serie: { niveau: 1, bonnes: 4 } }]));
+    localStorage.setItem('maths-en-jouant.totaux', JSON.stringify({ addition: { bonnes: 9, exercices: 10 } }));
+    fetch.mockImplementation((_url, o) =>
+      o?.method === 'PUT'
+        ? Promise.reject(new Error('hors ligne'))
+        : reponseJson({ totaux: { addition: { bonnes: 6, exercices: 10 } } }),
+    );
+    const { totaux } = await synchroniserProgression();
+    expect(totaux.addition).toEqual({ bonnes: 10, exercices: 15 });
+    expect(totauxLocaux().addition).toEqual({ bonnes: 10, exercices: 15 });
+  });
+
+  it('file illisible ou entrées invalides : ignorées', () => {
+    localStorage.setItem(CLE_ENVOIS, 'pas du json');
+    expect(envoisEnAttente()).toEqual([]);
+    localStorage.setItem(CLE_ENVOIS, JSON.stringify([{ id: 'x', operation: 'addition', niveau: 1 }, { id: '11111111-2222-4333-8444-555555555555', operation: 'racine', niveau: 1 }]));
+    expect(envoisEnAttente()).toEqual([]);
   });
 });

@@ -1,40 +1,102 @@
-import { operationsActivesValides } from '../logique/reglages.js';
+import { choixSynchronisation, operationsActivesValides } from '../logique/reglages.js';
 import { BASE_API_PROFILS, ecrire, lire, obtenirProfil } from './progression.js';
 
 // Réglages du mode parent (opérations proposées à l'enfant), par profil anonyme.
-// Gardés dans le navigateur (`{ operationsActives, le }`) et sauvegardés sur le serveur ;
-// à la synchronisation, les réglages les plus récents (`le`) l'emportent.
+// Gardés dans le navigateur `{ operationsActives, version, enAttente }` et sauvegardés sur le serveur.
+// - `version` : compteur du serveur (pas d'horloge) ; une version serveur plus grande l'emporte.
+// - `enAttente` : changement local pas encore accepté par le serveur ; renvoyé à la synchronisation suivante.
+// - Chaque modification est signée par la clé parent (secret aléatoire du navigateur, en-tête `X-Cle-Parent`) :
+//   le serveur refuse toute autre clé que celle qui a protégé le profil.
 
 export const CLE_REGLAGES = 'maths-en-jouant.reglages';
+export const CLE_CLE_PARENT = 'maths-en-jouant.cle-parent';
 
+const FORMAT_CLE = /^[0-9a-f]{64}$/;
 const urlReglages = () => `${BASE_API_PROFILS}/${obtenirProfil()}/reglages`;
-const dateValide = (le) => (typeof le === 'string' && !Number.isNaN(Date.parse(le)) ? le : null);
+const versionValide = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
+const memeListe = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Clé parent du navigateur (64 caractères hexadécimaux) ; créée au premier appel puis réutilisée.
+export function obtenirCleParent() {
+  const existante = lire(CLE_CLE_PARENT);
+  if (existante && FORMAT_CLE.test(existante)) return existante;
+  const octets = new Uint8Array(32);
+  globalThis.crypto.getRandomValues(octets);
+  const cle = [...octets].map((o) => o.toString(16).padStart(2, '0')).join('');
+  ecrire(CLE_CLE_PARENT, cle);
+  return cle;
+}
 
 function reglagesStockes() {
   try {
     const brut = JSON.parse(lire(CLE_REGLAGES) ?? 'null');
     if (!brut || typeof brut !== 'object') return null;
-    return { operationsActives: operationsActivesValides(brut.operationsActives), le: dateValide(brut.le) };
+    // ancien format { operationsActives, le } : jamais confirmé par une version serveur, on le renvoie
+    const ancien = brut.version === undefined && typeof brut.le === 'string';
+    return {
+      operationsActives: operationsActivesValides(brut.operationsActives),
+      version: versionValide(brut.version),
+      enAttente: brut.enAttente === true || ancien,
+    };
   } catch {
     return null;
   }
 }
+
+const stocker = (reglages) => ecrire(CLE_REGLAGES, JSON.stringify(reglages));
 
 // Opérations actives (toutes par défaut).
 export function operationsActivesLocales() {
   return reglagesStockes()?.operationsActives ?? operationsActivesValides(null);
 }
 
-// Récupère les réglages du serveur ; garde les plus récents. Hors ligne : réglages locaux.
+// Envoie la liste au serveur. Acceptée : version du serveur retenue. Refusée (4xx) : n'est plus renvoyée,
+// le serveur fera foi. Réseau ou serveur indisponible : reste en attente.
+async function envoyer(operationsActives) {
+  let rep;
+  try {
+    rep = await fetch(urlReglages(), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', 'X-Cle-Parent': obtenirCleParent() },
+      body: JSON.stringify({ operationsActives }),
+    });
+  } catch {
+    return; // hors ligne
+  }
+  if (rep.status >= 500) return;
+  const courant = reglagesStockes();
+  // un autre changement a été fait entre-temps : il reste en attente
+  if (courant && !memeListe(courant.operationsActives, operationsActives)) return;
+  if (rep.ok) {
+    let corps = {};
+    try {
+      corps = (await rep.json()) ?? {};
+    } catch {
+      corps = {};
+    }
+    stocker({ operationsActives, version: versionValide(corps.version), enAttente: false });
+  } else {
+    stocker({ operationsActives, version: 0, enAttente: false });
+  }
+}
+
+// Synchronise avec le serveur (envoi du changement en attente, puis lecture). Hors ligne : réglages locaux.
 export async function synchroniserReglages() {
   try {
+    if (reglagesStockes()?.enAttente) await envoyer(reglagesStockes().operationsActives);
     const rep = await fetch(urlReglages(), { headers: { Accept: 'application/json' } });
     if (rep.ok) {
       const serveur = (await rep.json()) ?? {};
-      const le = dateValide(serveur.le);
       const local = reglagesStockes();
-      if (le && Array.isArray(serveur.operationsActives) && (!local?.le || Date.parse(le) > Date.parse(local.le))) {
-        ecrire(CLE_REGLAGES, JSON.stringify({ operationsActives: operationsActivesValides(serveur.operationsActives), le }));
+      const choix = choixSynchronisation(local, versionValide(serveur.version));
+      if (choix === 'serveur' && Array.isArray(serveur.operationsActives)) {
+        stocker({
+          operationsActives: operationsActivesValides(serveur.operationsActives),
+          version: versionValide(serveur.version),
+          enAttente: false,
+        });
+      } else if (choix === 'envoyer' && !local.enAttente) {
+        await envoyer(local.operationsActives); // sauvegarde serveur en retard
       }
     }
   } catch {
@@ -46,15 +108,7 @@ export async function synchroniserReglages() {
 // Enregistre les opérations actives (localement tout de suite, puis sur le serveur). Renvoie la liste retenue.
 export async function enregistrerOperationsActives(liste) {
   const operationsActives = operationsActivesValides(liste);
-  ecrire(CLE_REGLAGES, JSON.stringify({ operationsActives, le: new Date().toISOString() }));
-  try {
-    await fetch(urlReglages(), {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ operationsActives }),
-    });
-  } catch {
-    // hors ligne : le réglage local s'applique ; il sera renvoyé au prochain changement
-  }
+  stocker({ operationsActives, version: reglagesStockes()?.version ?? 0, enAttente: true });
+  await envoyer(operationsActives);
   return operationsActives;
 }

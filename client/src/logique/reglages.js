@@ -25,3 +25,15 @@ export const peutDesactiver = (actives, id) => {
   const valides = operationsActivesValides(actives);
   return !valides.includes(id) || valides.length > 1;
 };
+
+// Synchronisation des réglages d'après la version du serveur (compteur, jamais d'horloge) :
+// - 'envoyer' : changement local pas encore reçu par le serveur, ou serveur en retard (sauvegarde perdue) ;
+// - 'serveur' : le serveur a une version plus récente ;
+// - 'local' : rien à faire.
+export function choixSynchronisation(local, versionServeur) {
+  const versionLocale = local?.version ?? 0;
+  if (local?.enAttente) return 'envoyer';
+  if (versionServeur > versionLocale) return 'serveur';
+  if (local && versionServeur < versionLocale) return 'envoyer';
+  return 'local';
+}

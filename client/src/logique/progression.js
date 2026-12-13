@@ -99,9 +99,17 @@ export function tauxReussite(totaux) {
   return exercices === 0 ? null : Math.round((100 * bonnes) / exercices);
 }
 
-// Fusion de deux cumuls (navigateur / serveur) : les deux ne font que croître, on garde le plus avancé.
-export function totauxLesPlusAvances(a, b) {
+// Somme de deux cumuls.
+export function additionnerTotaux(a, b) {
   const ta = totauxValides(a);
   const tb = totauxValides(b);
-  return tb.exercices > ta.exercices ? tb : ta;
+  return { bonnes: ta.bonnes + tb.bonnes, exercices: ta.exercices + tb.exercices };
+}
+
+// Fusion exacte du cumul : celui du serveur + les séries pas encore reçues par le serveur (`enAttente`).
+// Le cumul du navigateur ne l'emporte que s'il compte davantage de calculs (sauvegarde serveur perdue).
+export function fusionnerTotaux(local, serveur, enAttente) {
+  const tl = totauxValides(local);
+  const ts = additionnerTotaux(serveur, enAttente);
+  return tl.exercices > ts.exercices ? tl : ts;
 }
