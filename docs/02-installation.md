@@ -28,26 +28,31 @@ cp .env.example .env
 | `PORT` | serveur, Compose (`api` et relais nginx de `web`) | Port d'écoute de l'API ; sous Compose, nginx relaie `/api/` vers ce même port | `3000` |
 | `MONGODB_URI` | serveur | Adresse de la base MongoDB (ex. `mongodb://mongo:27017/maths-en-jouant`) | hors Compose : aucune, l'API démarre sans base ; avec Compose : `mongodb://mongo:27017/maths-en-jouant` |
 | `BASE_HREF` | build du client | Préfixe d'URL sous lequel l'interface est publiée (ex. `/test/les-maths-en-jouant/`) | `/` |
-| `MONGO_INITDB_ROOT_USERNAME` | Compose (`mongo` et `api`) | Compte administrateur MongoDB ; l'API l'utilise pour se connecter | vide (pas d'authentification) |
-| `MONGO_INITDB_ROOT_PASSWORD` | Compose (`mongo` et `api`) | Mot de passe de ce compte | vide (pas d'authentification) |
-| `MONGO_AUTH_OBLIGATOIRE` | Compose (`api`) | `1` = l'API refuse de démarrer si la base est configurée sans identifiants (production) | `0` |
+| `MONGO_INITDB_ROOT_USERNAME` | Compose (`mongo` et `api`) | Compte administrateur MongoDB ; l'API l'utilise pour se connecter | `maths-en-jouant` |
+| `MONGO_INITDB_ROOT_PASSWORD` | Compose (`mongo` et `api`) | Mot de passe de ce compte ; renseigné, il remplace le mot de passe généré | vide (mot de passe généré) |
+| `MONGO_INITDB_ROOT_PASSWORD_FILE` | serveur (Compose : `/secrets/mongo-motdepasse`) | Fichier lu par l'API quand `MONGO_INITDB_ROOT_PASSWORD` est vide | fixé par Compose |
+| `MONGO_AUTH_OBLIGATOIRE` | serveur, Compose (`api`) | `1` = l'API refuse de démarrer si la base est configurée sans identifiants | Compose : `1` ; hors Compose : `0` |
 
 ### Authentification MongoDB
 
-Par défaut, MongoDB n'exige pas d'authentification : c'est un choix volontaire (aucun mot de passe dans le dépôt, base joignable uniquement depuis le réseau interne de Docker Compose, aucun port publié) ; l'API le rappelle au démarrage par un avertissement. En production, activez-la :
+L'authentification MongoDB est **active par défaut**, sans rien configurer et sans aucun mot de passe dans le dépôt. Le service `mongo` utilise l'image du projet (`mongo/Dockerfile` : image officielle `mongo:8` + script `mongo/demarrer-mongo.sh`) :
 
-1. Générez un mot de passe aléatoire (`openssl rand -hex 24`) et renseignez `MONGO_INITDB_ROOT_USERNAME` et `MONGO_INITDB_ROOT_PASSWORD` dans `.env`. Inutile de modifier `MONGODB_URI` : l'API ajoute elle-même ces identifiants à la chaîne de connexion (avec `authSource=admin`) et indique au démarrage « authentification active ».
-2. **Nouvelle base** (premier démarrage, volume vide) : `docker compose up -d` suffit, le compte est créé à l'initialisation.
-3. **Base existante** (créée sans authentification) : lancez `./scripts/activer-auth-mongo.sh` (ajoutez `-f docker-compose.devpilot.yml` pour l'environnement de test). Le script redémarre MongoDB avec authentification, crée le compte depuis l'intérieur du conteneur (les identifiants ne passent jamais en ligne de commande), puis redémarre l'API. Les données sont conservées. Relancer le script avec les mêmes identifiants est sans effet.
-4. Renseignez `MONGO_AUTH_OBLIGATOIRE=1` dans `.env` : si les identifiants venaient à manquer (fichier `.env` incomplet, oubli lors d'un redéploiement), l'API refuse de démarrer avec le message « MONGO_AUTH_OBLIGATOIRE=1 : MongoDB sans authentification refusé » au lieu d'utiliser une base ouverte.
+1. **Premier démarrage** : un mot de passe aléatoire (48 caractères hexadécimaux) est généré dans le volume nommé `secrets-mongo` (fichier `/secrets/mongo-motdepasse`), puis le compte administrateur `maths-en-jouant` est créé et MongoDB démarre avec `--auth`. L'API lit ce fichier (volume monté en lecture seule, absent du service `web`) et ajoute elle-même les identifiants à la chaîne de connexion (`authSource=admin`). Le mot de passe n'est jamais affiché ni passé en ligne de commande.
+2. **Redémarrages** : le mot de passe du volume est réutilisé.
+3. **Base existante créée sans authentification** (ancien déploiement) : au redémarrage de `mongo` (`docker compose up -d --build`), MongoDB démarre avec `--auth` et le compte est créé automatiquement depuis l'intérieur du conteneur (exception « localhost », possible tant qu'aucun compte n'existe). Les données sont conservées ; l'API se reconnecte seule.
+4. `MONGO_AUTH_OBLIGATOIRE` vaut `1` sous Compose : si les identifiants venaient à manquer, l'API refuse de démarrer (« MONGO_AUTH_OBLIGATOIRE=1 : MongoDB sans authentification refusé ») au lieu d'utiliser une base ouverte.
 
-Changer ensuite de mot de passe se fait dans MongoDB (`db.changeUserPassword`) puis dans `.env`, suivi de `docker compose up -d`.
+Choisir son propre mot de passe : renseignez `MONGO_INITDB_ROOT_PASSWORD` (et éventuellement `MONGO_INITDB_ROOT_USERNAME`) dans `.env` **avant** le premier démarrage ; il prime sur le fichier généré. Pour une base où un compte existe déjà, changez d'abord le mot de passe dans MongoDB (`db.changeUserPassword`), puis dans `.env`, et relancez `docker compose up -d`.
+
+Les volumes `donnees-mongo` et `secrets-mongo` vont ensemble : supprimer `secrets-mongo` seul (sans `.env` renseigné) génère un nouveau mot de passe que la base existante refuse. Dans ce cas, renseignez l'ancien mot de passe dans `.env`, ou supprimez les deux volumes (`docker compose down -v`, données perdues).
+
+Hors Compose (développement : `npm start`), l'API accepte une base sans authentification (`MONGO_AUTH_OBLIGATOIRE` vaut `0` par défaut) et l'indique par un avertissement.
 
 ## Secrets et publication du code
 
 - Aucun mot de passe, jeton ni chaîne de connexion avec identifiants n'est écrit dans le dépôt : le code lit `process.env` (serveur) et la configuration Vite (client) ; les fichiers Compose utilisent des variables `${VAR}`.
 - Le fichier `.gitignore` exclut les dépendances (`node_modules/`), les résultats de build (`dist/`, `build/`, `coverage/`), les fichiers `.env` et `.env.*` (sauf `.env.example`) et les dossiers de données locales MongoDB (`/data/`, `/mongo-data/`, à la racine uniquement). Le fichier `.dockerignore` (racine) exclut aussi des images les `.env`, les dépendances, les builds et `.git`.
-- Les données MongoDB sont stockées dans le volume Docker nommé `donnees-mongo`, jamais dans un dossier du dépôt.
+- Les données MongoDB sont stockées dans le volume Docker nommé `donnees-mongo`, et le mot de passe MongoDB généré dans le volume `secrets-mongo`, jamais dans un dossier du dépôt.
 - Contrôle : `gitleaks detect --no-git --source .` (fichiers) et `gitleaks detect --source .` (historique Git) ne doivent remonter aucun secret. Ils sont lancés par la CI GitHub Actions et par `./devpilot-verify.sh` si `gitleaks` est installé ; le test `server/test/secrets.test.js` vérifie en plus ces règles à chaque exécution des tests.
 - Si un vrai secret est découvert (dans un fichier ou dans l'historique), prévenez l'équipe : il doit être considéré comme compromis, révoqué et remplacé par un nouveau ; le retirer du dépôt ne suffit pas.
 
@@ -56,7 +61,7 @@ Changer ensuite de mot de passe se fait dans MongoDB (`db.changeUserPassword`) p
 - Dépôt : `https://github.com/bosstkd/math-enfant.git`, branche par défaut `main` (version de référence partagée). Le remote local s'appelle `origin`.
 - Authentification : jeton d'accès personnel GitHub saisi au moment du `git push` et conservé par le gestionnaire d'identifiants (`git config --global credential.helper store` ou le gestionnaire du système). Ne mettez jamais le jeton dans l'URL du remote ni dans un fichier du projet.
 - Envoi : `git pull --rebase origin main` pour intégrer les commits distants, puis `git push origin main`. Jamais de `git push --force` sur `main`.
-- Protection de `main` sur GitHub : un administrateur du dépôt lance une fois `./scripts/proteger-branche-main.sh` (GitHub CLI `gh` authentifié). GitHub refuse alors tout `push --force` et toute suppression de `main`, administrateurs compris ; les envois normaux restent possibles. Le script relit la protection et échoue si elle n'est pas complète. Tant que ce n'est pas fait, chaque envoi sur `main` affiche un avertissement « Protection de main » dans le résumé de la CI (job `protection-main`, qui lance `./scripts/proteger-branche-main.sh --verifier` en lecture seule ; `PROTECTION_OBLIGATOIRE=1` le transforme en échec).
+- Protection de `main` sur GitHub (GitHub refuse alors tout `push --force` et toute suppression de `main`, administrateurs compris ; les envois normaux restent possibles) : appliquée **automatiquement par la CI** à chaque envoi sur `main` (job `protection-main`) dès que le secret de dépôt `PROTECTION_ADMIN_TOKEN` existe (jeton d'un administrateur avec le droit « Administration : écriture » sur le dépôt ; *Settings → Secrets and variables → Actions*). Le job contrôle la protection avec le jeton de la CI et, si elle manque, l'applique avec ce jeton puis la relit. Sans ce secret, un administrateur peut aussi lancer une fois `./scripts/proteger-branche-main.sh` (GitHub CLI `gh` authentifié). Tant que la protection manque, chaque envoi sur `main` affiche un avertissement « Protection de main » dans le résumé de la CI (`PROTECTION_OBLIGATOIRE=1` le transforme en échec).
 - Garde-fou local (chaque clone) : le hook `pre-push` (`.githooks/`) refuse avant envoi toute réécriture ou suppression de `main`. Il est activé automatiquement par `npm ci` / `npm install` dans `client/` ou `server/` (script `prepare` : `git config core.hooksPath .githooks`, sauf si `core.hooksPath` est déjà réglé, sans effet hors dépôt Git) ; à la main : `git config core.hooksPath .githooks`.
 - Avant chaque envoi : `git status` et `git ls-files` ne doivent montrer ni `.env`, ni `node_modules/`, ni `dist/`, ni données MongoDB ; `gitleaks detect --source .` ne doit rien remonter.
 - Le test `server/test/publication.test.js` vérifie à chaque exécution des tests : présence de tout le projet dans les fichiers suivis (client, serveur, Compose, CI, docs, `README.md`, `.gitignore`, `.env.example`), absence de fichiers locaux, aucun fichier suivi exclu par une règle `.gitignore` trop large, URL des remotes sans identifiants, `origin` pointant vers le dépôt du projet. Il est ignoré si le projet n'est pas un dépôt Git (archive).
@@ -112,7 +117,7 @@ Il affiche des lignes `export` à évaluer (`eval "$(./scripts/preparer-navigate
 | --- | --- |
 | `MONGODB_URI_TEST` | base à utiliser (la CI fournit un service `mongo:8`) ; la base de test créée est supprimée à la fin |
 | `MONGO_OBLIGATOIRE` | `1` : échec si MongoDB ne peut pas être lancé (sinon tests sautés avec avertissement) |
-| `MONGO_VERSION_OBLIGATOIRE` | `1` : échec si la version majeure testée n'est pas celle de la production (image `mongo:8` de `docker-compose.devpilot.yml`) ; activé en CI |
+| `MONGO_VERSION_OBLIGATOIRE` | `1` : échec si la version majeure testée n'est pas celle de la production (`FROM mongo:8` de `mongo/Dockerfile`) ; activé en CI |
 | `MONGOMS_VERSION`, `MONGOMS_DISTRO` | version du `mongod` temporaire (lus par mongodb-memory-server) |
 
 Sans `MONGODB_URI_TEST`, un `mongod` temporaire est téléchargé une fois (`~/.cache/mongodb-binaries`) et lancé par `mongodb-memory-server-core`. `./scripts/preparer-mongodb.sh` (appelé par `devpilot-verify.sh`) gère les processeurs sans instructions AVX, où MongoDB 5 et plus ne démarre pas : il choisit MongoDB 4.4 (version de **compatibilité**, signalée par un avertissement : la version de production, 8, y est impossible ; elle reste vérifiée par la CI avec `MONGO_VERSION_OBLIGATOIRE=1`) et extrait sans sudo la bibliothèque `libssl1.1` dans `~/.cache/maths-en-jouant/libs-mongodb` (modifiable par `MATHS_CACHE_LIBS_MONGO`). Avec AVX, le `mongod` par défaut de mongodb-memory-server est de la même version majeure que la production (testé). Le script affiche des lignes `export` à évaluer :
@@ -144,7 +149,7 @@ Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` 
 
 ## Déploiement sous un préfixe d'URL
 
-Les deux images (`client/Dockerfile`, `server/Dockerfile`) sont construites depuis la **racine du dépôt** (contexte `.`) : elles embarquent le référentiel commun `partage/`. Pour construire une image à la main : `docker build -f server/Dockerfile .` (depuis la racine).
+Les trois images (`client/Dockerfile`, `server/Dockerfile`, `mongo/Dockerfile`) sont construites depuis la **racine du dépôt** (contexte `.`) : `web` et `api` embarquent le référentiel commun `partage/`. Pour construire une image à la main : `docker build -f server/Dockerfile .` (depuis la racine). Sans Docker, `server/test/deploiement.test.js` rejoue les `COPY` de l'image `api` dans un dossier temporaire et y charge réellement chaque module (une copie oubliée échoue avant la construction réelle).
 
 Le fichier `docker-compose.devpilot.yml` construit l'interface avec `BASE_HREF=/test/les-maths-en-jouant/`. Le proxy placé devant doit retirer ce préfixe avant de transmettre les requêtes au service `web` (port 8080). Pour un autre préfixe, modifiez l'argument de build `BASE_HREF`.
 
@@ -154,7 +159,7 @@ Le fichier `docker-compose.devpilot.yml` construit l'interface avec `BASE_HREF=/
 ./scripts/verifier-compose-devpilot.sh
 ```
 
-Ce script valide `docker-compose.devpilot.yml`, construit les images, démarre les services et attend qu'ils soient sains (`--wait`), puis vérifie de l'intérieur du réseau Compose (aucun port publié) : l'accueil, le script de l'interface référencé sous `/test/les-maths-en-jouant/`, la configuration nginx réellement générée par l'image (`proxy_pass http://api:3000;`, `$host` intact), `/api/sante` via nginx (base connectée) et l'écriture puis la relecture d'une progression dans MongoDB. Il arrête ensuite MongoDB, redémarre l'API, vérifie qu'elle réessaie puis redevient prête seule quand la base revient ; enfin il active l'authentification sur cette base existante avec `scripts/activer-auth-mongo.sh` (identifiants aléatoires générés pour l'occasion, jamais affichés), vérifie que MongoDB refuse les requêtes sans identifiants et relit la progression. Conteneurs et volumes sont supprimés à la fin.
+Ce script valide `docker-compose.devpilot.yml`, construit les images, démarre les services et attend qu'ils soient sains (`--wait`), puis vérifie de l'intérieur du réseau Compose (aucun port publié) : l'accueil, le script de l'interface référencé sous `/test/les-maths-en-jouant/`, la configuration nginx réellement générée par l'image (`proxy_pass http://api:3000;`, `$host` intact), `/api/sante` via nginx (base connectée) et l'écriture puis la relecture d'une progression dans MongoDB. Le profil de test est dérivé de sa clé par le code embarqué dans l'image `api`. Il arrête ensuite MongoDB, redémarre l'API, vérifie qu'elle réessaie puis redevient prête seule quand la base revient ; enfin il vérifie que l'authentification est active par défaut (MongoDB refuse les requêtes sans identifiants, mot de passe généré présent dans le volume `secrets-mongo`), supprime le compte puis redémarre `mongo` pour reproduire une base existante sans authentification : le compte doit être recréé automatiquement, l'API se reconnecter seule et la progression être relue. Conteneurs et volumes sont supprimés à la fin.
 
 La CI l'exécute à chaque envoi (job `compose-devpilot`), et `devpilot-verify.sh` le lance aussi dès que le démon Docker est joignable (`DOCKER_VERIFICATION=0` : étape désactivée ; `DOCKER_OBLIGATOIRE=1` : échec si Docker manque). Nécessite Docker Compose 2.17 ou plus récent.
 

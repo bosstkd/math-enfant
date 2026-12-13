@@ -78,6 +78,11 @@ describe('docker compose', () => {
     const contenu = lireRacine(fichier);
     expect(contenu).not.toMatch(/:\/\/[^/\s:@]+:[^/\s@]+@/);
     for (const m of contenu.matchAll(/^\s*([A-Z_]*(?:PASSWORD|USERNAME|SECRET|TOKEN|KEY|URI)[A-Z_]*):\s*(.*)$/gm)) {
+      // *_FILE : chemin du fichier de secret (généré dans le volume nommé secrets-mongo), jamais sa valeur
+      if (m[1].endsWith('_FILE')) {
+        expect(m[2], m[1]).toMatch(/^\/secrets\/[\w-]+$/);
+        continue;
+      }
       expect(m[2], m[1]).toMatch(/^\$\{[A-Z_]+(:-[^}]*)?\}$/);
       expect(m[2], m[1]).not.toMatch(/(PASSWORD|SECRET|TOKEN|KEY)[^:]*:-[^}]/);
     }

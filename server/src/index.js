@@ -9,18 +9,19 @@ const { uri: mongoUri, authentification, partiel, refus } = configurationMongo({
   MONGODB_URI: process.env.MONGODB_URI,
   MONGO_INITDB_ROOT_USERNAME: process.env.MONGO_INITDB_ROOT_USERNAME,
   MONGO_INITDB_ROOT_PASSWORD: process.env.MONGO_INITDB_ROOT_PASSWORD,
+  MONGO_INITDB_ROOT_PASSWORD_FILE: process.env.MONGO_INITDB_ROOT_PASSWORD_FILE,
   MONGO_AUTH_OBLIGATOIRE: process.env.MONGO_AUTH_OBLIGATOIRE,
 });
 if (partiel) console.warn('MONGO_INITDB_ROOT_USERNAME et MONGO_INITDB_ROOT_PASSWORD doivent être renseignés ensemble : identifiants ignorés');
 if (refus) {
   console.error(
-    'MONGO_AUTH_OBLIGATOIRE=1 : MongoDB sans authentification refusé. Renseigner MONGO_INITDB_ROOT_USERNAME/PASSWORD ' +
-      '(base existante : ./scripts/activer-auth-mongo.sh).',
+    'MONGO_AUTH_OBLIGATOIRE=1 : MongoDB sans authentification refusé. Renseigner MONGO_INITDB_ROOT_USERNAME et ' +
+      'MONGO_INITDB_ROOT_PASSWORD (ou MONGO_INITDB_ROOT_PASSWORD_FILE ; sous Docker Compose : volume secrets-mongo).',
   );
   process.exit(1);
 }
 if (mongoUri && !authentification) {
-  console.warn('MongoDB sans authentification (réseau Compose isolé). Production : identifiants + MONGO_AUTH_OBLIGATOIRE=1.');
+  console.warn('MongoDB sans authentification (développement). Docker Compose active l’authentification par défaut.');
 }
 
 // Dépôt de progression, disponible une fois MongoDB connecté (sinon l'API répond 503).

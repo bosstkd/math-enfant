@@ -1,14 +1,42 @@
 import express from 'express';
+import { profilDepuisCle } from '../../partage/profil.js';
 import { attributionValide, autocollantValide } from './album.js';
+import { LIMITES, creerLimiteur } from './limiteur.js';
 import { niveauValide, notionValide, profilValide, serieValide } from './progression.js';
 import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides } from './reglages.js';
 
 // Crée l'application Express.
 // - `etatBase` renvoie true si MongoDB est joignable.
 // - `obtenirDepot` renvoie le dépôt de progression (ou null si la base n'est pas encore connectée).
-export function creerApp({ etatBase = async () => false, obtenirDepot = () => null } = {}) {
+// - `limites` / `horloge` : limites de requêtes (défaut LIMITES de limiteur.js), injectables pour les tests.
+export function creerApp({ etatBase = async () => false, obtenirDepot = () => null, limites = LIMITES, horloge = Date.now } = {}) {
   const app = express();
   app.disable('x-powered-by');
+  // Adresse du client : derrière nginx (réseau Compose) et d'éventuels relais du réseau privé, l'IP retenue est
+  // la première adresse publique de X-Forwarded-For (jamais une adresse fournie par un client public).
+  app.set('trust proxy', 'loopback, linklocal, uniquelocal');
+
+  // Limites de requêtes sur toutes les routes de profil (ouvertes ou protégées par la clé) : par IP, par profil,
+  // et pour les écritures (séries, autocollants) par profil. Dépassement → 429 + Retry-After (le client garde
+  // l'envoi en file et réessaie plus tard).
+  const limiteurs = Object.fromEntries(Object.entries(limites).map(([nom, l]) => [nom, creerLimiteur({ ...l, horloge })]));
+  app.use('/api/profils', (req, res, next) => {
+    const [, profilId, ressource] = req.path.split('/');
+    const cles = [['ip', req.ip ?? '']];
+    if (profilValide(profilId)) {
+      cles.push(['profil', profilId]);
+      if (req.method === 'PUT' && (ressource === 'progression' || ressource === 'album')) cles.push([ressource, profilId]);
+    }
+    for (const [nom, cle] of cles) {
+      const verdict = limiteurs[nom]?.accepter(cle) ?? { accepte: true };
+      if (!verdict.accepte) {
+        res.set('Retry-After', String(verdict.attente));
+        return res.status(429).json({ erreur: 'Trop de requêtes : réessayez plus tard' });
+      }
+    }
+    next();
+  });
+
   app.use(express.json({ limit: '10kb' }));
 
   app.get('/api/sante', async (_req, res) => {
@@ -36,15 +64,16 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
   }
 
   // Clé du profil (en-tête X-Cle-Parent, secret aléatoire du navigateur) : exigée pour la progression et les
-  // réglages. La première clé reçue protège le profil (le navigateur l'envoie dès sa première requête) ;
-  // ensuite toute autre clé est refusée. Renvoie true si la requête peut continuer.
+  // réglages. Un profil encore libre n'est réservé que par la clé dont il est dérivé (identifiant =
+  // profilDepuisCle(clé), partage/profil.js) : connaître l'UUID ne suffit pas pour se l'approprier. Une fois
+  // réservé, toute autre clé est refusée (403). Renvoie true si la requête peut continuer.
   async function cleAcceptee(req, res, depot, profilId) {
     const cle = req.get(ENTETE_CLE_PARENT);
     if (!cleParentValide(cle)) {
       res.status(401).json({ erreur: 'Clé du profil manquante ou invalide' });
       return false;
     }
-    if (!(await depot.verifierCle(profilId, empreinteCle(cle)))) {
+    if (!(await depot.verifierCle(profilId, empreinteCle(cle), profilDepuisCle(cle) === profilId))) {
       res.status(403).json({ erreur: 'Clé refusée pour ce profil' });
       return false;
     }

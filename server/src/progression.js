@@ -180,11 +180,12 @@ export function creerDepotMongo(db) {
       return reglagesDepuis(await reglages.findOne({ profilId }, { projection: { _id: 0 } }));
     },
     // Clé du profil (en-tête X-Cle-Parent) : vrai si l'empreinte est celle du profil. Profil encore libre :
-    // la première clé reçue (première requête du navigateur qui l'a créé) se l'approprie.
-    async verifierCle(profilId, empreinte) {
+    // réservé par cette clé seulement si `reservable` (app.js : identifiant dérivé de la clé, partage/profil.js).
+    async verifierCle(profilId, empreinte, reservable = true) {
       const projection = { _id: 0, empreinteCleParent: 1 };
       const existant = await reglages.findOne({ profilId }, { projection });
       if (existant?.empreinteCleParent) return existant.empreinteCleParent === empreinte;
+      if (!reservable) return false;
       try {
         const document = await reglages.findOneAndUpdate(
           { profilId, empreinteCleParent: { $exists: false } },
@@ -283,9 +284,10 @@ export function creerDepotMemoire() {
     async lireReglages(profilId) {
       return reglagesDepuis(reglages.get(profilId));
     },
-    async verifierCle(profilId, empreinte) {
+    async verifierCle(profilId, empreinte, reservable = true) {
       const actuel = reglages.get(profilId);
       if (actuel?.empreinteCleParent) return actuel.empreinteCleParent === empreinte;
+      if (!reservable) return false;
       reglages.set(profilId, { ...actuel, empreinteCleParent: empreinte });
       return true;
     },

@@ -1,5 +1,6 @@
 # Lancement local : docker compose up --build  →  http://localhost:8080
 # Démarrage ordonné : mongo prêt (ping) → api prête (/api/sante, base connectée) → web.
+# MongoDB avec authentification par défaut (mot de passe généré, jamais versionné, volume secrets-mongo).
 # Configuration : variables d'environnement ou fichier .env (modèle : .env.example). Aucun secret ici.
 services:
   web:
@@ -28,9 +29,12 @@ services:
     environment:
       PORT: ${PORT:-3000}
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-maths-en-jouant}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
-      MONGO_AUTH_OBLIGATOIRE: ${MONGO_AUTH_OBLIGATOIRE:-0}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /secrets/mongo-motdepasse
+      MONGO_AUTH_OBLIGATOIRE: ${MONGO_AUTH_OBLIGATOIRE:-1}
+    volumes:
+      - secrets-mongo:/secrets:ro
     depends_on:
       mongo:
         condition: service_healthy
@@ -41,12 +45,18 @@ services:
       retries: 12
       start_period: 15s
   mongo:
-    image: mongo:8
+    # mongo:8 + authentification active par défaut (mongo/demarrer-mongo.sh : mot de passe généré dans le volume
+    # secrets-mongo au premier démarrage, compte créé aussi sur une base existante sans authentification).
+    build:
+      context: .
+      dockerfile: mongo/Dockerfile
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-maths-en-jouant}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /secrets/mongo-motdepasse
     volumes:
       - donnees-mongo:/data/db
+      - secrets-mongo:/secrets
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
@@ -56,3 +66,4 @@ services:
 
 volumes:
   donnees-mongo:
+  secrets-mongo:

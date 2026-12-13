@@ -7,6 +7,7 @@ import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import Autocollant from '../src/components/Autocollant.jsx';
 import Dessin, { DESSINS, NOMS_DESSINS } from '../src/components/Dessin.jsx';
+import Etoiles from '../src/components/Etoiles.jsx';
 import Feedback from '../src/components/Feedback.jsx';
 import Partage, { VISAGES } from '../src/components/Partage.jsx';
 import { AUTOCOLLANTS } from '../src/data/autocollants.js';
@@ -70,6 +71,23 @@ describe('Dessins SVG', () => {
     expect(fichiers.length).toBeGreaterThan(20);
     const avecEmoji = fichiers.filter((f) => EMOJI.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f));
     expect(avecEmoji).toEqual([]);
+  });
+
+  it('aucun symbole dépendant des polices (étoiles, flèches, coches, formes) hors commentaires', () => {
+    // Flèches, symboles techniques, formes géométriques, symboles divers, dingbats (★ ✓ ← ▶ ☆…) ; le signe
+    // moins mathématique (−, U+2212) des opérations reste du texte.
+    const SYMBOLES = /[\u2190-\u21FF\u2300-\u23FF\u25A0-\u27BF\u2B00-\u2BFF]/u;
+    const sansCommentaires = (code) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+    const avecSymbole = fichiersSource().filter((f) => SYMBOLES.test(sansCommentaires(readFileSync(f, 'utf8'))));
+    expect(avecSymbole.map((f) => relative(SRC, f))).toEqual([]);
+  });
+
+  it('étoiles du niveau dessinées en SVG (pleines puis grisées)', () => {
+    render(<Etoiles niveau={2} />);
+    const niveau = screen.getByRole('img', { name: 'Niveau 2 sur 3' });
+    expect(niveau.querySelectorAll('svg[data-dessin="etoile"]')).toHaveLength(3);
+    expect(niveau.querySelectorAll('.niveau__etoile--pleine svg')).toHaveLength(2);
+    expect(niveau.textContent).toBe('');
   });
 
   it('autocollant, objets de la correction et enfants du partage rendus en SVG', () => {

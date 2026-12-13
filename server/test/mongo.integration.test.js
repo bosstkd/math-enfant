@@ -5,7 +5,8 @@
 // MongoDB impossible à lancer : tests sautés avec avertissement, ou échec si MONGO_OBLIGATOIRE=1.
 // Version : celle de la production (image `mongo:<n>` de docker-compose.devpilot.yml, source unique) ; une autre
 // version majeure (MongoDB 4.4 sur un processeur sans AVX) est signalée, et refusée si MONGO_VERSION_OBLIGATOIRE=1 (CI).
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { profilDepuisCle } from '../../partage/profil.js';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { majeureMongoProduction } from './versionMongo.js';
@@ -244,12 +245,16 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
   });
 
   it('API complète branchée sur la vraie base : PUT puis GET', async () => {
-    const p = profil();
+    const cleNavigateur = randomBytes(32).toString('hex');
+    const p = profilDepuisCle(cleNavigateur); // profil dérivé de la clé (partage/profil.js)
+    // Profil libre, réservation refusée (clé dont il n'est pas dérivé) : rien n'est écrit.
+    expect(await depot.verifierCle(p, empreinteCle('e'.repeat(64)), false)).toBe(false);
+    expect(await db.collection(COLLECTION_REGLAGES).countDocuments({ profilId: p })).toBe(0);
     const serveur = creerApp({ obtenirDepot: () => depot }).listen(0);
     await new Promise((r) => serveur.once('listening', r));
     try {
       const url = `http://127.0.0.1:${serveur.address().port}/api/profils/${p}/progression`;
-      const cle = { 'X-Cle-Parent': 'd'.repeat(64) };
+      const cle = { 'X-Cle-Parent': cleNavigateur };
       const rep = await fetch(`${url}/addition`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...cle },

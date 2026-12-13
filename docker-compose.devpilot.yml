@@ -1,5 +1,6 @@
 # Environnement de test DevPilot : interface servie sous /test/les-maths-en-jouant/
 # Démarrage ordonné : mongo prêt (ping) → api prête (/api/sante, base connectée) → web.
+# MongoDB avec authentification par défaut (mot de passe généré, jamais versionné, volume secrets-mongo).
 # Configuration : variables d'environnement (modèle : .env.example). Aucun secret ici.
 services:
   web:
@@ -29,9 +30,12 @@ services:
     environment:
       PORT: ${PORT:-3000}
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-maths-en-jouant}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
-      MONGO_AUTH_OBLIGATOIRE: ${MONGO_AUTH_OBLIGATOIRE:-0}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /secrets/mongo-motdepasse
+      MONGO_AUTH_OBLIGATOIRE: ${MONGO_AUTH_OBLIGATOIRE:-1}
+    volumes:
+      - secrets-mongo:/secrets:ro
     expose:
       - ${PORT:-3000}
     depends_on:
@@ -45,12 +49,18 @@ services:
       start_period: 15s
     restart: unless-stopped
   mongo:
-    image: mongo:8
+    # mongo:8 + authentification active par défaut (mongo/demarrer-mongo.sh : mot de passe généré dans le volume
+    # secrets-mongo au premier démarrage, compte créé aussi sur une base existante sans authentification).
+    build:
+      context: .
+      dockerfile: mongo/Dockerfile
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-maths-en-jouant}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /secrets/mongo-motdepasse
     volumes:
       - donnees-mongo:/data/db
+      - secrets-mongo:/secrets
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 5s
@@ -61,3 +71,4 @@ services:
 
 volumes:
   donnees-mongo:
+  secrets-mongo:

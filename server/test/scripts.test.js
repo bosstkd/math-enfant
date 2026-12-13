@@ -40,52 +40,77 @@ function executer(script, args, { bin, cwd, env = {}, entree } = {}) {
   return spawnSync('bash', [join(racine, script), ...args], { cwd, env: { ...base, ...env }, encoding: 'utf8', input: entree });
 }
 
-describe('scripts/activer-auth-mongo.sh (base existante)', () => {
-  const docker = 'exit 0';
+describe('mongo/demarrer-mongo.sh (authentification MongoDB active par défaut)', () => {
+  // Entrypoint officiel simulé : enregistre son environnement, puis « tourne » brièvement.
+  const entrypoint = `printf '%s|%s|%s\n' "$MONGO_INITDB_ROOT_USERNAME" "$MONGO_INITDB_ROOT_PASSWORD" "\${MONGO_INITDB_ROOT_PASSWORD_FILE-absent}" > "$(dirname "$0")/env.txt"
+sleep \${DUREE_MONGOD:-0.3}
+exit \${CODE_MONGOD:-0}`;
+  // mongosh simulé : ne répond qu'une fois mongod (entrypoint simulé) démarré, comme le vrai.
+  const mongosh = '[ -e "$(dirname "$0")/env.txt" ]';
+  function demarrer({ existante = false, env = {}, secret } = {}) {
+    const sim = simuler({ 'docker-entrypoint.sh': entrypoint, mongosh });
+    const donnees = dossierTemporaire();
+    const secrets = dossierTemporaire();
+    const fichier = join(secrets, 'mongo-motdepasse');
+    if (existante) writeFileSync(join(donnees, 'WiredTiger'), '');
+    if (secret) writeFileSync(fichier, secret);
+    const r = executer('mongo/demarrer-mongo.sh', ['mongod'], {
+      bin: sim.bin,
+      cwd: dossierTemporaire(),
+      env: { DOSSIER_DONNEES_MONGO: donnees, MONGO_INITDB_ROOT_PASSWORD_FILE: fichier, ...env },
+    });
+    const vu = existsSync(join(sim.bin, 'env.txt')) ? readFileSync(join(sim.bin, 'env.txt'), 'utf8').trim().split('|') : [];
+    return { r, sim, fichier, vu };
+  }
 
-  it('refuse de démarrer sans identifiants, sans toucher aux conteneurs', () => {
-    const sim = simuler({ docker });
-    const r = executer('scripts/activer-auth-mongo.sh', [], { bin: sim.bin, cwd: dossierTemporaire() });
-    expect(r.status).toBe(1);
-    expect(r.stderr).toMatch(/MONGO_INITDB_ROOT_USERNAME/);
-    expect(sim.appels()).toEqual([]);
+  it('base neuve : mot de passe aléatoire généré dans le volume, compte par défaut, mongod --auth', () => {
+    const { r, sim, fichier, vu } = demarrer();
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    const secret = readFileSync(fichier, 'utf8');
+    expect(secret).toMatch(/^[0-9a-f]{48}$/);
+    expect(vu).toEqual(['maths-en-jouant', secret, 'absent']); // *_FILE retiré (refusé par l'entrypoint officiel)
+    expect(sim.appels()).toEqual(['docker-entrypoint.sh mongod --auth']); // aucun compte créé à la main
+    expect(r.stdout).not.toContain(secret);
   });
 
-  it('identifiants lus dans .env : recrée mongo, crée le compte, puis recrée api', () => {
-    const sim = simuler({ docker });
-    const cwd = dossierTemporaire();
-    writeFileSync(join(cwd, '.env'), 'MONGO_INITDB_ROOT_USERNAME=admin\nMONGO_INITDB_ROOT_PASSWORD="fictif"\n');
-    const r = executer('scripts/activer-auth-mongo.sh', ['-f', 'docker-compose.devpilot.yml'], { bin: sim.bin, cwd });
+  it('redémarrage : le mot de passe généré est conservé', () => {
+    const { r, vu } = demarrer({ secret: 'deja-genere' });
+    expect(r.status).toBe(0);
+    expect(vu[1]).toBe('deja-genere');
+  });
+
+  it('mot de passe fourni (.env) : prioritaire, aucun fichier généré', () => {
+    const { r, fichier, vu } = demarrer({ env: { MONGO_INITDB_ROOT_USERNAME: 'admin', MONGO_INITDB_ROOT_PASSWORD: 'fourni' } });
+    expect(r.status).toBe(0);
+    expect(vu.slice(0, 2)).toEqual(['admin', 'fourni']);
+    expect(existsSync(fichier)).toBe(false);
+  });
+
+  it('base existante sans authentification : compte créé via l’exception localhost, sans mot de passe en ligne de commande', () => {
+    const { r, sim, fichier } = demarrer({ existante: true, env: { DUREE_MONGOD: '2' } }); // dure au-delà d'un « sleep 1 » de la boucle de ping
     expect(r.status, r.stderr).toBe(0);
     const appels = sim.appels();
-    expect(appels[0]).toBe('docker compose -f docker-compose.devpilot.yml up -d --force-recreate --no-deps mongo');
-    expect(appels[1]).toMatch(/^docker compose -f docker-compose\.devpilot\.yml exec -T mongo mongosh --quiet --eval/);
-    expect(appels.some((a) => /exec -T mongo mongosh admin .*createUser/s.test(a))).toBe(true);
-    expect(appels.at(-1)).toBe('docker compose -f docker-compose.devpilot.yml up -d --force-recreate --no-deps api');
+    // L'entrypoint tourne en arrière-plan : un premier ping peut être journalisé avant lui (ordre non garanti).
+    const lancement = appels.indexOf('docker-entrypoint.sh mongod --auth');
+    expect(lancement).toBeGreaterThanOrEqual(0);
+    expect(appels.filter((a) => a.startsWith('docker-entrypoint.sh'))).toHaveLength(1);
+    expect(appels.some((a) => /^mongosh --quiet --eval db\.adminCommand\(\{ ping: 1 \}\)/.test(a))).toBe(true);
+    const creation = appels.find((a) => a.includes('createUser'));
+    expect(appels.indexOf(creation)).toBeGreaterThan(lancement); // compte créé une fois mongod --auth prêt
+    expect(creation).toMatch(/^mongosh admin --quiet --eval .*pwd: process\.env\.MONGO_INITDB_ROOT_PASSWORD/);
+    expect(readFileSync(sim.journal, 'utf8')).not.toContain(readFileSync(fichier, 'utf8'));
   });
 
-  it('les identifiants ne passent jamais en ligne de commande', () => {
-    const sim = simuler({ docker });
-    const r = executer('scripts/activer-auth-mongo.sh', [], {
-      bin: sim.bin,
-      cwd: dossierTemporaire(),
-      env: { MONGO_INITDB_ROOT_USERNAME: 'compte-fictif', MONGO_INITDB_ROOT_PASSWORD: 'valeur-fictive-123' },
-    });
-    expect(r.status, r.stderr).toBe(0);
-    const journal = readFileSync(sim.journal, 'utf8');
-    expect(journal).not.toContain('valeur-fictive-123');
-    expect(journal).toContain('process.env.MONGO_INITDB_ROOT_PASSWORD');
+  it('code de sortie de mongod transmis (Compose redémarre le service)', () => {
+    expect(demarrer({ env: { CODE_MONGOD: '3' } }).r.status).toBe(3);
   });
 
-  it('s’arrête si la création du compte échoue (autre compte existant)', () => {
-    const sim = simuler({ docker: 'case "$*" in *createUser*) exit 2 ;; esac; exit 0' });
-    const r = executer('scripts/activer-auth-mongo.sh', [], {
-      bin: sim.bin,
-      cwd: dossierTemporaire(),
-      env: { MONGO_INITDB_ROOT_USERNAME: 'a', MONGO_INITDB_ROOT_PASSWORD: 'b' },
-    });
-    expect(r.status).not.toBe(0);
-    expect(sim.appels().some((a) => / api$/.test(a))).toBe(false);
+  it('image mongo/ : mongo officiel + ce script en point d’entrée', () => {
+    const dockerfile = lire('mongo/Dockerfile');
+    expect(dockerfile).toMatch(/^FROM mongo:\d+$/m);
+    expect(dockerfile).toMatch(/^COPY mongo\/demarrer-mongo\.sh \/usr\/local\/bin\/demarrer-mongo\.sh$/m);
+    expect(dockerfile).toMatch(/^ENTRYPOINT \["demarrer-mongo\.sh"\]$/m);
+    expect(dockerfile).toMatch(/^CMD \["mongod"\]$/m);
   });
 });
 
@@ -153,6 +178,7 @@ describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Dock
   *"exec -T web wget"*api/sante*) echo "\${SANTE:-{\\"statut\\":\\"ok\\",\\"base\\":\\"connectee\\"}}" ;;
   *"exec -T web wget"*assets*) exit 0 ;;
   *"exec -T web wget"*) echo '${html}' ;;
+  *"exec -T"*" api node"*profilDepuisCle*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
   *"exec -T"*" api node"*) exit \${NODE_CODE:-0} ;;
   *) exit 0 ;;
 esac`;
@@ -175,8 +201,10 @@ esac`;
     // Le script référencé sous le préfixe est demandé sans le préfixe (retiré par le proxy DevPilot).
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/assets/index-abc.js');
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/api/sante');
-    const node = sans.find((a) => /^exec -T (-e \S+ )*api node/.test(a));
-    expect(node).toMatch(/-e PROFIL=[0-9a-f-]{36} -e CLE=[0-9a-f]{64} api node/);
+    const derivation = sans.find((a) => a.includes('profilDepuisCle'));
+    expect(derivation).toMatch(/^exec -T -e CLE=[0-9a-f]{64} api node .*\/app\/partage\/profil\.js/);
+    const node = sans.find((a) => /^exec -T (-e \S+ )*api node/.test(a) && !a.includes('profilDepuisCle'));
+    expect(node).toMatch(/-e PROFIL=0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 -e CLE=[0-9a-f]{64} api node/);
     expect(node).toMatch(/method: "PUT"/);
     expect(node).toContain('http://web:8080/api/profils/');
     expect(sans.at(-1)).toBe('down -v --remove-orphans');
@@ -199,22 +227,25 @@ esac`;
     expect(i).toBeGreaterThan(0);
     expect(sans.slice(i, i + 2)).toEqual(['stop mongo', 'restart api']);
     expect(sans.indexOf('start mongo')).toBeGreaterThan(sans.indexOf('logs api'));
-    // Aucun redémarrage de l'API après le retour de la base (hors activation de l'authentification).
-    const apres = sans.slice(sans.indexOf('start mongo'), sans.findIndex((a) => a.includes('--force-recreate')));
+    // Aucun redémarrage de l'API après le retour de la base, ni plus tard (conversion de la base comprise).
+    const apres = sans.slice(sans.indexOf('start mongo'));
     expect(apres.some((a) => /restart api|up .*api/.test(a))).toBe(false);
   });
 
-  it('active l’authentification sur la base existante, vérifie le refus sans identifiants et relit la progression', () => {
+  it('authentification active par défaut, puis base existante sans compte convertie au redémarrage de mongo', () => {
     const { r, appels } = lancer();
     expect(r.status, r.stderr).toBe(0);
     const sans = appels.map((a) => a.replace(/^docker compose -p maths-devpilot-\d+ -f docker-compose\.devpilot\.yml /, ''));
-    const auth = sans.indexOf('up -d --force-recreate --no-deps mongo');
-    expect(auth).toBeGreaterThan(sans.indexOf('start mongo'));
-    expect(sans.slice(auth).some((a) => /exec -T mongo mongosh admin .*createUser/.test(a))).toBe(true);
-    expect(sans).toContain('up -d --force-recreate --no-deps api');
+    const refus = sans.findIndex((a) => /^exec -T mongo mongosh --quiet --eval db\.getSiblingDB/.test(a));
+    expect(refus).toBeGreaterThan(sans.indexOf('start mongo'));
+    expect(sans).toContain('exec -T api test -s /secrets/mongo-motdepasse');
+    const suppression = sans.findIndex((a) => /exec -T mongo mongosh admin .*dropUser/.test(a));
+    expect(suppression).toBeGreaterThan(refus);
+    expect(sans.indexOf('restart mongo')).toBeGreaterThan(suppression);
+    expect(sans.findLast((a) => /exec -T mongo mongosh --quiet --eval db\.getSiblingDB/.test(a))).toBeDefined();
     expect(sans.findLast((a) => /exec -T .*api node/.test(a))).toMatch(/process\.env\.PROFIL/);
-    // Mot de passe aléatoire jamais en ligne de commande.
-    expect(appels.join('\n')).not.toMatch(/(?<![0-9a-f])[0-9a-f]{48}(?![0-9a-f])/);
+    // Ni activation manuelle ni mot de passe en ligne de commande.
+    expect(appels.join('\n')).not.toMatch(/activer-auth|--force-recreate|(?<![0-9a-f])[0-9a-f]{48}(?![0-9a-f])/);
     const ouvert = lancer({ SANS_AUTH: '0' }).r;
     expect(ouvert.status).toBe(1);
     expect(ouvert.stderr).toMatch(/sans identifiants/);
@@ -390,6 +421,30 @@ echo "\${ETAT_PROTECTION:-false,false,true}"`;
       expect(sim.appels().every((a) => !a.includes('--method'))).toBe(true);
     });
 
+    it('non protégée + jeton administrateur (GH_TOKEN_ADMIN) : protection appliquée automatiquement avec ce jeton', () => {
+      // Lecture : non protégée ; écriture (--method PUT) acceptée ; relecture de la protection complète.
+      const ghAuto = `echo "$* GH_TOKEN=$GH_TOKEN" >> "$(dirname "$0")/jetons.log"
+if [ "$2" = "--method" ]; then cat > /dev/null; exit 0; fi
+case "$*" in *"/protection "*) echo "\${ETAT_PROTECTION:-false,false,true}" ;; *) echo false ;; esac`;
+      const sim = simuler({ gh: ghAuto });
+      const env = { GH_TOKEN: 'jeton-ci', GH_TOKEN_ADMIN: 'jeton-admin', PROTECTION_OBLIGATOIRE: '1' };
+      const r = executer('scripts/proteger-branche-main.sh', ['--verifier', 'bosstkd/math-enfant'], { bin: sim.bin, cwd: dossierTemporaire(), env });
+      expect(r.status, r.stderr + r.stdout).toBe(0);
+      expect(r.stdout).toContain('application automatique');
+      expect(r.stdout + r.stderr).not.toContain('jeton-admin');
+      const jetons = readFileSync(join(sim.bin, 'jetons.log'), 'utf8').trim().split('\n');
+      expect(jetons[0]).toMatch(/branches\/main --jq .protected GH_TOKEN=jeton-ci$/); // contrôle : jeton de la CI
+      expect(jetons.find((l) => l.includes('--method PUT'))).toMatch(/GH_TOKEN=jeton-admin$/);
+      // jeton sans droits (protection relue incomplète) → avertissement, échec si PROTECTION_OBLIGATOIRE=1
+      const refus = executer('scripts/proteger-branche-main.sh', ['--verifier', 'bosstkd/math-enfant'], {
+        bin: sim.bin,
+        cwd: dossierTemporaire(),
+        env: { ...env, ETAT_PROTECTION: 'true,true,false' },
+      });
+      expect(refus.status).toBe(1);
+      expect(refus.stdout).toMatch(/^::warning title=Protection de main::.*PROTECTION_ADMIN_TOKEN/m);
+    });
+
     it('état illisible (gh en échec) : avertissement « inconnu »', () => {
       const sim = simuler({ gh: ghLecture });
       const r = executer('scripts/proteger-branche-main.sh', ['--verifier', 'bosstkd/math-enfant'], {
@@ -409,6 +464,7 @@ echo "\${ETAT_PROTECTION:-false,false,true}"`;
     expect(job).toContain("github.ref == 'refs/heads/main'");
     expect(job).toContain('scripts/proteger-branche-main.sh --verifier');
     expect(job).toContain('GH_TOKEN: ${{ github.token }}');
+    expect(job).toContain('GH_TOKEN_ADMIN: ${{ secrets.PROTECTION_ADMIN_TOKEN }}');
   });
 
   it('refuse un dépôt non GitHub', () => {

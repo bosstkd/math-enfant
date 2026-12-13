@@ -4,10 +4,11 @@ L'API est exposée sous le chemin `/api`. Depuis l'interface, elle est appelée 
 
 ## Accès
 
-Le profil de l'enfant est anonyme : un UUID v4 aléatoire créé par le navigateur, jamais affiché ni partagé. Le navigateur crée en même temps une **clé du profil** (64 caractères hexadécimaux, secret aléatoire gardé dans son stockage) et l'envoie dans l'en-tête `X-Cle-Parent` dès sa **première requête** (lecture des réglages à l'accueil) : cette première clé protège le profil (seule son empreinte SHA-256 est stockée).
+Le profil de l'enfant est anonyme. Le navigateur crée d'abord une **clé du profil** (64 caractères hexadécimaux, secret aléatoire gardé dans son stockage), puis l'identifiant du profil, **dérivé de cette clé** : UUID (format v4) tiré de l'empreinte SHA-256 de `maths-en-jouant/profil:` suivi de la clé (`partage/profil.js`, code commun au navigateur et au serveur). Connaître l'UUID ne permet pas de retrouver la clé. Le navigateur envoie la clé dans l'en-tête `X-Cle-Parent` dès sa **première requête** (lecture des réglages à l'accueil) ; seule son empreinte SHA-256 est stockée.
 
 - **Progression** (lecture et envoi de séries) et **réglages** (lecture et modification) exigent cette clé : absente ou illisible → `401` ; autre clé que celle du profil → `403`. Connaître l'UUID ne suffit donc pas.
-- Si un tiers s'est approprié l'UUID avant le navigateur (ou si la clé a été effacée sans le profil), le navigateur reçoit `403` avant d'avoir envoyé la moindre donnée : il crée alors un **nouveau profil** (nouvel UUID, même clé) et y renvoie ce qui est en attente. Rien n'est jamais lu ni écrit dans le profil d'un autre.
+- **Réservation d'un profil libre** : seule la clé dont l'UUID est dérivé peut le réserver. Un tiers qui connaîtrait l'UUID, même avant la toute première requête du navigateur, reçoit `403` et ne le réserve pas : le navigateur garde son UUID d'origine.
+- Profils créés avant cette règle (UUID aléatoire) : déjà réservés, ils restent accessibles avec leur clé ; jamais envoyés, ils ne sont plus réservables (`403`) et le navigateur passe alors au profil dérivé de sa clé, puis y renvoie ce qui est en attente. Si le profil dérivé lui-même était refusé (clé réservée ailleurs), le navigateur crée une nouvelle clé et le profil qui en dérive. Rien n'est jamais lu ni écrit dans le profil d'un autre.
 - Stockage du navigateur effacé : profil et clé disparaissent ensemble ; un nouveau profil protégé est créé (la progression gardée sur le serveur pour l'ancien profil n'est plus accessible, comme avant).
 - **Album** d'autocollants : route **ouverte** (choix assumé, aucune donnée personnelle ni score) ; l'en-tête y est ignoré.
 
@@ -21,7 +22,20 @@ Le profil de l'enfant est anonyme : un UUID v4 aléatoire créé par le navigate
 | `GET /api/profils/{profilId}/album` | ouvert |
 | `PUT /api/profils/{profilId}/album/{autocollant}` | ouvert |
 
-Ce tableau est la copie de `server/src/acces.js` (vérifiée par les tests) : toute nouvelle route doit y être classée. Garde-fous communs : identifiants validés (UUID v4, autocollant et notion connus), corps limité à 10 Ko, renvois dédoublonnés (numéro de série ou identifiant), niveau recalculé par le serveur (jamais de baisse).
+Ce tableau est la copie de `server/src/acces.js` (vérifiée par les tests) : toute nouvelle route doit y être classée. Garde-fous communs : identifiants validés (UUID v4, autocollant et notion connus), corps limité à 10 Ko, renvois dédoublonnés (numéro de série ou identifiant), niveau recalculé par le serveur (jamais de baisse), limites de requêtes (ci-dessous).
+
+## Limites de requêtes
+
+Toutes les routes `/api/profils/…` (ouvertes ou protégées) sont limitées, en mémoire de l'API (`server/src/limiteur.js`, fenêtre fixe) :
+
+| Limite | Portée | Maximum |
+| --- | --- | --- |
+| `ip` | toutes les routes de profil, par adresse IP | 600 requêtes par minute |
+| `profil` | toutes les routes d'un même profil (lectures comprises) | 120 requêtes par minute |
+| `progression` | `PUT …/progression/{operation}`, par profil | 60 séries par 10 minutes |
+| `album` | `PUT …/album/{autocollant}`, par profil | 30 autocollants par 10 minutes |
+
+Au-delà : `429` `{ "erreur": "Trop de requêtes : réessayez plus tard" }` avec l'en-tête `Retry-After` (secondes). Le navigateur traite `429` comme un échec passager : l'envoi reste en file et repart plus tard, rien n'est perdu ni visible pour l'enfant. Un usage normal (une série de 5 calculs prend bien plus de 20 secondes) reste loin de ces limites. L'adresse IP retenue derrière nginx est la première adresse publique de `X-Forwarded-For` (relais du réseau privé de confiance). `GET /api/sante` n'est pas limitée. Les compteurs sont propres à chaque instance de l'API et repartent de zéro à son redémarrage.
 
 ## GET /api/sante
 
@@ -156,8 +170,9 @@ Ajoute un exemplaire de l'autocollant gagné en fin de série (choisi par le nav
 | --- | --- |
 | `400` | identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (`id` qui n'est pas un UUID v4, `numero`, `le` ou `cumul` illisibles), `operationsActives` vide, inconnue ou en double, autocollant inconnu ou `id` d'attribution qui n'est pas un UUID v4, corps JSON illisible |
 | `401` | progression ou réglages sans en-tête `X-Cle-Parent`, ou clé mal formée |
-| `403` | progression ou réglages avec une clé différente de celle qui protège le profil |
+| `403` | progression ou réglages avec une clé différente de celle qui protège le profil, ou profil libre dont l'identifiant n'est pas dérivé de la clé |
 | `404` | route inconnue sous `/api` |
+| `429` | trop de requêtes (voir « Limites de requêtes ») ; en-tête `Retry-After` |
 | `500` | erreur interne (sans détail technique) |
 | `503` | base de données pas encore connectée (routes de progression, de réglages et d'album) |
 

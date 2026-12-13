@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { profilDepuisCle } from '../../partage/profil.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
 import * as regleCommune from '../../partage/niveaux.js';
@@ -15,8 +16,10 @@ import {
   serieValide,
 } from '../src/progression.js';
 
-const PROFIL = '3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b';
-const AUTRE = '0a1b2c3d-4e5f-4a6b-9c8d-7e6f5a4b3c2d';
+// Profils dérivés de leur clé (partage/profil.js) : seule cette clé peut réserver le profil.
+const PROFIL = profilDepuisCle('c'.repeat(64));
+const AUTRE_CLE = 'f'.repeat(64);
+const AUTRE = profilDepuisCle(AUTRE_CLE);
 const DEFAUT = { addition: 1, soustraction: 1, multiplication: 1, division: 1, dizaines: 1 };
 const SANS_SERIE = { addition: null, soustraction: null, multiplication: null, division: null, dizaines: null };
 const ZERO = { bonnes: 0, exercices: 0 };
@@ -87,7 +90,7 @@ describe('API de progression', () => {
 
     const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.niveaux).toEqual({ ...DEFAUT, addition: 2, division: 3 });
-    const autre = await (await lire(`${url}/api/profils/${AUTRE}/progression`)).json();
+    const autre = await (await lire(`${url}/api/profils/${AUTRE}/progression`, AUTRE_CLE)).json();
     expect(autre.niveaux).toEqual(DEFAUT);
   });
 
@@ -396,7 +399,8 @@ describe('Modèle MongoDB de progression', () => {
 describe('Anti-doublon exact et sans borne (numéro de série)', () => {
   it('API : une série renvoyée (numéro déjà reçu) n’est jamais recomptée, même après plus de 100 séries', async () => {
     const depot = creerDepotMemoire();
-    const url = await demarrer({ obtenirDepot: () => depot });
+    // 150 séries d'affilée : limites de requêtes levées (testées dans test/limiteur.test.js)
+    const url = await demarrer({ obtenirDepot: () => depot, limites: {} });
     const route = `${url}/api/profils/${PROFIL}/progression/addition`;
     for (let numero = 1; numero <= 150; numero += 1) {
       expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero } })).status).toBe(200);

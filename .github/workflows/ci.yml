@@ -79,9 +79,9 @@ jobs:
       - name: Historique Git
         run: gitleaks detect --source . --redact
 
-  # Protection de main sur GitHub (force push et suppression interdits) : contrôlée à chaque envoi sur main.
-  # Non protégée → avertissement visible dans le résumé de la CI, jusqu'à ce qu'un administrateur lance
-  # une fois ./scripts/proteger-branche-main.sh (le jeton de la CI n'a pas les droits pour l'appliquer).
+  # Protection de main sur GitHub (force push et suppression interdits) : contrôlée à chaque envoi sur main et
+  # appliquée automatiquement si le secret PROTECTION_ADMIN_TOKEN (jeton d'un administrateur, droit
+  # « Administration: write ») est défini. Sans ce secret → avertissement visible dans le résumé de la CI.
   protection-main:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -92,4 +92,5 @@ jobs:
       - name: Contrôle de la protection de main
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_TOKEN_ADMIN: ${{ secrets.PROTECTION_ADMIN_TOKEN }}
         run: bash scripts/proteger-branche-main.sh --verifier "$GITHUB_REPOSITORY" main

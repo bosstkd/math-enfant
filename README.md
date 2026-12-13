@@ -46,6 +46,8 @@ Ou tout vérifier d'un coup (tests + build) : `./devpilot-verify.sh`.
 
 Ne jamais publier le fichier `.env` : il est ignoré par Git et peut contenir des mots de passe.
 Seul le modèle `.env.example`, sans valeur sensible, est versionné.
+MongoDB est protégé par mot de passe dès le premier lancement : il est généré automatiquement dans le volume
+Docker `secrets-mongo`, sans rien renseigner.
 
 ## Documentation
 

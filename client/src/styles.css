@@ -362,11 +362,14 @@ body {
 }
 
 .niveau__etoile {
-  color: rgba(0, 0, 0, 0.15);
+  display: inline-flex;
+  filter: grayscale(1);
+  opacity: 0.25;
 }
 
 .niveau__etoile--pleine {
-  color: #ffbe0b;
+  filter: none;
+  opacity: 1;
 }
 
 .exercice__trophee {

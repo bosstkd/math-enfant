@@ -1,10 +1,12 @@
+import { profilDepuisCle } from '../../partage/profil.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
 import { creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
 import { COLLECTION_REGLAGES, cleParentValide, empreinteCle, operationsActivesValides, reglagesDepuis } from '../src/reglages.js';
 
-const PROFIL = '3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b';
-const AUTRE = '0a1b2c3d-4e5f-4a6b-9c8d-7e6f5a4b3c2d';
+// Profils dérivés de leur clé (partage/profil.js) : seule cette clé peut réserver le profil.
+const PROFIL = profilDepuisCle('a'.repeat(64));
+const AUTRE = profilDepuisCle('b'.repeat(64));
 const TOUTES = ['addition', 'soustraction', 'multiplication', 'division'];
 
 let serveur;
@@ -46,7 +48,7 @@ describe('API des réglages (opérations actives)', () => {
 
     const lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
     expect(lu.operationsActives).toEqual(['addition', 'division']);
-    const autre = await (await lire(`${url}/api/profils/${AUTRE}/reglages`)).json();
+    const autre = await (await lire(`${url}/api/profils/${AUTRE}/reglages`, AUTRE_CLE)).json();
     expect(autre.operationsActives).toEqual(TOUTES);
   });
 

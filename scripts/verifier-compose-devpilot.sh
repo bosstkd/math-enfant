@@ -4,8 +4,8 @@
 #   config valide → images construites → services sains (healthchecks, --wait) → accueil et script
 #   sous le préfixe /test/les-maths-en-jouant/ → configuration nginx générée (substitution API_*) et API relayée
 #   → écriture puis relecture dans MongoDB → API démarrée sans base : prête d'elle-même quand la base revient
-#   → authentification activée sur la base existante (scripts/activer-auth-mongo.sh, identifiants aléatoires
-#   jamais affichés) et progression relue après coup.
+#   → authentification MongoDB active par défaut (mot de passe généré, jamais affiché) ; base existante sans
+#   compte convertie automatiquement au redémarrage de mongo, progression relue après coup.
 # Usage : ./scripts/verifier-compose-devpilot.sh   (nécessite Docker et Docker Compose v2.17+ ; job CI « compose-devpilot »)
 # Conteneurs et volumes sont supprimés à la fin.
 set -euo pipefail
@@ -20,12 +20,13 @@ echec() { echo "ÉCHEC : $*" >&2; journaux; exit 1; }
 nettoyer() { dc down -v --remove-orphans >/dev/null 2>&1 || true; }
 trap nettoyer EXIT
 
-# Base d'abord sans authentification (un éventuel .env local est ignoré : l'environnement prime).
+# Configuration par défaut : compte « maths-en-jouant » et mot de passe généré par l'image mongo/
+# (un éventuel .env local est ignoré : l'environnement prime).
 export MONGO_INITDB_ROOT_USERNAME= MONGO_INITDB_ROOT_PASSWORD=
-# Profil de test (UUID et clé du profil aléatoires), écrit à l'étape 5 puis relu aux étapes 6 et 7.
-PROFIL=$(cat /proc/sys/kernel/random/uuid 2>/dev/null || uuidgen | tr 'A-Z' 'a-z')
+# Clé du profil aléatoire ; le profil (UUID dérivé de la clé, partage/profil.js) est calculé à l'étape 5.
 CLE=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
-export PROFIL CLE
+PROFIL=
+export CLE
 
 # Attend que l'API annonce la base connectée (via nginx), jusqu'à $1 secondes.
 attendre_base() {
@@ -62,6 +63,12 @@ sante=$(dans_web /api/sante) || echec "API injoignable via nginx"
 grep -q '"base":"connectee"' <<<"$sante" || echec "base indisponible ($sante)"
 
 echo "5/7 Progression enregistrée dans MongoDB puis relue (via nginx)"
+# Profil dérivé de la clé, calculé par le code embarqué dans l'image api (seule cette clé peut le réserver).
+PROFIL=$(dc exec -T -e "CLE=$CLE" api node --input-type=module -e '
+import { profilDepuisCle } from "/app/partage/profil.js";
+console.log(profilDepuisCle(process.env.CLE));
+' | tr -d '\r') || echec "profil dérivé de la clé non calculé"
+[[ "$PROFIL" =~ ^[0-9a-f-]{36}$ ]] || echec "profil dérivé de la clé illisible ($PROFIL)"
 dc exec -T -e "PROFIL=$PROFIL" -e "CLE=$CLE" api node --input-type=module -e '
 const url = `http://web:8080/api/profils/${process.env.PROFIL}/progression`;
 const cle = { "X-Cle-Parent": process.env.CLE }; // clé du profil (exigée par l API)
@@ -95,14 +102,21 @@ dc start mongo >/dev/null || echec "redémarrage de mongo impossible"
 attendre_base 120 || echec "API restée non prête après le retour de la base"
 relire || echec "progression perdue après le retour de la base"
 
-echo "7/7 Authentification activée sur la base existante (scripts/activer-auth-mongo.sh)"
-MONGO_INITDB_ROOT_USERNAME=verification
-MONGO_INITDB_ROOT_PASSWORD=$(od -An -tx1 -N24 /dev/urandom | tr -d ' \n')
-export MONGO_INITDB_ROOT_USERNAME MONGO_INITDB_ROOT_PASSWORD
-./scripts/activer-auth-mongo.sh -p "$projet" -f "$fichier" >&2 || echec "activation de l'authentification"
-attendre_base 120 || echec "API sans base après activation de l'authentification"
+echo "7/7 Authentification MongoDB active par défaut ; base existante sans compte convertie au redémarrage"
 dc exec -T mongo mongosh --quiet --eval 'db.getSiblingDB("maths-en-jouant").progressions.countDocuments()' >/dev/null 2>&1 &&
-  echec "MongoDB accepte encore les requêtes sans identifiants"
-relire || echec "progression perdue après activation de l'authentification"
+  echec "MongoDB accepte des requêtes sans identifiants"
+dc exec -T api test -s /secrets/mongo-motdepasse || echec "mot de passe généré absent du volume secrets-mongo"
+# Base existante sans compte (comme une base créée avant l'authentification) : compte supprimé puis mongo
+# redémarré → le compte est recréé automatiquement (mongo/demarrer-mongo.sh), l'API se reconnecte seule.
+dc exec -T mongo mongosh admin --quiet --eval '
+const utilisateur = process.env.MONGO_INITDB_ROOT_USERNAME;
+db.auth(utilisateur, require("fs").readFileSync("/secrets/mongo-motdepasse", "utf8").trim());
+db.dropUser(utilisateur);
+' >/dev/null || echec "suppression du compte MongoDB impossible"
+dc restart mongo >/dev/null || echec "redémarrage de mongo impossible"
+attendre_base 120 || echec "API sans base après conversion de la base existante"
+dc exec -T mongo mongosh --quiet --eval 'db.getSiblingDB("maths-en-jouant").progressions.countDocuments()' >/dev/null 2>&1 &&
+  echec "MongoDB accepte des requêtes sans identifiants après conversion"
+relire || echec "progression perdue après conversion de la base existante"
 
 echo "OK : environnement DevPilot construit, services sains, interface sous $prefixe/, nginx, API, reconnexion et authentification MongoDB opérationnels."

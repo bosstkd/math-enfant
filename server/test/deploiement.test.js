@@ -1,6 +1,8 @@
 // Déploiement Docker Compose : port de l'API paramétrable de bout en bout et identifiants MongoDB partagés.
-import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
@@ -60,12 +62,17 @@ describe.each(COMPOSE)('%s', (fichier) => {
     expect(contenu).not.toMatch(/PORT: "3000"/);
   });
 
-  it('les identifiants MongoDB sont partagés par « mongo » et « api »', () => {
+  it('les identifiants MongoDB sont partagés par « mongo » et « api » (mot de passe généré dans secrets-mongo)', () => {
     for (const nom of ['mongo', 'api']) {
       const bloc = service(contenu, nom);
-      expect(bloc, nom).toMatch(/^\s+MONGO_INITDB_ROOT_USERNAME: \$\{MONGO_INITDB_ROOT_USERNAME:-\}$/m);
+      expect(bloc, nom).toMatch(/^\s+MONGO_INITDB_ROOT_USERNAME: \$\{MONGO_INITDB_ROOT_USERNAME:-maths-en-jouant\}$/m);
       expect(bloc, nom).toMatch(/^\s+MONGO_INITDB_ROOT_PASSWORD: \$\{MONGO_INITDB_ROOT_PASSWORD:-\}$/m);
+      expect(bloc, nom).toMatch(/^\s+MONGO_INITDB_ROOT_PASSWORD_FILE: \/secrets\/mongo-motdepasse$/m);
     }
+    const { services } = parse(contenu);
+    expect(services.mongo.volumes).toContain('secrets-mongo:/secrets');
+    expect(services.api.volumes).toEqual(['secrets-mongo:/secrets:ro']); // lecture seule côté API
+    expect(services.web.volumes).toBeUndefined(); // le service exposé n'a pas accès au secret
   });
 
   it('MongoDB n’est pas publié hors du réseau Compose', () => {
@@ -84,10 +91,11 @@ describe('vite (développement)', () => {
 describe.each(COMPOSE)('%s : healthchecks et ordre de démarrage', (fichier) => {
   const { services, volumes } = parse(lire(fichier));
 
-  it('le YAML décrit web, api et mongo, avec un volume nommé pour les données', () => {
+  it('le YAML décrit web, api et mongo, avec des volumes nommés pour les données et le mot de passe généré', () => {
     expect(Object.keys(services).sort()).toEqual(['api', 'mongo', 'web']);
-    expect(services.mongo.volumes).toEqual(['donnees-mongo:/data/db']);
+    expect(services.mongo.volumes).toEqual(['donnees-mongo:/data/db', 'secrets-mongo:/secrets']);
     expect(volumes).toHaveProperty('donnees-mongo');
+    expect(volumes).toHaveProperty('secrets-mongo');
   });
 
   it.each([
@@ -161,14 +169,18 @@ describe('Dockerfiles et contrôles de santé', () => {
 // Une seule version majeure de MongoDB : production (Compose), CI et mongod temporaire des tests locaux.
 // Seule exception : processeur sans AVX (MongoDB ≥ 5 impossible) → 4.4, signalée par le test d'intégration.
 describe('Version de MongoDB alignée sur la production', () => {
-  it('source unique : image mongo:<majeure> de docker-compose.devpilot.yml (8)', () => {
+  it('source unique : FROM mongo:<majeure> de mongo/Dockerfile (8), construite par les deux fichiers Compose', () => {
     expect(majeureMongoProduction()).toBe(8);
+    for (const fichier of COMPOSE) {
+      const { services } = parse(lire(fichier));
+      expect(services.mongo.build, fichier).toEqual({ context: '.', dockerfile: 'mongo/Dockerfile' });
+      expect(services.mongo.image, fichier).toBeUndefined();
+    }
     expect(majeureImage('mongo:8.0.4')).toBe(8);
     expect(majeureImage('mongo:latest')).toBeNull();
   });
 
-  it('docker-compose.yml et le service de la CI utilisent la même majeure', () => {
-    expect(majeureImage(parse(lire('docker-compose.yml')).services.mongo.image)).toBe(majeureMongoProduction());
+  it('le service MongoDB de la CI utilise la même majeure', () => {
     const ci = parse(lire('.github/workflows/ci.yml'));
     const services = Object.values(ci.jobs).flatMap((j) => Object.values(j.services ?? {}));
     expect(services.length).toBeGreaterThan(0);
@@ -181,5 +193,62 @@ describe('Version de MongoDB alignée sur la production', () => {
     expect(Number(DEFAULT_VERSION.split('.')[0])).toBe(majeureMongoProduction());
     // preparer-mongodb.sh ne fixe une autre version que sans AVX
     expect(lire('scripts/preparer-mongodb.sh')).toMatch(/grep -qw avx "\$cpuinfo".*exit 0/);
+  });
+});
+
+// Images Docker sans Docker : les COPY des Dockerfiles sont rejoués dans un dossier temporaire (disposition
+// exacte de l'image), puis Node importe réellement chaque module de l'API depuis cette disposition. Une copie
+// oubliée (ex. partage/) ou un chemin relatif faux échoue ici, avant la construction réelle (CI, DevPilot).
+describe('Images Docker rejouées sans Docker (disposition des fichiers)', () => {
+  const ignores = lire('.dockerignore').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  const exclu = (chemin) => ignores.some((motif) => {
+    const m = motif.replace(/^\*\*\//, '');
+    return chemin === m || chemin.startsWith(`${m}/`) || chemin.split('/').includes(m);
+  });
+  // Instructions COPY (sans --from) de la dernière étape, avec le WORKDIR en vigueur.
+  function copiesEtapeFinale(dockerfile) {
+    const etapes = lire(dockerfile).split(/^FROM .*$/m);
+    let workdir = '/';
+    return etapes.at(-1).split('\n').flatMap((ligne) => {
+      const w = /^WORKDIR (\S+)$/.exec(ligne);
+      if (w) workdir = w[1];
+      const c = /^COPY (?!--from)(\S+) (\S+)$/.exec(ligne);
+      if (!c) return [];
+      let destination = c[2].startsWith('/') ? c[2] : join(workdir, c[2]);
+      if (/(^\.|\/)$/.test(c[2])) destination = join(destination, basename(c[1])); // « COPY fichier ./ »
+      return [{ source: c[1], destination }];
+    });
+  }
+
+  it.each(['client/Dockerfile', 'server/Dockerfile', 'mongo/Dockerfile'])('%s : chaque source copiée existe dans le contexte (racine) et n’est pas exclue', (dockerfile) => {
+    const sources = [...lire(dockerfile).matchAll(/^COPY (?!--from)(\S+) \S+$/gm)].map((m) => m[1]);
+    expect(sources.length).toBeGreaterThan(0);
+    for (const source of sources) {
+      expect(existsSync(join(racine, source)), source).toBe(true);
+      expect(exclu(source), source).toBe(false);
+    }
+  });
+
+  it('image api : tous les modules se chargent depuis la disposition de l’image (partage/ compris)', () => {
+    const image = mkdtempSync(join(tmpdir(), 'image-api-'));
+    try {
+      for (const { source, destination } of copiesEtapeFinale('server/Dockerfile')) {
+        cpSync(join(racine, source), join(image, destination), { recursive: true });
+      }
+      // node_modules : étape « deps » (npm ci --omit=dev) → dépendances installées localement
+      symlinkSync(join(racine, 'server', 'node_modules'), join(image, 'app/server/node_modules'), 'dir');
+      const src = join(image, 'app/server/src');
+      const modules = readdirSync(src).filter((f) => f.endsWith('.js') && !['index.js', 'verifierSante.js'].includes(f));
+      expect(modules).toEqual(expect.arrayContaining(['app.js', 'limiteur.js', 'progression.js']));
+      const code = modules.map((m) => `await import(${JSON.stringify(join(src, m))});`).join('\n');
+      const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', cwd: join(image, 'app/server') });
+      expect(r.status, r.stderr).toBe(0);
+      for (const point of ['index.js', 'verifierSante.js']) {
+        expect(spawnSync(process.execPath, ['--check', join(src, point)]).status, point).toBe(0);
+      }
+      expect(existsSync(join(image, 'app/partage/profil.js'))).toBe(true);
+    } finally {
+      rmSync(image, { recursive: true, force: true });
+    }
   });
 });
