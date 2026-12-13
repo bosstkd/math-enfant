@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { majeureImage, majeureMongoProduction } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -154,5 +155,31 @@ describe('Dockerfiles et contrôles de santé', () => {
 
   it('l’image web est basée sur nginx alpine (wget de busybox disponible pour le healthcheck)', () => {
     expect(lire('client/Dockerfile')).toMatch(/^FROM nginx:[\d.]+-alpine$/m);
+  });
+});
+
+// Une seule version majeure de MongoDB : production (Compose), CI et mongod temporaire des tests locaux.
+// Seule exception : processeur sans AVX (MongoDB ≥ 5 impossible) → 4.4, signalée par le test d'intégration.
+describe('Version de MongoDB alignée sur la production', () => {
+  it('source unique : image mongo:<majeure> de docker-compose.devpilot.yml (8)', () => {
+    expect(majeureMongoProduction()).toBe(8);
+    expect(majeureImage('mongo:8.0.4')).toBe(8);
+    expect(majeureImage('mongo:latest')).toBeNull();
+  });
+
+  it('docker-compose.yml et le service de la CI utilisent la même majeure', () => {
+    expect(majeureImage(parse(lire('docker-compose.yml')).services.mongo.image)).toBe(majeureMongoProduction());
+    const ci = parse(lire('.github/workflows/ci.yml'));
+    const services = Object.values(ci.jobs).flatMap((j) => Object.values(j.services ?? {}));
+    expect(services.length).toBeGreaterThan(0);
+    for (const s of services) expect(majeureImage(s.image)).toBe(majeureMongoProduction());
+    expect(lire('.github/workflows/ci.yml')).toMatch(/MONGO_VERSION_OBLIGATOIRE: \$\{\{ matrix\.module == 'server' && '1'/);
+  });
+
+  it('tests locaux (processeur avec AVX) : mongod temporaire par défaut de la même majeure', async () => {
+    const { DEFAULT_VERSION } = await import('mongodb-memory-server-core/lib/util/resolveConfig.js');
+    expect(Number(DEFAULT_VERSION.split('.')[0])).toBe(majeureMongoProduction());
+    // preparer-mongodb.sh ne fixe une autre version que sans AVX
+    expect(lire('scripts/preparer-mongodb.sh')).toMatch(/grep -qw avx "\$cpuinfo".*exit 0/);
   });
 });

@@ -334,7 +334,8 @@ describe('Petite boutique — division (partage)', () => {
     expect(MESSAGES_ENCOURAGEMENT.some((m) => within(correction).queryByText(m))).toBe(true);
     expect(screen.getByText(/fais des parts égales !$/)).toBeInTheDocument();
     expect(screen.getByTestId('solution')).toHaveTextContent(`${total} ÷ ${enfants} = ?`);
-    expect(screen.getAllByTestId('groupe')).toHaveLength(enfants);
+    // Indice : le total encore à partager (un seul tas), jamais les parts déjà faites (elles donnent le résultat).
+    expect(screen.getAllByTestId('groupe')).toHaveLength(1);
     expect(container.textContent).not.toMatch(MOTS_NEGATIFS);
     await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
     expect(partage().total).toBe(total);
@@ -342,6 +343,7 @@ describe('Petite boutique — division (partage)', () => {
     await utilisateur.click(screen.getByRole('button', { name: 'Solution' }));
     expect(screen.getByText(new RegExp(`entre ${enfants} enfants : ${chacun}( €)? chacun\\.$`))).toBeInTheDocument();
     expect(screen.getByTestId('solution')).toHaveTextContent(`${total} ÷ ${enfants} = ${chacun}`);
+    expect(screen.getAllByTestId('groupe')).toHaveLength(enfants);
   });
 
   it('série de 5 partages réussis : niveau 2 de la division enregistré ; niveau 3 : ≤ 100 €', async () => {

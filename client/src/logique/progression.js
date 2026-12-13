@@ -1,9 +1,9 @@
 // Règle de passage de niveau (logique pure, sans React).
 // Une série compte les calculs réussis du premier coup (« Réessayer » ne change pas le bilan).
+// Seuil et niveaux : source unique partagée avec le serveur (partage/niveaux.js, revérifiée par `niveauRetenu`).
+import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresSerie, serieReussie } from '../../../partage/niveaux.js';
 
-export const NIVEAU_MIN = 1;
-export const NIVEAU_MAX = 3;
-export const SEUIL_MONTEE = 4; // ≥ 4 bonnes réponses sur 5 : niveau suivant
+export { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE };
 export const SEUIL_REJOUER = 2; // ≤ 2 bonnes réponses sur 5 : on propose de rejouer le même niveau
 
 // Ramène une valeur quelconque à un niveau valide (1 par défaut).
@@ -18,9 +18,9 @@ export function niveauValide(valeur) {
 //         'continue' (3 sur 5 : même niveau), 'rejouer' (≤ 2 : rejouer le même niveau).
 export function bilanSerie(niveau, bonnes) {
   const actuel = niveauValide(niveau);
-  if (bonnes >= SEUIL_MONTEE) {
-    return actuel < NIVEAU_MAX ? { niveau: actuel + 1, issue: 'monte' } : { niveau: actuel, issue: 'sommet' };
-  }
+  const suivant = niveauApresSerie(actuel, bonnes);
+  if (suivant > actuel) return { niveau: suivant, issue: 'monte' };
+  if (serieReussie(bonnes)) return { niveau: actuel, issue: 'sommet' };
   if (bonnes <= SEUIL_REJOUER) return { niveau: actuel, issue: 'rejouer' };
   return { niveau: actuel, issue: 'continue' };
 }
@@ -45,7 +45,6 @@ export const BOUTONS_FIN = {
 // 'acquise' si la dernière série est réussie à 4 sur 5 ou plus, 'a-revoir' sinon, 'a-decouvrir' si jamais jouée.
 // Seule source de cette règle : l'API renvoie les séries brutes (`series`), jamais d'état de notion calculé.
 export const SEUIL_ACQUISE = SEUIL_MONTEE;
-export const TAILLE_SERIE = 5;
 
 export function etatNotion(serie) {
   if (!serie) return 'a-decouvrir';

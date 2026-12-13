@@ -1,10 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
+import * as regleCommune from '../../partage/niveaux.js';
+import { bilanSerie as clientBilan } from '../../client/src/logique/progression.js';
 import {
   COLLECTION,
   creerDepotMemoire,
   creerDepotMongo,
+  etapeNiveau,
   niveauRetenu,
   niveauxParOperation,
   progressionParOperation,
@@ -18,6 +21,32 @@ const DEFAUT = { addition: 1, soustraction: 1, multiplication: 1, division: 1, d
 const SANS_SERIE = { addition: null, soustraction: null, multiplication: null, division: null, dizaines: null };
 const ZERO = { bonnes: 0, exercices: 0 };
 const SANS_TOTAUX = { addition: ZERO, soustraction: ZERO, multiplication: ZERO, division: ZERO, dizaines: ZERO };
+
+// Champs écrits par une mise à jour par pipeline (étapes $set fusionnées).
+const champs = (etapes) => Object.assign({}, ...etapes.map((e) => e.$set));
+
+// Mini-évaluateur des expressions d'agrégation utilisées par le dépôt MongoDB (sans base) : permet de vérifier
+// que la règle exprimée pour MongoDB (`etapeNiveau`) donne exactement `niveauRetenu`. La vraie base la rejoue
+// dans test/mongo.integration.test.js.
+function evaluer(expr, doc, vars = {}) {
+  if (typeof expr === 'string' && expr.startsWith('$$')) return vars[expr.slice(2)];
+  if (typeof expr === 'string' && expr.startsWith('$')) return expr.slice(1).split('.').reduce((o, k) => o?.[k], doc);
+  if (Array.isArray(expr)) return expr.map((e) => evaluer(e, doc, vars));
+  if (expr === null || typeof expr !== 'object' || expr instanceof Date) return expr;
+  const [[op, args]] = Object.entries(expr);
+  const v = (e) => evaluer(e, doc, vars);
+  switch (op) {
+    case '$literal': return args;
+    case '$cond': return v(args[0]) ? v(args[1]) : v(args[2]);
+    case '$in': return v(args[1]).includes(v(args[0]));
+    case '$lte': return v(args[0]) <= v(args[1]);
+    case '$max': return Math.max(...args.map(v));
+    case '$add': return args.map(v).reduce((a, b) => a + b, 0);
+    case '$ifNull': return v(args[0]) ?? v(args[1]);
+    case '$let': return evaluer(args.in, doc, { ...vars, ...Object.fromEntries(Object.entries(args.vars).map(([k, e]) => [k, v(e)])) });
+    default: throw new Error(`opérateur non simulé : ${op}`);
+  }
+}
 
 let serveur;
 async function demarrer(options) {
@@ -197,7 +226,7 @@ describe('Modèle MongoDB de progression', () => {
       createIndex: vi.fn(async () => 'index'),
       find: vi.fn(() => ({ toArray: async () => documents })),
       findOne: vi.fn(async () => existant),
-      findOneAndUpdate: vi.fn(async (_filtre, maj) => ({ niveau: maj.$max.niveau })),
+      findOneAndUpdate: vi.fn(async (_filtre, etapes) => ({ niveau: evaluer(etapes[0].$set.niveau, existant ?? {}) })),
     };
   }
   const fausseBase = (collection) => ({ collection: vi.fn(() => collection) });
@@ -211,54 +240,58 @@ describe('Modèle MongoDB de progression', () => {
     expect(col.createIndex).toHaveBeenCalledWith({ profilId: 1, operation: 1 }, { unique: true });
   });
 
-  it('enregistrer : lit le niveau enregistré puis upsert avec $max du niveau justifié', async () => {
+  it('enregistrer : une seule requête atomique (pipeline), sans lecture préalable du niveau', async () => {
     const col = fausseCollection([], { niveau: 2 });
     const niveau = await creerDepotMongo(fausseBase(col)).enregistrer(PROFIL, 'addition', 3);
     expect(niveau).toBe(2); // sans série : pas de montée
-    expect(col.findOne.mock.calls[0][0]).toEqual({ profilId: PROFIL, operation: 'addition' });
-    const [filtre, maj, options] = col.findOneAndUpdate.mock.calls[0];
+    expect(col.findOne).not.toHaveBeenCalled();
+    expect(col.findOneAndUpdate).toHaveBeenCalledTimes(1);
+    const [filtre, etapes, options] = col.findOneAndUpdate.mock.calls[0];
     expect(filtre).toEqual({ profilId: PROFIL, operation: 'addition' });
-    expect(maj.$max).toEqual({ niveau: 2 });
-    expect(maj.$set.misAJourLe).toBeInstanceOf(Date);
-    expect(maj.$setOnInsert.creeLe).toBeInstanceOf(Date);
-    expect(options).toEqual({ upsert: true, returnDocument: 'after' });
-    expect(maj.$set.derniereSerie).toBeUndefined();
+    expect(Array.isArray(etapes)).toBe(true);
+    expect(etapes[0]).toEqual(etapeNiveau(3, undefined));
+    const set = champs(etapes);
+    expect(set.misAJourLe.$literal).toBeInstanceOf(Date);
+    expect(set.creeLe.$ifNull[0]).toBe('$creeLe');
+    expect(options).toEqual({ upsert: true, returnDocument: 'after', projection: { _id: 0, niveau: 1 } });
+    expect(set.derniereSerie).toBeUndefined();
   });
 
-  it('enregistrer avec série : $set de la dernière série datée', async () => {
+  it('enregistrer avec série : dernière série datée, cumul ajouté par la base', async () => {
     const col = fausseCollection();
-    await creerDepotMongo(fausseBase(col)).enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4 });
-    const [, maj] = col.findOneAndUpdate.mock.calls[0];
-    expect(maj.$max).toEqual({ niveau: 2 });
-    expect(maj.$set.derniereSerie).toMatchObject({ niveau: 1, bonnes: 4 });
-    expect(maj.$set.derniereSerie.le).toBeInstanceOf(Date);
-    expect(maj.$inc).toEqual({ 'totaux.bonnes': 4, 'totaux.exercices': 5 });
+    expect(await creerDepotMongo(fausseBase(col)).enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4 })).toBe(2);
+    const [, etapes] = col.findOneAndUpdate.mock.calls[0];
+    const set = champs(etapes);
+    expect(set.derniereSerie.$literal).toMatchObject({ niveau: 1, bonnes: 4 });
+    expect(set.derniereSerie.$literal.le).toBeInstanceOf(Date);
+    expect(evaluer(set['totaux.bonnes'], { totaux: { bonnes: 10, exercices: 15 } })).toBe(14);
+    expect(evaluer(set['totaux.exercices'], {})).toBe(5);
   });
 
-  it('enregistrer avec série identifiée : filtre $ne + $push borné ; doublon → niveau seul', async () => {
+  it('enregistrer avec série identifiée : filtre $ne + identifiants bornés ; doublon → niveau seul', async () => {
     const col = fausseCollection();
     const ID = '11111111-2222-4333-8444-555555555555';
     const depot = creerDepotMongo(fausseBase(col));
     await depot.enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4, id: ID });
-    const [filtre, maj] = col.findOneAndUpdate.mock.calls[0];
+    const [filtre, etapes] = col.findOneAndUpdate.mock.calls[0];
     expect(filtre).toEqual({ profilId: PROFIL, operation: 'addition', idsSeries: { $ne: ID } });
-    expect(maj.$push).toEqual({ idsSeries: { $each: [ID], $slice: -100 } });
-    expect(maj.$inc).toEqual({ 'totaux.bonnes': 4, 'totaux.exercices': 5 });
+    expect(champs(etapes).idsSeries).toEqual({ $slice: [{ $concatArrays: [{ $ifNull: ['$idsSeries', []] }, [ID]] }, -100] });
 
-    col.findOne.mockResolvedValue({ niveau: 2 });
     col.findOneAndUpdate.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }));
+    col.findOneAndUpdate.mockResolvedValueOnce({ niveau: 3 });
     expect(await depot.enregistrer(PROFIL, 'addition', 3, { niveau: 2, bonnes: 4, id: ID })).toBe(3);
-    const [filtre2, maj2] = col.findOneAndUpdate.mock.calls[2];
+    const [filtre2, etapes2] = col.findOneAndUpdate.mock.calls[2];
     expect(filtre2).toEqual({ profilId: PROFIL, operation: 'addition' });
-    expect(maj2.$max).toEqual({ niveau: 3 });
-    expect(maj2.$inc).toBeUndefined();
-    expect(maj2.$set.derniereSerie).toBeUndefined();
+    expect(etapes2[0]).toEqual(etapeNiveau(3, { niveau: 2, bonnes: 4 }));
+    expect(evaluer(etapes2[0].$set.niveau, { niveau: 2 })).toBe(3);
+    expect(champs(etapes2)['totaux.bonnes']).toBeUndefined();
+    expect(champs(etapes2).derniereSerie).toBeUndefined();
   });
 
   it('enregistrer sans série : aucun cumul', async () => {
     const col = fausseCollection();
     await creerDepotMongo(fausseBase(col)).enregistrer(PROFIL, 'addition', 2);
-    expect(col.findOneAndUpdate.mock.calls[0][1].$inc).toBeUndefined();
+    expect(champs(col.findOneAndUpdate.mock.calls[0][1])['totaux.bonnes']).toBeUndefined();
   });
 
   it('progressionParOperation : totaux valides gardés, incohérents ignorés', () => {
@@ -301,6 +334,46 @@ describe('Modèle MongoDB de progression', () => {
     for (const texte of sources) {
       expect(texte).not.toMatch(/'acquise'|'a-revoir'|'a-decouvrir'|SEUIL_ACQUISE/);
     }
+  });
+
+  it('règle de passage de niveau : source unique partage/niveaux.js, aucune copie du seuil côté serveur ni client', async () => {
+    const serveur = await import('../src/progression.js');
+    const client = await import('../../client/src/logique/progression.js');
+    for (const nom of ['NIVEAU_MIN', 'NIVEAU_MAX', 'SEUIL_MONTEE', 'TAILLE_SERIE']) {
+      expect(serveur[nom], nom).toBe(regleCommune[nom]);
+      expect(client[nom], nom).toBe(regleCommune[nom]);
+    }
+    // Aucune redéclaration du seuil ni comparaison écrite en dur (« >= 4 ») dans le client ou le serveur.
+    const fichiers = [
+      ['server/src/progression.js', readFileSync(new URL('../src/progression.js', import.meta.url), 'utf8')],
+      ['client/src/logique/progression.js', readFileSync(new URL('../../client/src/logique/progression.js', import.meta.url), 'utf8')],
+    ];
+    for (const [nom, texte] of fichiers) {
+      expect(texte, nom).not.toMatch(/(SEUIL_MONTEE|NIVEAU_MAX|NIVEAU_MIN|TAILLE_SERIE)\s*=\s*\d/);
+      expect(texte, nom).not.toMatch(/bonnes\s*>=\s*[1-9]/);
+      expect(texte, nom).toContain('partage/niveaux.js');
+    }
+  });
+
+  it('client (bilanSerie) et serveur (niveauRetenu) appliquent la même règle, pour toute série', () => {
+    for (let niveau = 1; niveau <= 3; niveau += 1) {
+      for (let bonnes = 0; bonnes <= 5; bonnes += 1) {
+        const attendu = clientBilan(niveau, bonnes).niveau;
+        expect(niveauRetenu(niveau, attendu, { niveau, bonnes }), `${niveau}/${bonnes}`).toBe(attendu);
+        expect(regleCommune.niveauApresSerie(niveau, bonnes)).toBe(attendu);
+      }
+    }
+  });
+
+  it('règle exprimée pour MongoDB (etapeNiveau) = niveauRetenu, pour tout niveau enregistré, demandé et série', () => {
+    for (const stocke of [undefined, 1, 2, 3, 9])
+      for (let demande = 1; demande <= 3; demande += 1)
+        for (const serie of [undefined, ...[1, 2, 3].flatMap((niveau) => [0, 3, 4, 5].map((bonnes) => ({ niveau, bonnes })))]) {
+          const doc = stocke === undefined ? {} : { niveau: stocke };
+          expect(evaluer(etapeNiveau(demande, serie).$set.niveau, doc), JSON.stringify({ stocke, demande, serie })).toBe(
+            niveauRetenu(stocke, demande, serie),
+          );
+        }
   });
 
   it('niveauRetenu : seule une série ≥ 4/5 jouée au niveau atteint débloque le suivant', () => {
@@ -357,25 +430,24 @@ describe('Anti-doublon exact et sans borne (numéro de série)', () => {
   });
 
   it('MongoDB : filtre dernierNumero $lt + $set, aucun tableau d’identifiants ; doublon → niveau seul', async () => {
-    const col = {
-      findOne: vi.fn(async () => null),
-      findOneAndUpdate: vi.fn(async (_f, maj) => ({ niveau: maj.$max.niveau })),
-    };
+    const col = { findOneAndUpdate: vi.fn(async (_f, etapes) => ({ niveau: evaluer(etapes[0].$set.niveau, {}) })) };
     const depot = creerDepotMongo({ collection: () => col });
     await depot.enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4, numero: 7, cumul: { bonnes: 2, exercices: 5 } });
-    const [filtre, maj] = col.findOneAndUpdate.mock.calls[0];
+    const [filtre, etapes] = col.findOneAndUpdate.mock.calls[0];
     expect(filtre).toEqual({
       profilId: PROFIL,
       operation: 'addition',
       $or: [{ dernierNumero: { $exists: false } }, { dernierNumero: { $lt: 7 } }],
     });
-    expect(maj.$set.dernierNumero).toBe(7);
-    expect(maj.$push).toBeUndefined();
-    expect(maj.$inc).toEqual({ 'totaux.bonnes': 6, 'totaux.exercices': 10 });
+    const set = champs(etapes);
+    expect(set.dernierNumero).toEqual({ $literal: 7 });
+    expect(set.idsSeries).toBeUndefined();
+    expect(evaluer(set['totaux.bonnes'], {})).toBe(6);
+    expect(evaluer(set['totaux.exercices'], {})).toBe(10);
 
     col.findOneAndUpdate.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }));
     expect(await depot.enregistrer(PROFIL, 'addition', 2, { niveau: 1, bonnes: 4, numero: 7 })).toBe(2);
-    expect(col.findOneAndUpdate.mock.calls[2][1].$inc).toBeUndefined();
+    expect(champs(col.findOneAndUpdate.mock.calls[2][1])['totaux.bonnes']).toBeUndefined();
   });
 });
 
@@ -401,9 +473,9 @@ describe('Date de la série : celle où elle a été jouée', () => {
   });
 
   it('MongoDB : derniereSerie.le = date de jeu envoyée', async () => {
-    const col = { findOne: vi.fn(async () => null), findOneAndUpdate: vi.fn(async (_f, maj) => ({ niveau: maj.$max.niveau })) };
+    const col = { findOneAndUpdate: vi.fn(async () => ({ niveau: 1 })) };
     await creerDepotMongo({ collection: () => col }).enregistrer(PROFIL, 'addition', 1, { niveau: 1, bonnes: 1, le: '2026-12-01T09:00:00.000Z' });
-    expect(col.findOneAndUpdate.mock.calls[0][1].$set.derniereSerie.le.toISOString()).toBe('2026-12-01T09:00:00.000Z');
+    expect(champs(col.findOneAndUpdate.mock.calls[0][1]).derniereSerie.$literal.le.toISOString()).toBe('2026-12-01T09:00:00.000Z');
   });
 
   it('serieValide : champs facultatifs numero, le, cumul', () => {

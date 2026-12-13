@@ -34,6 +34,20 @@ describe('Composant Feedback', () => {
     expect(screen.queryByRole('button', { name: 'Suivant' })).toBeNull();
   });
 
+  it('division : l’indice montre les objets à partager (un seul tas), les groupes faits seulement avec la solution', async () => {
+    render(<Feedback exercice={{ operation: 'division', a: 12, b: 3, resultat: 4 }} correcte={false} aleatoire={() => 0} />);
+    const indice = screen.getByRole('img', { name: 'Partage 12 en 3 groupes pareils !' });
+    const tas = within(indice).getAllByTestId('groupe');
+    expect(tas).toHaveLength(1);
+    // 12 = un paquet de 10 + 2 bonbons : aucun groupe de 4 à compter
+    expect(tas[0].querySelectorAll('.illustration__paquet[data-valeur="10"]')).toHaveLength(1);
+    expect(tas[0].querySelectorAll('.illustration__objet')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('button', { name: 'Solution' }));
+    const solution = screen.getByRole('img', { name: '12 ÷ 3 = 4' });
+    const groupes = within(solution).getAllByTestId('groupe');
+    expect(groupes.map((g) => g.children.length)).toEqual([4, 4, 4]);
+  });
+
   it('« Solution » révèle le résultat et l’explication complète, puis « Suivant »', async () => {
     const onSuivant = vi.fn();
     render(<Feedback exercice={addition} correcte={false} onSuivant={onSuivant} />);

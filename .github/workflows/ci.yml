@@ -31,6 +31,7 @@ jobs:
         env:
           MONGODB_URI_TEST: ${{ matrix.module == 'server' && 'mongodb://127.0.0.1:27017/maths-en-jouant-test' || '' }}
           MONGO_OBLIGATOIRE: ${{ matrix.module == 'server' && '1' || '0' }}
+          MONGO_VERSION_OBLIGATOIRE: ${{ matrix.module == 'server' && '1' || '0' }}
       - if: matrix.module == 'client'
         run: npm run build
       # Tests dans de vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS) :

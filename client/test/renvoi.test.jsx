@@ -1,9 +1,12 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CLE_ENVOIS, enregistrerNiveau, envoisEnAttente } from '../src/services/progression.js';
 import { enregistrerOperationsActives, reglagesEnAttente } from '../src/services/reglages.js';
-import { demarrerRenvoiAutomatique, relancerEnvois } from '../src/services/renvoi.js';
+import { DELAIS_RENVOI_MS, delaiRenvoi, demarrerRenvoiAutomatique, relancerEnvois } from '../src/services/renvoi.js';
 import { rendreApp } from './rendu.jsx';
 
 const ok = () => Promise.resolve(new Response('{"version":1}', { status: 200 }));
@@ -84,16 +87,143 @@ describe('Renvoi automatique des enregistrements en attente', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('sans minuterie : aucun setTimeout/setInterval', async () => {
-    await serieHorsLigne();
+  it('rien en attente : aucune minuterie posée', async () => {
     const minuteries = [vi.spyOn(globalThis, 'setTimeout'), vi.spyOn(globalThis, 'setInterval')];
     arreter = demarrerRenvoiAutomatique();
-    window.dispatchEvent(new Event('online'));
     await relancerEnvois();
     for (const m of minuteries) {
       expect(m).not.toHaveBeenCalled();
       m.mockRestore();
     }
+  });
+});
+
+// Minuterie simulée : les essais planifiés sont déclenchés à la main.
+function fausseMinuterie() {
+  const planifies = new Map();
+  let prochain = 1;
+  return {
+    planifies,
+    planifier: vi.fn((fn, ms) => {
+      planifies.set(prochain, { fn, ms });
+      return prochain++;
+    }),
+    annuler: vi.fn((id) => planifies.delete(id)),
+    delais: () => [...planifies.values()].map((p) => p.ms),
+    async declencher() {
+      const [[id, { fn }]] = planifies;
+      planifies.delete(id);
+      await fn();
+    },
+  };
+}
+
+const enPanne = () => Promise.resolve(new Response('', { status: 503 }));
+
+describe('Renvoi périodique (serveur en panne, réseau présent, même écran)', () => {
+  it('seule minuterie de l’application : dans services/renvoi.js (aucune dans les écrans ni les exercices)', () => {
+    const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+    const avecMinuterie = readdirSync(src, { recursive: true })
+      .filter((f) => /\.(js|jsx)$/.test(f))
+      .filter((f) => /\b(setTimeout|setInterval|requestAnimationFrame)\b/.test(readFileSync(join(src, f), 'utf8')))
+      .map((f) => f.replaceAll('\\', '/'));
+    expect(avecMinuterie).toEqual(['services/renvoi.js']);
+  });
+
+  it('délais croissants puis plafonnés à 5 minutes', () => {
+    expect(DELAIS_RENVOI_MS[0]).toBe(15_000);
+    expect([0, 1, 2, 3, 4, 5, 50].map(delaiRenvoi)).toEqual([15_000, 30_000, 60_000, 120_000, 300_000, 300_000, 300_000]);
+  });
+
+  it('5xx sans changer d’écran : renvoyé seul, de plus en plus espacé, jusqu’au succès ; puis plus de minuterie', async () => {
+    await serieHorsLigne();
+    const minuterie = fausseMinuterie();
+    arreter = demarrerRenvoiAutomatique(window, document, minuterie);
+    fetch.mockImplementation(enPanne);
+    await relancerEnvois();
+    expect(minuterie.delais()).toEqual([15_000]);
+
+    fetch.mockClear();
+    await minuterie.declencher();
+    expect(minuterie.delais()).toEqual([30_000]);
+    expect(putsProgression()).toHaveLength(1); // nouvel essai, sans aucun événement
+    expect(envoisEnAttente()).toHaveLength(1);
+
+    fetch.mockImplementation(ok);
+    await minuterie.declencher();
+    expect(envoisEnAttente()).toEqual([]);
+    expect(minuterie.planifies.size).toBe(0);
+  });
+
+  it('un seul essai planifié à la fois (relances par changement d’écran comprises)', async () => {
+    await serieHorsLigne();
+    const minuterie = fausseMinuterie();
+    arreter = demarrerRenvoiAutomatique(window, document, minuterie);
+    fetch.mockImplementation(enPanne);
+    await relancerEnvois();
+    await relancerEnvois();
+    await relancerEnvois();
+    expect(minuterie.planifies.size).toBe(1);
+    expect(minuterie.annuler).toHaveBeenCalledTimes(2);
+  });
+
+  it('retour du réseau : les délais repartent du début', async () => {
+    await serieHorsLigne();
+    const minuterie = fausseMinuterie();
+    arreter = demarrerRenvoiAutomatique(window, document, minuterie);
+    fetch.mockImplementation(enPanne);
+    await relancerEnvois();
+    await relancerEnvois();
+    expect(minuterie.delais()).toEqual([30_000]);
+    window.dispatchEvent(new Event('online'));
+    await waitFor(() => expect(minuterie.delais()).toEqual([15_000]));
+  });
+
+  it('hors ligne ou application cachée : aucune minuterie (les événements relanceront)', async () => {
+    await serieHorsLigne();
+    const minuterie = fausseMinuterie();
+    const horsLigne = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    arreter = demarrerRenvoiAutomatique(window, document, minuterie);
+    await relancerEnvois();
+    expect(minuterie.planifier).not.toHaveBeenCalled();
+    horsLigne.mockRestore();
+
+    fetch.mockImplementation(enPanne);
+    await relancerEnvois();
+    expect(minuterie.planifies.size).toBe(1);
+    const cachee = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(minuterie.planifies.size).toBe(0); // application cachée : essai annulé
+    await relancerEnvois();
+    expect(minuterie.planifies.size).toBe(0);
+    cachee.mockRestore();
+  });
+
+  it('désabonnement : essai planifié annulé, plus rien de planifié', async () => {
+    await serieHorsLigne();
+    const minuterie = fausseMinuterie();
+    const arret = demarrerRenvoiAutomatique(window, document, minuterie);
+    fetch.mockImplementation(enPanne);
+    await relancerEnvois();
+    expect(minuterie.planifies.size).toBe(1);
+    arret();
+    expect(minuterie.planifies.size).toBe(0);
+    await relancerEnvois();
+    expect(minuterie.planifier).toHaveBeenCalledTimes(1);
+  });
+
+  it('réglages et album en attente : réessayés aussi', async () => {
+    const minuterie = fausseMinuterie();
+    arreter = demarrerRenvoiAutomatique(window, document, minuterie);
+    fetch.mockImplementation(enPanne);
+    await enregistrerOperationsActives(['addition']);
+    await relancerEnvois();
+    expect(reglagesEnAttente()).toBe(true);
+    expect(minuterie.planifies.size).toBe(1);
+    fetch.mockImplementation(ok);
+    await minuterie.declencher();
+    expect(reglagesEnAttente()).toBe(false);
+    expect(minuterie.planifies.size).toBe(0);
   });
 });
 

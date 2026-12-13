@@ -79,6 +79,8 @@ for (const { nom, viewport } of ECRANS) {
         expect(elements).toBeLessThanOrEqual(24);
         const boite = await illustration.boundingBox();
         expect(boite.height, 'illustration plus haute que l’écran').toBeLessThanOrEqual(viewport.height * 0.6);
+        // Division : l'indice montre un seul tas à partager (les groupes faits donneraient le quotient).
+        if (operation === 'division') await expect(illustration.getByTestId('groupe')).toHaveCount(1);
         await verifierMiseEnPage(page, `${operation} niveau 3 (indice)`);
       });
     }

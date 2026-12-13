@@ -67,11 +67,14 @@ const MODELES = {
     signe: null,
     groupes: repeter(a, { nombre: b, enleves: 0 }),
   }),
+  // L'indice montre les `a` objets pas encore partagés (`groupesIndice`) : l'enfant fait lui-même les groupes ;
+  // les groupes déjà faits (qui donnent le quotient en comptant un seul groupe) n'apparaissent qu'avec la solution.
   division: ({ a, b, resultat }) => ({
     phrase: `${a} partagés en ${pluriel(b, 'groupe')} : ${resultat} dans chaque groupe.`,
-    indice: `${a} partagés en ${pluriel(b, 'groupe')} : compte un groupe !`,
+    indice: `Partage ${a} en ${pluriel(b, 'groupe')}${b > 1 ? ' pareils' : ''} !`,
     signe: null,
     groupes: repeter(b, { nombre: resultat, enleves: 0 }),
+    groupesIndice: [{ nombre: a, enleves: 0 }],
   }),
 };
 
@@ -89,6 +92,7 @@ const MODELES_BOUTIQUE = {
     indice: `On partage ${a}${unite && ` ${unite}`} entre ${b} enfants : fais des parts égales !`,
     signe: null,
     groupes: repeter(b, { nombre: resultat, enleves: 0 }),
+    groupesIndice: [{ nombre: a, enleves: 0 }],
   }),
 };
 
@@ -165,6 +169,11 @@ export function expliquer(exercice) {
     ...base,
     ...(retenue && { ...MODELES_RETENUE[retenue.type](exercice), retenue }),
     groupes: base.groupes.map((g) => ({ ...g, morceaux: morceauxGroupe(g, compact) })),
+    // Illustration de l'indice (avant « Réessayer ») : jamais un dessin où compter donne directement le résultat
+    // de la division (objets non partagés, en paquets de 10) ; sinon la même que la solution.
+    groupesIndice: base.groupesIndice
+      ? base.groupesIndice.map((g) => ({ ...g, morceaux: morceauxGroupe(g) }))
+      : base.groupes.map((g) => ({ ...g, morceaux: morceauxGroupe(g, compact) })),
     objet: exercice.objet ?? OBJETS[operation],
     question: `${termes.join(` ${symbole} `)} = ?`,
     solution: `${termes.join(` ${symbole} `)} = ${resultat}`,

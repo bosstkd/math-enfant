@@ -26,8 +26,10 @@ function Morceau({ objet, valeur, enleve }) {
 // Illustration de la correction : des boîtes d'objets à compter (objets enlevés barrés),
 // les dizaines regroupées en paquets pour rester lisibles sur téléphone.
 // `libelle` ne donne pas le résultat tant que l'enfant n'a pas demandé la solution.
-export function Illustration({ explication, libelle = explication.solution }) {
-  const { groupes, objet, signe } = explication;
+// `groupes` : ceux de la solution par défaut ; pendant l'indice, `explication.groupesIndice` (division : objets
+// encore à partager, pour que l'enfant fasse les groupes lui-même).
+export function Illustration({ explication, libelle = explication.solution, groupes = explication.groupes }) {
+  const { objet, signe } = explication;
   return (
     <div className="illustration" role="img" aria-label={libelle} data-testid="illustration">
       {groupes.map((g, i) => (
@@ -77,7 +79,11 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
             />
           )}
           {!explication.assemblage && !explication.retenue && (
-            <Illustration explication={explication} libelle={indice ? explication.indice : explication.solution} />
+            <Illustration
+              explication={explication}
+              libelle={indice ? explication.indice : explication.solution}
+              groupes={indice ? explication.groupesIndice : explication.groupes}
+            />
           )}
           <p className="feedback__phrase">{indice ? explication.indice : explication.phrase}</p>
         </>

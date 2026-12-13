@@ -2,8 +2,9 @@
 # Prépare le mongod temporaire des tests d'intégration (server/test/mongo.integration.test.js), sans sudo.
 # Affiche des lignes « export … » à évaluer : eval "$(./scripts/preparer-mongodb.sh)"
 #   - MONGODB_URI_TEST déjà fourni (CI : service mongo) ou processeur avec AVX : rien à faire
-#     (mongodb-memory-server télécharge la version récente par défaut) ;
-#   - processeur sans AVX (MongoDB ≥ 5 impossible) : MongoDB 4.4 pour Debian 11, et sa bibliothèque
+#     (mongodb-memory-server télécharge sa version par défaut, de la même majeure que la production : testé) ;
+#   - processeur sans AVX (MongoDB ≥ 5 impossible) : MongoDB 4.4 pour Debian 11 (version de compatibilité,
+#     signalée par le test d'intégration ; MONGO_VERSION_OBLIGATOIRE=1 la refuse), et sa bibliothèque
 #     libssl1.1 (absente des distributions récentes) extraite dans un cache utilisateur.
 # Code de sortie non nul si la bibliothèque nécessaire ne peut pas être obtenue.
 set -euo pipefail

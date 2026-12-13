@@ -106,15 +106,16 @@ Il affiche des lignes `export` à évaluer (`eval "$(./scripts/preparer-navigate
 
 ### Tests d'intégration MongoDB
 
-`server/test/mongo.integration.test.js` exerce le dépôt MongoDB et l'API sur une vraie base (index uniques, `$max`, cumul, séries en double par numéro, date de jeu, clé du profil, réglages protégés par clé).
+`server/test/mongo.integration.test.js` exerce le dépôt MongoDB et l'API sur une vraie base (index uniques, niveau écrit en une seule opération atomique et identique au dépôt en mémoire, envois simultanés, cumul, séries en double par numéro, date de jeu, clé du profil, réglages protégés par clé).
 
 | Variable | Rôle |
 | --- | --- |
 | `MONGODB_URI_TEST` | base à utiliser (la CI fournit un service `mongo:8`) ; la base de test créée est supprimée à la fin |
 | `MONGO_OBLIGATOIRE` | `1` : échec si MongoDB ne peut pas être lancé (sinon tests sautés avec avertissement) |
+| `MONGO_VERSION_OBLIGATOIRE` | `1` : échec si la version majeure testée n'est pas celle de la production (image `mongo:8` de `docker-compose.devpilot.yml`) ; activé en CI |
 | `MONGOMS_VERSION`, `MONGOMS_DISTRO` | version du `mongod` temporaire (lus par mongodb-memory-server) |
 
-Sans `MONGODB_URI_TEST`, un `mongod` temporaire est téléchargé une fois (`~/.cache/mongodb-binaries`) et lancé par `mongodb-memory-server-core`. `./scripts/preparer-mongodb.sh` (appelé par `devpilot-verify.sh`) gère les processeurs sans instructions AVX, où MongoDB 5 et plus ne démarre pas : il choisit MongoDB 4.4 et extrait sans sudo la bibliothèque `libssl1.1` dans `~/.cache/maths-en-jouant/libs-mongodb` (modifiable par `MATHS_CACHE_LIBS_MONGO`). Il affiche des lignes `export` à évaluer :
+Sans `MONGODB_URI_TEST`, un `mongod` temporaire est téléchargé une fois (`~/.cache/mongodb-binaries`) et lancé par `mongodb-memory-server-core`. `./scripts/preparer-mongodb.sh` (appelé par `devpilot-verify.sh`) gère les processeurs sans instructions AVX, où MongoDB 5 et plus ne démarre pas : il choisit MongoDB 4.4 (version de **compatibilité**, signalée par un avertissement : la version de production, 8, y est impossible ; elle reste vérifiée par la CI avec `MONGO_VERSION_OBLIGATOIRE=1`) et extrait sans sudo la bibliothèque `libssl1.1` dans `~/.cache/maths-en-jouant/libs-mongodb` (modifiable par `MATHS_CACHE_LIBS_MONGO`). Avec AVX, le `mongod` par défaut de mongodb-memory-server est de la même version majeure que la production (testé). Le script affiche des lignes `export` à évaluer :
 
 ```bash
 eval "$(./scripts/preparer-mongodb.sh)" && (cd server && npm test)
@@ -137,7 +138,7 @@ L'application est alors disponible sur `http://localhost:8080`. Trois services s
 
 - `web` : nginx sur le port 8080, sert l'interface et relaie `/api/` vers `api` ;
 - `api` : serveur Node.js sur le port `PORT` (3000 par défaut) ; le relais nginx suit automatiquement cette valeur ;
-- `mongo` : base MongoDB 7, données dans le volume nommé `donnees-mongo`.
+- `mongo` : base MongoDB 8, données dans le volume nommé `donnees-mongo`.
 
 Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` attend que `mongo` réponde au `ping`, puis `web` attend que `api` soit prête (`node src/verifierSante.js` : `/api/sante` répond avec la base connectée — ou l'API seule si `MONGODB_URI` est vide). `docker compose ps` affiche l'état `healthy` de chaque service ; `docker compose up -d --wait` rend la main une fois tout prêt. Si la base est absente au démarrage (ou s'arrête avant la première connexion), l'API **réessaie sans limite**, avec une attente croissante (1 s, 2 s, 4 s… jusqu'à 30 s) : elle reste « non prête » (`503`, contrôle de santé en échec) puis le redevient d'elle-même dès que MongoDB répond, sans redémarrage manuel. Une fois connectée, le pilote MongoDB rétablit seul la connexion après une coupure.
 

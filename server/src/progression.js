@@ -1,7 +1,8 @@
 // Modèle de progression : un document par profil anonyme et par opération.
 // Collection `progressions` : { profilId, operation, niveau (1–3), derniereSerie?, creeLe, misAJourLe },
-// index unique { profilId, operation }. Le niveau ne descend jamais ($max) et n'est relevé que par une série
+// index unique { profilId, operation }. Le niveau ne descend jamais et n'est relevé que par une série
 // réussie (≥ 4/5) jouée au niveau atteint : règle revérifiée ici (`niveauRetenu`), jamais crue sur parole.
+// Seuil et niveaux : source unique partagée avec le client (partage/niveaux.js).
 // `derniereSerie` = { niveau (de la série), bonnes (0–5, réussis du 1er coup), le (Date) } : dernière série jouée.
 // `totaux` = { bonnes, exercices } : cumul de toutes les séries ($inc), pour le taux de bonnes réponses (mode parent).
 // `dernierNumero` = plus grand numéro de série reçu (`serie.numero`, croissant par profil côté client) : une série
@@ -9,6 +10,7 @@
 // `idsSeries` = ancien anti-doublon par `id` (clients antérieurs, sans `numero`) : 100 derniers identifiants.
 import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
+import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresSerie, serieReussie } from '../../partage/niveaux.js';
 import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
 // Listes communes au client (source unique : partage/referentiel.js).
@@ -16,11 +18,8 @@ import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 // Les réglages parent ne portent que sur OPERATIONS.
 export const OPERATIONS = IDS_OPERATIONS;
 export const NOTIONS = IDS_NOTIONS;
-export const NIVEAU_MIN = 1;
-export const NIVEAU_MAX = 3;
+export { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE };
 export const COLLECTION = 'progressions';
-export const TAILLE_SERIE = 5;
-export const SEUIL_MONTEE = 4; // ≥ 4 sur 5 : niveau suivant (même règle que `bilanSerie` côté client)
 export const IDS_SERIES_GARDES = 100;
 export const CUMUL_MAX = 500000; // calculs regroupés au plus dans un envoi compacté (`serie.cumul`)
 export const AVANCE_HORLOGE_MS = 5 * 60 * 1000; // tolérance d'horloge du navigateur pour `serie.le`
@@ -76,15 +75,39 @@ const ajoutsTotaux = (serie) => ({
   exercices: TAILLE_SERIE + (serie.cumul?.exercices ?? 0),
 });
 
-// Niveau conservé après un envoi : la règle de passage est recalculée par le serveur.
+// Niveau conservé après un envoi : la règle de passage (partage/niveaux.js) est recalculée par le serveur.
 // - `stocke` : niveau déjà enregistré ; `demande` : niveau envoyé par le client (plafond) ; `serie` : bilan joué.
 // - Seule une série d'au moins 4/5 jouée au niveau enregistré (pas au-dessus) débloque le niveau suivant (3 au plus).
 // - Sans série, ou série insuffisante : le niveau reste celui enregistré. Jamais de baisse.
 export function niveauRetenu(stocke, demande, serie) {
   const actuel = niveauValide(stocke) ? stocke : NIVEAU_MIN;
-  const justifie =
-    serie && serie.bonnes >= SEUIL_MONTEE && serie.niveau <= actuel ? Math.min(serie.niveau + 1, NIVEAU_MAX) : actuel;
-  return Math.max(actuel, Math.min(demande, justifie));
+  const cible = cibleSerie(demande, serie);
+  return cible !== null && serie.niveau <= actuel ? Math.max(actuel, cible) : actuel;
+}
+
+// Niveau que la série peut débloquer, connu sans lire la base : niveau suivant celui de la série (si elle est
+// réussie), plafonné par le niveau demandé ; null si la série ne débloque rien. Il ne s'applique que si la série
+// a été jouée au niveau enregistré ou en dessous (condition évaluée par la base, voir `etapeNiveau`).
+export function cibleSerie(demande, serie) {
+  if (!serie || !serieReussie(serie.bonnes)) return null;
+  return Math.min(niveauApresSerie(serie.niveau, serie.bonnes), demande);
+}
+
+// Même règle que `niveauRetenu`, exprimée pour MongoDB (mise à jour par pipeline) : le niveau enregistré est lu
+// et réécrit par une seule opération atomique, donc deux envois simultanés ne peuvent pas s'écraser
+// (le second voit le niveau écrit par le premier).
+export function etapeNiveau(demande, serie) {
+  const niveaux = Array.from({ length: NIVEAU_MAX - NIVEAU_MIN + 1 }, (_, i) => NIVEAU_MIN + i);
+  const actuel = { $cond: [{ $in: ['$niveau', niveaux] }, '$niveau', NIVEAU_MIN] };
+  const cible = cibleSerie(demande, serie);
+  return {
+    $set: {
+      niveau:
+        cible === null
+          ? actuel
+          : { $let: { vars: { actuel }, in: { $cond: [{ $lte: [serie.niveau, '$$actuel'] }, { $max: ['$$actuel', cible] }, '$$actuel'] } } },
+    },
+  };
 }
 
 const DOUBLON = 11000; // code MongoDB « clé en double »
@@ -199,39 +222,39 @@ export function creerDepotMongo(db) {
     // Enregistre la dernière série si fournie et le niveau justifié (`niveauRetenu`) ; renvoie le niveau conservé.
     // Une série déjà reçue (numéro ≤ dernierNumero, ou même `id` pour les anciens clients) n'est pas recomptée :
     // seul le niveau est pris en compte.
-    // Lecture puis `$max` : des envois concurrents ne peuvent ni baisser le niveau ni sauter plus d'un niveau par série.
+    // Une seule requête atomique (mise à jour par pipeline, MongoDB ≥ 4.2) : le niveau enregistré est lu et
+    // réécrit par la base elle-même ; des envois simultanés sont appliqués l'un après l'autre, sans s'écraser.
     async enregistrer(profilId, operation, niveauDemande, serie) {
-      const existant = await collection.findOne({ profilId, operation }, { projection: { _id: 0, niveau: 1 } });
-      const niveau = niveauRetenu(existant?.niveau, niveauDemande, serie);
       const maintenant = new Date();
-      const $set = { misAJourLe: maintenant };
-      const maj = { $max: { niveau }, $set, $setOnInsert: { creeLe: maintenant } };
+      const commun = { misAJourLe: { $literal: maintenant }, creeLe: { $ifNull: ['$creeLe', { $literal: maintenant }] } };
+      const niveau = etapeNiveau(niveauDemande, serie);
+      const etapes = [niveau, { $set: commun }];
       const filtre = { profilId, operation };
-      const options = { upsert: true, returnDocument: 'after' };
+      const options = { upsert: true, returnDocument: 'after', projection: { _id: 0, niveau: 1 } };
       if (serie) {
-        $set.derniereSerie = { niveau: serie.niveau, bonnes: serie.bonnes, le: dateSerie(serie.le, maintenant) };
         const ajout = ajoutsTotaux(serie);
-        maj.$inc = { 'totaux.bonnes': ajout.bonnes, 'totaux.exercices': ajout.exercices };
+        const $set = {
+          derniereSerie: { $literal: { niveau: serie.niveau, bonnes: serie.bonnes, le: dateSerie(serie.le, maintenant) } },
+          'totaux.bonnes': { $add: [{ $ifNull: ['$totaux.bonnes', 0] }, ajout.bonnes] },
+          'totaux.exercices': { $add: [{ $ifNull: ['$totaux.exercices', 0] }, ajout.exercices] },
+        };
         if (serie.numero) {
           filtre.$or = [{ dernierNumero: { $exists: false } }, { dernierNumero: { $lt: serie.numero } }];
-          $set.dernierNumero = serie.numero;
+          $set.dernierNumero = { $literal: serie.numero };
         } else if (serie.id) {
           filtre.idsSeries = { $ne: serie.id };
-          maj.$push = { idsSeries: { $each: [serie.id], $slice: -IDS_SERIES_GARDES } };
+          $set.idsSeries = { $slice: [{ $concatArrays: [{ $ifNull: ['$idsSeries', []] }, [serie.id]] }, -IDS_SERIES_GARDES] };
         }
+        etapes.push({ $set });
       }
       try {
-        const document = await collection.findOneAndUpdate(filtre, maj, options);
-        return document?.niveau ?? niveau;
+        const document = await collection.findOneAndUpdate(filtre, etapes, options);
+        return document.niveau;
       } catch (err) {
         if (!((serie?.numero || serie?.id) && err?.code === DOUBLON)) throw err;
-        // série déjà enregistrée : l'upsert a tenté une insertion en double
-        const document = await collection.findOneAndUpdate(
-          { profilId, operation },
-          { $max: { niveau }, $set: { misAJourLe: maintenant } },
-          options,
-        );
-        return document?.niveau ?? niveau;
+        // série déjà enregistrée : l'upsert a tenté une insertion en double ; niveau seul, toujours atomique
+        const document = await collection.findOneAndUpdate({ profilId, operation }, [niveau, { $set: commun }], options);
+        return document.niveau;
       }
     },
   };

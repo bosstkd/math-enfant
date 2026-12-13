@@ -110,9 +110,9 @@ Après chaque réponse, Pilou dit une petite phrase et fait un petit geste : il 
 | Addition | deux boîtes de pommes 🍎 réunies par « + » : on compte tout |
 | Soustraction | une boîte de biscuits 🍪 dont ceux qu'on enlève sont estompés : on compte ceux qui restent |
 | Multiplication | plusieurs boîtes contenant le même nombre d'étoiles ⭐ |
-| Division | les bonbons 🍬 partagés en boîtes égales : on compte ceux d'une boîte |
+| Division | indice : tous les bonbons 🍬 en un seul tas (« Partage 12 en 3 groupes pareils ! ») — l'enfant fait les groupes lui-même ; solution : les bonbons partagés en boîtes égales |
 
-Pour les grands nombres, l'image reste lisible sur téléphone : chaque **dizaine** est dessinée comme un seul paquet (l'objet suivi de « 10 ») au lieu de dix objets. En multiplication et en division, au-delà de 20 objets, chaque boîte devient un seul paquet portant son nombre (par exemple 5 paquets « 🍬 10 » pour 50 ÷ 5).
+Pour les grands nombres, l'image reste lisible sur téléphone : chaque **dizaine** est dessinée comme un seul paquet (l'objet suivi de « 10 ») au lieu de dix objets. En multiplication et en division, au-delà de 20 objets, chaque boîte de la solution devient un seul paquet portant son nombre (par exemple 5 paquets « 🍬 10 » pour 50 ÷ 5). En division (exercices et petite boutique), l'indice ne montre jamais les boîtes déjà faites : il suffirait de compter une boîte pour lire la réponse.
 
 **Calculs avec retenue** (addition dont les unités dépassent 9, comme 38 + 25 ; soustraction où il y a moins d'unités en haut qu'en bas, comme 52 − 17) : à la place des objets, Pilou montre des **barres de dix et des cubes**, les mêmes que dans le jeu « Dizaines et unités ». La scène s'anime en moins de 5 secondes :
 
@@ -222,7 +222,7 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 - Aucune publicité, aucun achat, aucun lien vers un autre site (la petite boutique utilise de l'argent pour jouer, signalé par un bandeau).
 - Aucun champ où l'enfant pourrait écrire son nom, son adresse ou d'autres informations (la seule case à remplir, dans l'espace parent, attend un nombre).
 - Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
-- Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois.
+- Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois. Si le serveur reste en panne alors que le réseau est là, l'application réessaie aussi d'elle-même, de plus en plus espacé (15 s, 30 s, 1 min, 2 min, puis toutes les 5 min), sans rien afficher à l'enfant.
 - Aucun chronomètre ni classement ; les autocollants ne sont ni comptés ni partagés.
 - La progression et l'album sont rattachés à un identifiant anonyme créé par l'appareil, sans aucune information personnelle. L'appareil crée aussi une clé secrète, sans rien demander : seul cet appareil peut ensuite lire ou enregistrer la progression et les réglages. Si le stockage du navigateur est effacé, l'identifiant et la clé disparaissent ensemble et l'application repart d'un nouveau profil.
 - Une série jouée hors ligne garde la date où elle a été jouée, même si elle est envoyée plus tard ; même après de très nombreuses séries hors ligne, aucun calcul n'est perdu dans les totaux de l'espace parent.

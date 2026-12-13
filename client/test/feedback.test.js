@@ -11,10 +11,20 @@ import {
   expliquer,
 } from '../src/logique/feedback.js';
 import { OPERATIONS } from '../src/data/operations.js';
+import { genererEnonceBoutique } from '../src/logique/boutique.js';
 import { genererExercice } from '../src/logique/generateur.js';
 import { MOTS_NEGATIFS, estNegatif } from './motsNegatifs.js';
 
 // Tous les exercices possibles au niveau 1 (mêmes bornes que NIVEAUX[1]).
+// Hasard reproductible (générateur congruentiel), pour parcourir de nombreux énoncés de la boutique.
+function hasardFixe(graine) {
+  let x = graine;
+  return () => {
+    x = (x * 48271) % 2147483647;
+    return x / 2147483647;
+  };
+}
+
 function tousLesExercices() {
   const liste = [];
   for (let r = 0; r <= 20; r += 1) for (let a = 0; a <= r; a += 1) liste.push({ operation: 'addition', a, b: r - a, resultat: r });
@@ -117,6 +127,32 @@ describe('Explications illustrées', () => {
     expect(x.solution).toBe('12 ÷ 3 = 4');
   });
 
+  it('division : l’illustration de l’indice ne révèle pas le quotient (objets non partagés, à grouper soi-même)', () => {
+    const avecBoutique = [
+      ...[1, 2, 3].flatMap((n) => exercicesDuNiveau(n)),
+      ...[1, 2, 3].flatMap((n) => Array.from({ length: 60 }, (_, i) => genererEnonceBoutique('division', n, hasardFixe(i + 1)))),
+    ];
+    for (const e of avecBoutique.filter((x) => x.operation === 'division')) {
+      const x = expliquer(e);
+      expect(x.groupesIndice, JSON.stringify(e)).toHaveLength(1);
+      const [g] = x.groupesIndice;
+      expect(g.nombre).toBe(e.a);
+      // Dessiné en paquets de 10 et objets seuls : aucun paquet ni groupe de la taille du quotient (sauf 10 = paquet).
+      expect(g.morceaux.reduce((s, m) => s + m.valeur, 0)).toBe(e.a);
+      expect(g.morceaux.every((m) => m.valeur === 1 || m.valeur === 10)).toBe(true);
+      expect(g.morceaux.length).toBeLessThanOrEqual(MORCEAUX_MAX);
+      // La solution, elle, montre les groupes faits.
+      expect(x.groupes).toHaveLength(e.b);
+    }
+  });
+
+  it('autres opérations : l’indice montre la même illustration que la solution', () => {
+    for (const e of tousLesExercices().filter((x) => x.operation !== 'division')) {
+      const x = expliquer(e);
+      expect(x.groupesIndice).toEqual(x.groupes);
+    }
+  });
+
   it('opération inconnue : erreur explicite', () => {
     expect(() => expliquer({ operation: 'racine', a: 1, b: 1, resultat: 1 })).toThrow();
   });
@@ -205,7 +241,8 @@ describe('Indice avant « Réessayer » : le résultat reste caché', () => {
     expect(expliquer({ operation: 'addition', a: 3, b: 4, resultat: 7 }).indice).toBe('3 et encore 4 : compte tout !');
     expect(expliquer({ operation: 'soustraction', a: 9, b: 4, resultat: 5 }).indice).toBe('On en enlève 4 sur 9 : compte ceux qui restent !');
     expect(expliquer({ operation: 'multiplication', a: 3, b: 4, resultat: 12 }).indice).toBe('3 groupes de 4 : compte tout !');
-    expect(expliquer({ operation: 'division', a: 12, b: 3, resultat: 4 }).indice).toBe('12 partagés en 3 groupes : compte un groupe !');
+    expect(expliquer({ operation: 'division', a: 12, b: 3, resultat: 4 }).indice).toBe('Partage 12 en 3 groupes pareils !');
+    expect(expliquer({ operation: 'division', a: 5, b: 1, resultat: 5 }).indice).toBe('Partage 5 en 1 groupe !');
     expect(expliquer({ operation: 'division', a: 12, b: 3, resultat: 4 }).question).toBe('12 ÷ 3 = ?');
   });
 

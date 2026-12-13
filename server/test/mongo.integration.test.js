@@ -3,11 +3,14 @@
 // - sinon un mongod temporaire est lancé par mongodb-memory-server (binaire téléchargé une fois
 //   dans ~/.cache/mongodb-binaries ; CPU sans AVX : voir scripts/preparer-mongodb.sh).
 // MongoDB impossible à lancer : tests sautés avec avertissement, ou échec si MONGO_OBLIGATOIRE=1.
+// Version : celle de la production (image `mongo:<n>` de docker-compose.devpilot.yml, source unique) ; une autre
+// version majeure (MongoDB 4.4 sur un processeur sans AVX) est signalée, et refusée si MONGO_VERSION_OBLIGATOIRE=1 (CI).
 import { randomUUID } from 'node:crypto';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { majeureMongoProduction } from './versionMongo.js';
 import { creerApp } from '../src/app.js';
-import { COLLECTION, IDS_SERIES_GARDES, creerDepotMongo } from '../src/progression.js';
+import { COLLECTION, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
 import { COLLECTION_REGLAGES, empreinteCle } from '../src/reglages.js';
 
 const ATTENTE_DEMARRAGE = 600_000; // premier téléchargement du binaire
@@ -34,6 +37,14 @@ try {
 }
 
 const disponible = Boolean(client);
+const versionTestee = disponible ? (await client.db('admin').command({ buildInfo: 1 })).version : null;
+const majeureTestee = versionTestee ? Number(versionTestee.split('.')[0]) : null;
+if (disponible && majeureTestee !== majeureMongoProduction()) {
+  console.warn(
+    `AVERTISSEMENT : tests d'intégration sur MongoDB ${versionTestee} (compatibilité), production MongoDB ${majeureMongoProduction()} : ` +
+      'cette version est vérifiée par la CI (MONGO_VERSION_OBLIGATOIRE=1).',
+  );
+}
 const nomBase = `maths-en-jouant-test-${randomUUID().slice(0, 8)}`;
 let db;
 let depot;
@@ -86,6 +97,50 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(lu.series.soustraction).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(Date.parse(lu.series.soustraction.le)).not.toBeNaN();
     expect(lu.totaux.soustraction).toEqual({ bonnes: 7, exercices: 10 });
+  });
+
+  it('niveau : même résultat que le dépôt en mémoire (niveauRetenu) sur une longue suite d’envois', async () => {
+    const p = profil();
+    const memoire = creerDepotMemoire();
+    let graine = 7;
+    const hasard = (n) => {
+      graine = (graine * 48271) % 2147483647;
+      return graine % n;
+    };
+    for (let i = 1; i <= 60; i += 1) {
+      const operation = ['addition', 'division', 'dizaines'][hasard(3)];
+      const demande = 1 + hasard(3);
+      const serie = hasard(5) === 0 ? undefined : { niveau: 1 + hasard(3), bonnes: hasard(6), numero: i };
+      expect(await depot.enregistrer(p, operation, demande, serie), `envoi ${i}`).toBe(await memoire.enregistrer(p, operation, demande, serie));
+    }
+    const [lu, attendu] = [await depot.lire(p), await memoire.lire(p)];
+    expect(lu.niveaux).toEqual(attendu.niveaux);
+    expect(lu.totaux).toEqual(attendu.totaux);
+  });
+
+  it('niveau atomique : une seule requête par envoi, envois simultanés jamais écrasés', async () => {
+    const appels = [];
+    const espion = {
+      collection: (nom) => {
+        const col = db.collection(nom);
+        return new Proxy(col, {
+          get: (cible, prop) => (typeof cible[prop] === 'function' ? (...a) => (appels.push(prop), cible[prop](...a)) : cible[prop]),
+        });
+      },
+    };
+    const p = profil();
+    expect(await creerDepotMongo(espion).enregistrer(p, 'addition', 2, { niveau: 1, bonnes: 5, numero: 1 })).toBe(2);
+    expect(appels).toEqual(['findOneAndUpdate']); // ni findOne avant, ni seconde écriture
+
+    // 8 séries réussies au niveau 2 (deux onglets, identifiants distincts) envoyées en même temps :
+    // le niveau monte une fois (3), toutes sont comptées. (Des séries numérotées arrivent dans l'ordre : file du client.)
+    const niveaux = await Promise.all(
+      Array.from({ length: 8 }, () => depot.enregistrer(p, 'addition', 3, { niveau: 2, bonnes: 4, id: randomUUID() })),
+    );
+    expect(niveaux.every((n) => n === 3)).toBe(true);
+    const lu = await depot.lire(p);
+    expect(lu.niveaux.addition).toBe(3);
+    expect(lu.totaux.addition).toEqual({ bonnes: 5 + 8 * 4, exercices: 45 });
   });
 
   it('règle de niveau revérifiée : niveau non justifié ignoré', async () => {
@@ -214,5 +269,12 @@ describe('Disponibilité de MongoDB pour les tests d’intégration', () => {
   it('signale clairement un saut', () => {
     if (!disponible) expect(raison).not.toBe('');
     else expect(raison).toBe('');
+  });
+
+  it.skipIf(!disponible)('version testée connue ; celle de la production exigée si MONGO_VERSION_OBLIGATOIRE=1 (CI)', () => {
+    expect(versionTestee).toMatch(/^\d+\.\d+/);
+    if (process.env.MONGO_VERSION_OBLIGATOIRE === '1') expect(majeureTestee).toBe(majeureMongoProduction());
+    // Version de compatibilité tolérée en local : jamais plus ancienne que 4.4 (mises à jour par pipeline ≥ 4.2).
+    expect(majeureTestee).toBeGreaterThanOrEqual(4);
   });
 });

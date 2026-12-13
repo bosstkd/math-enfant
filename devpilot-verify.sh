@@ -4,10 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 echo "=== server : préparation de MongoDB pour les tests d'intégration ==="
-# Vrai mongod temporaire (mongodb-memory-server) ; CPU sans AVX : MongoDB 4.4 + libssl1.1 en cache utilisateur.
+# Vrai mongod temporaire (mongodb-memory-server) de la version de production (8) ; CPU sans AVX : MongoDB 4.4
+# (compatibilité, signalée) + libssl1.1 en cache utilisateur. MONGO_VERSION_OBLIGATOIRE=1 exige la version de production.
 # Impossible ici : tests d'intégration sautés avec avertissement (exécutés par la CI) ; MONGO_OBLIGATOIRE=1 → échec.
 if exports=$(./scripts/preparer-mongodb.sh); then
   eval "$exports"
+  if [ -n "${MONGOMS_VERSION:-}" ]; then
+    echo "AVERTISSEMENT : processeur sans AVX, tests d'intégration sur MongoDB $MONGOMS_VERSION (compatibilité) ; MongoDB 8 (production) est vérifié par la CI." >&2
+  fi
 elif [ "${MONGO_OBLIGATOIRE:-0}" = 1 ]; then
   echo "ÉCHEC : MongoDB impossible à préparer et MONGO_OBLIGATOIRE=1" >&2
   exit 1
