@@ -69,10 +69,10 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
 
   it('niveau : upsert puis $max (jamais de rétrogradation), un document par opération', async () => {
     const p = profil();
-    expect(await depot.enregistrer(p, 'addition', 2)).toBe(2);
-    expect(await depot.enregistrer(p, 'addition', 1)).toBe(2);
-    expect(await depot.enregistrer(p, 'addition', 3)).toBe(3);
-    await depot.enregistrer(p, 'division', 2);
+    expect(await depot.enregistrer(p, 'addition', 2, { niveau: 1, bonnes: 4 })).toBe(2);
+    expect(await depot.enregistrer(p, 'addition', 1, { niveau: 2, bonnes: 1 })).toBe(2);
+    expect(await depot.enregistrer(p, 'addition', 3, { niveau: 2, bonnes: 5 })).toBe(3);
+    await depot.enregistrer(p, 'division', 2, { niveau: 1, bonnes: 5 });
     expect(await db.collection(COLLECTION).countDocuments({ profilId: p })).toBe(2);
     expect((await depot.lire(p)).niveaux).toEqual({ addition: 3, soustraction: 1, multiplication: 1, division: 2 });
   });
@@ -88,14 +88,26 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(lu.notions.soustraction).toBe('acquise');
   });
 
+  it('règle de niveau revérifiée : niveau non justifié ignoré', async () => {
+    const p = profil();
+    expect(await depot.enregistrer(p, 'addition', 3)).toBe(1);
+    expect(await depot.enregistrer(p, 'addition', 3, { niveau: 1, bonnes: 3 })).toBe(1);
+    expect(await depot.enregistrer(p, 'addition', 3, { niveau: 3, bonnes: 5 })).toBe(1);
+    expect(await depot.enregistrer(p, 'addition', 3, { niveau: 1, bonnes: 5 })).toBe(2);
+    expect((await depot.lire(p)).niveaux.addition).toBe(2);
+  });
+
   it('même série reçue deux fois (réponse perdue) : comptée une seule fois, niveau pris en compte', async () => {
     const p = profil();
     const id = randomUUID();
     await depot.enregistrer(p, 'multiplication', 1, { niveau: 1, bonnes: 3, id });
     // Renvoi : le filtre idsSeries $ne échoue, l'upsert tente une insertion → E11000 → niveau seul.
-    expect(await depot.enregistrer(p, 'multiplication', 2, { niveau: 1, bonnes: 3, id })).toBe(2);
+    expect(await depot.enregistrer(p, 'multiplication', 1, { niveau: 1, bonnes: 3, id })).toBe(1);
+    const id2 = randomUUID();
+    expect(await depot.enregistrer(p, 'multiplication', 2, { niveau: 1, bonnes: 4, id: id2 })).toBe(2);
+    expect(await depot.enregistrer(p, 'multiplication', 2, { niveau: 1, bonnes: 4, id: id2 })).toBe(2);
     const lu = await depot.lire(p);
-    expect(lu.totaux.multiplication).toEqual({ bonnes: 3, exercices: 5 });
+    expect(lu.totaux.multiplication).toEqual({ bonnes: 7, exercices: 10 });
     expect(lu.niveaux.multiplication).toBe(2);
   });
 

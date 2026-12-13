@@ -1,6 +1,7 @@
 // Modèle de progression : un document par profil anonyme et par opération.
 // Collection `progressions` : { profilId, operation, niveau (1–3), derniereSerie?, creeLe, misAJourLe },
-// index unique { profilId, operation }. Le niveau ne descend jamais ($max).
+// index unique { profilId, operation }. Le niveau ne descend jamais ($max) et n'est relevé que par une série
+// réussie (≥ 4/5) jouée au niveau atteint : règle revérifiée ici (`niveauRetenu`), jamais crue sur parole.
 // `derniereSerie` = { niveau (de la série), bonnes (0–5, réussis du 1er coup), le (Date) } : dernière série jouée.
 // `totaux` = { bonnes, exercices } : cumul de toutes les séries ($inc), pour le taux de bonnes réponses (mode parent).
 // `idsSeries` = identifiants des dernières séries reçues (100 au plus) : une série renvoyée (même `id`) n'est comptée qu'une fois.
@@ -12,6 +13,7 @@ export const NIVEAU_MAX = 3;
 export const COLLECTION = 'progressions';
 export const TAILLE_SERIE = 5;
 export const SEUIL_ACQUISE = 4; // ≥ 4 sur 5 à la dernière série : notion acquise
+export const SEUIL_MONTEE = 4; // ≥ 4 sur 5 : niveau suivant (même règle que `bilanSerie` côté client)
 export const IDS_SERIES_GARDES = 100;
 
 const FORMAT_PROFIL = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -30,6 +32,17 @@ export const serieValide = (s) =>
   niveauValide(s.niveau) &&
   bonnesValide(s.bonnes) &&
   idSerieValide(s.id);
+
+// Niveau conservé après un envoi : la règle de passage est recalculée par le serveur.
+// - `stocke` : niveau déjà enregistré ; `demande` : niveau envoyé par le client (plafond) ; `serie` : bilan joué.
+// - Seule une série d'au moins 4/5 jouée au niveau enregistré (pas au-dessus) débloque le niveau suivant (3 au plus).
+// - Sans série, ou série insuffisante : le niveau reste celui enregistré. Jamais de baisse.
+export function niveauRetenu(stocke, demande, serie) {
+  const actuel = niveauValide(stocke) ? stocke : NIVEAU_MIN;
+  const justifie =
+    serie && serie.bonnes >= SEUIL_MONTEE && serie.niveau <= actuel ? Math.min(serie.niveau + 1, NIVEAU_MAX) : actuel;
+  return Math.max(actuel, Math.min(demande, justifie));
+}
 
 const DOUBLON = 11000; // code MongoDB « clé en double »
 
@@ -101,9 +114,12 @@ export function creerDepotMongo(db) {
         .toArray();
       return progressionParOperation(documents);
     },
-    // Enregistre le niveau atteint (et la dernière série si fournie) ; renvoie le niveau conservé (le plus haut connu).
+    // Enregistre la dernière série si fournie et le niveau justifié (`niveauRetenu`) ; renvoie le niveau conservé.
     // Une série déjà reçue (même `id`) n'est pas recomptée : seul le niveau est pris en compte.
-    async enregistrer(profilId, operation, niveau, serie) {
+    // Lecture puis `$max` : des envois concurrents ne peuvent ni baisser le niveau ni sauter plus d'un niveau par série.
+    async enregistrer(profilId, operation, niveauDemande, serie) {
+      const existant = await collection.findOne({ profilId, operation }, { projection: { _id: 0, niveau: 1 } });
+      const niveau = niveauRetenu(existant?.niveau, niveauDemande, serie);
       const maintenant = new Date();
       const $set = { misAJourLe: maintenant };
       const maj = { $max: { niveau }, $set, $setOnInsert: { creeLe: maintenant } };
@@ -157,10 +173,10 @@ export function creerDepotMemoire() {
     async lire(profilId) {
       return progressionParOperation([...donnees.entries()].filter(([cle]) => cle.startsWith(`${profilId}/`)).map(([, d]) => d));
     },
-    async enregistrer(profilId, operation, niveau, serie) {
+    async enregistrer(profilId, operation, niveauDemande, serie) {
       const cle = `${profilId}/${operation}`;
       const actuel = donnees.get(cle) ?? { operation, niveau: NIVEAU_MIN };
-      const garde = { ...actuel, niveau: Math.max(actuel.niveau, niveau) };
+      const garde = { ...actuel, niveau: niveauRetenu(actuel.niveau, niveauDemande, serie) };
       if (serie?.id && actuel.idsSeries?.includes(serie.id)) {
         donnees.set(cle, garde);
         return garde.niveau;

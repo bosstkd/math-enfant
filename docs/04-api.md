@@ -49,7 +49,7 @@ Réponse `200` :
 
 ## PUT /api/profils/{profilId}/progression/{operation}
 
-Enregistre le niveau atteint pour une opération (`addition`, `soustraction`, `multiplication`, `division`) et, facultativement, le bilan de la série qui vient d'être jouée. Le niveau conservé est le plus haut connu : un niveau inférieur à celui déjà enregistré est ignoré. La série fournie remplace la dernière série enregistrée (datée par le serveur) et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs).
+Enregistre le niveau atteint pour une opération (`addition`, `soustraction`, `multiplication`, `division`) et, facultativement, le bilan de la série qui vient d'être jouée. Le serveur **recalcule la règle de passage** : le niveau n'est relevé que si la série fournie compte au moins 4 bonnes réponses sur 5 et a été jouée au niveau déjà enregistré (pas au-dessus) ; il passe alors au niveau suivant (3 au plus), sans dépasser le `niveau` envoyé. Sans série, ou avec une série insuffisante, le niveau enregistré est conservé (réponse `200`, pas d'erreur). Un niveau ne baisse jamais. La série fournie remplace la dernière série enregistrée (datée par le serveur) et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs).
 
 Corps (`serie` facultatif : `niveau` entier 1–3, `bonnes` entier 0–5, `id` UUID v4 facultatif) :
 
@@ -57,7 +57,7 @@ Corps (`serie` facultatif : `niveau` entier 1–3, `bonnes` entier 0–5, `id` U
 { "niveau": 2, "serie": { "niveau": 1, "bonnes": 4, "id": "6a1f0c2e-8b3d-4f5a-9c7e-1d2b3a4c5e6f" } }
 ```
 
-L'`id` identifie la série (créé par le navigateur) : une série renvoyée avec le même `id` (renvoi après une coupure réseau) n'est **comptée qu'une fois** ; seul son niveau est pris en compte. Le serveur garde les 100 derniers identifiants reçus par opération.
+L'`id` identifie la série (créé par le navigateur) : une série renvoyée avec le même `id` (renvoi après une coupure réseau) n'est **comptée qu'une fois** ; seul son niveau est pris en compte (selon la même règle). Le serveur garde les 100 derniers identifiants reçus par opération.
 
 Réponse `200` (niveau conservé) :
 
