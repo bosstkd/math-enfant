@@ -23,9 +23,13 @@ La page d'accueil présente :
 
 Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas), et un petit bouton discret **« 🔒 Parents »** ouvre l'espace parent (voir « L'espace parent »).
 
+Sous les opérations, une carte violette **« 🧱 Dizaines et unités »** ouvre le jeu des dizaines (voir plus bas). Elle est visible dès que l'addition ou la soustraction est proposée à l'enfant.
+
+Un bouton rose **« 📒 Mon album »** ouvre l'album d'autocollants (voir plus bas).
+
 Si le parent a retiré certaines opérations, seules les opérations choisies apparaissent sur la page d'accueil.
 
-Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté.
+Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté. L'application est vérifiée dans les trois familles de navigateurs : Safari (iPhone, iPad), Chrome (Android) et Firefox.
 
 ## Choisir une opération
 
@@ -39,6 +43,43 @@ Les boutons sont grands pour être faciles à toucher avec le doigt, même sur u
 3. Touchez le bouton de votre choix : Pilou réagit aussitôt (voir ci-dessous).
 4. Une rangée de **cinq petits ronds** montre où l'on en est dans la série : un rond se colore à chaque calcul fait.
 5. Après le cinquième calcul, Pilou fait le bilan de la série (voir « Les niveaux » ci-dessous) et propose une nouvelle série de 5 calculs.
+
+## La petite boutique
+
+Dans chacun des quatre espaces (**Addition**, **Soustraction**, **Multiplication**, **Division**), une carte « 🏪 Petite boutique » ouvre un jeu de marchande. Elle n'apparaît que si le parent a laissé l'opération proposée à l'enfant.
+
+1. Un bandeau « **Argent pour jouer** » (avec une pièce souriante marquée « JEU ») rappelle que l'argent est pour de faux : il n'y a rien à acheter pour de vrai, ni publicité, ni lien vers un autre site.
+2. Des articles illustrés s'affichent avec leur prix en euros entiers (par exemple 🧸 Peluche 12 €). Le catalogue compte 12 articles.
+3. **Addition** — Pilou dit « Compose le total ! » : 2 ou 3 articles sont dans le panier ; l'enfant pose sur le plateau des pièces (1 €, 2 €) et des billets (5 €, 10 €, 20 €, 50 €) pour faire le prix total.
+4. **Soustraction** — Pilou dit « Rends la monnaie ! » : un article et la somme donnée (« Tu donnes 20 € ») s'affichent ; l'enfant pose la monnaie à rendre. La somme donnée est toujours plus grande que le prix.
+5. **Multiplication** — Pilou dit « Compose le total ! » : le panier contient plusieurs fois le même article (par exemple 4 × 📒 Cahier 5 €) ; l'enfant compose le prix total avec les pièces et billets. En cas d'aide, Pilou explique l'addition répétée (« 5 + 5 + 5 + 5 = 20 € »).
+6. **Division** — Pilou dit « Partage en parts égales ! » : des articles (au niveau 1) ou de l'argent pour jouer sont à partager entre 2 à 5 enfants dessinés. L'enfant touche une part (elle se soulève), puis touche un enfant pour la lui donner ; toucher à nouveau la part la repose. Pour corriger son partage à tout moment, il touche les parts reçues par un enfant (« Reprendre une part ») : une part retourne dans le tas. Quand il a fini (ou dès qu'il le souhaite), il choisit parmi 3 réponses « Chacun reçoit ? ». Le partage tombe toujours juste : il n'y a jamais de reste. En cas d'aide, Pilou montre les parts égales (« On partage 12 € entre 3 enfants : 4 € chacun. »).
+7. Toucher une pièce ou un billet de la réserve le pose sur le plateau ; toucher une pièce posée la retire. Le total du plateau n'est pas affiché : c'est à l'enfant de compter.
+8. Le gros bouton **Valider** (ou la réponse choisie, pour le partage) vérifie la réponse : Pilou encourage et explique le calcul, exactement comme pour les autres calculs (indice, « Réessayer », « Solution », « Suivant »). Avec « Réessayer », l'argent posé (ou le partage commencé) est retrouvé tel quel : il suffit de le corriger.
+9. Une partie compte 5 achats ou partages. Le bilan compte pour le **niveau** et le tableau **Mes progrès** de l'opération, comme une série de calculs. Une partie quittée avant la fin est gardée sur l'appareil : en revenant dans la boutique de la même opération, l'enfant la reprend là où il l'avait laissée (même achat, même argent posé) ; elle compte une fois terminée. Si le niveau a changé entre-temps, une nouvelle partie commence.
+
+Au niveau 1, tous les montants (prix, totaux, sommes données, sommes ou articles à partager) restent inférieurs ou égaux à 20 ; aux niveaux 2 et 3, ils vont jusqu'à 100 € (addition : 2 articles au niveau 2, 3 au niveau 3 ; multiplication : 2 à 5 articles identiques aux niveaux 1 et 2, 6 à 9 au niveau 3 ; division : 21 à 50 € au niveau 2, 51 à 100 € au niveau 3, en pièces ou billets de même valeur, 20 parts au plus). Le bouton en haut ramène à l'espace de l'opération.
+
+## Le jeu « Dizaines et unités »
+
+Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
+
+1. Sur la page d'accueil, touchez la carte **« 🧱 Dizaines et unités »**. Si le parent a retiré à la fois l'addition et la soustraction, la carte n'apparaît pas.
+2. Trois gros boutons choisissent le mode de jeu (le mode choisi est coloré) :
+   - **Composer** — Pilou dit « Construis ce nombre ! » : un nombre s'affiche en grand. Touchez « Barre » ou « Cube » dans la réserve pour les poser sur le plateau ; touchez une barre ou un cube posé pour le retirer. Le plateau contient au plus 9 barres et 9 cubes (le bouton de la réserve devient pâle une fois la limite atteinte). Le nombre construit n'est pas affiché : c'est à l'enfant de compter. Touchez **Valider**.
+   - **Lire** — Pilou dit « Quel est ce nombre ? » : des barres et des cubes s'affichent ; touchez le bon nombre parmi 3 gros boutons.
+   - **Décomposer** — Pilou dit « Combien de dizaines et d'unités ? » : un nombre s'affiche ; avec les boutons **−** et **+**, indiquez le nombre de dizaines puis le nombre d'unités (de 0 à 9), puis touchez **Valider**.
+3. Après chaque réponse, Pilou encourage. Si la réponse est juste, le bon assemblage de barres et de cubes s'affiche avec le calcul (« 47 = 4 dizaines + 7 unités »). Sinon, un indice est donné d'abord (par exemple « Une barre vaut 10, un cube vaut 1 : regarde chaque chiffre ! »), avec « Réessayer » ou « Solution » ; la solution montre le bon assemblage.
+4. Une série compte 5 nombres. Changer de mode commence une nouvelle série.
+
+Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de 10 à 50 ; aux niveaux 2 et 3, de 10 à 99. Comme pour les opérations, 4 réussites du premier coup sur 5 débloquent le niveau suivant. Aucun chronomètre, aucune pénalité. Le bouton « Accueil » ramène à la page d'accueil.
+
+## Pilou présente les jeux
+
+La première fois que l'enfant ouvre la **Petite boutique** ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+
+1. Touchez **« C'est parti ! »** pour fermer la présentation.
+2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.
 
 ## Les niveaux
 
@@ -59,19 +100,33 @@ Le niveau de chaque opération est **retenu automatiquement** : en revenant plus
 
 ## Les encouragements de Pilou
 
-Après chaque réponse, Pilou dit une petite phrase et le calcul complet s'affiche (par exemple `3 + 4 = 7`).
+Après chaque réponse, Pilou dit une petite phrase et fait un petit geste : il sautille, les yeux rieurs, pour une bonne réponse ; il hoche la tête avec un sourire et lève l'aile pour encourager quand la réponse est à revoir. Il n'a jamais l'air triste ni fâché. (Si l'appareil demande de réduire les animations, Pilou reste immobile.)
 
-- **Bonne réponse** : Pilou félicite l'enfant (« Bravo, c'est juste ! », « Super, bien joué ! »…). Touchez **« Suivant »** pour passer au calcul suivant.
-- **Réponse à revoir** : Pilou encourage (« Presque ! Regardons ensemble. », « Bien essayé ! Voici l'astuce. »…) et montre une explication avec des objets à compter :
+- **Bonne réponse** : Pilou félicite l'enfant (« Bravo, c'est juste ! », « Super, bien joué ! »…). Le calcul complet s'affiche (par exemple `3 + 4 = 7`). Touchez **« Suivant »** pour passer au calcul suivant.
+- **Réponse à revoir** : Pilou encourage (« Presque ! Regardons ensemble. », « Bien essayé ! Voici l'astuce. »…) et montre un **indice** avec des objets à compter. La bonne réponse n'est **pas** encore affichée (le calcul reste sous la forme `3 + 4 = ?`) : l'enfant peut compter lui-même et réessayer pour de vrai.
 
 | Opération | Ce que montre l'image |
 | --- | --- |
-| Addition | deux boîtes de pommes 🍎 réunies par « + » : on compte tout |
-| Soustraction | une boîte de biscuits 🍪 dont ceux qu'on enlève sont estompés : on compte ceux qui restent |
-| Multiplication | plusieurs boîtes contenant le même nombre d'étoiles ⭐ |
-| Division | les bonbons 🍬 partagés en boîtes égales : on compte ceux d'une boîte |
+| Addition | deux boîtes de pommes réunies par « + » : on compte tout |
+| Soustraction | une boîte de biscuits dont ceux qu'on enlève sont estompés : on compte ceux qui restent |
+| Multiplication | plusieurs boîtes contenant le même nombre d'étoiles |
+| Division | indice : tous les bonbons en un seul tas (« Partage 12 en 3 groupes pareils ! ») — l'enfant fait les groupes lui-même ; solution : les bonbons partagés en boîtes égales |
 
-Ensuite, l'enfant choisit : **« Réessayer »** pour refaire le même calcul, ou **« Suivant »** pour passer au calcul suivant.
+Pour les grands nombres, l'image reste lisible sur téléphone : chaque **dizaine** est dessinée comme un seul paquet (l'objet suivi de « 10 ») au lieu de dix objets. En multiplication et en division, au-delà de 20 objets, chaque boîte de la solution devient un seul paquet portant son nombre (par exemple 5 paquets « bonbon 10 » pour 50 ÷ 5). En division (exercices et petite boutique), l'indice ne montre jamais les boîtes déjà faites : il suffirait de compter une boîte pour lire la réponse.
+
+**Calculs avec retenue** (addition dont les unités dépassent 9, comme 38 + 25 ; soustraction où il y a moins d'unités en haut qu'en bas, comme 52 − 17) : à la place des objets, Pilou montre des **barres de dix et des cubes**, les mêmes que dans le jeu « Dizaines et unités ». La scène s'anime en moins de 5 secondes :
+
+- **Addition** : les deux nombres en barres et cubes, puis **10 cubes se regroupent en une barre** (« Dix cubes font une barre de dix : regroupe-les ! ») ;
+- **Soustraction** : une **barre se transforme en 10 cubes**, puis les barres et cubes enlevés pâlissent (« Échange une barre contre dix cubes, puis enlève ! »).
+
+Le bouton **« Revoir »** rejoue l'animation autant de fois que souhaité ; en touchant **« Solution »**, l'animation repart aussi d'elle-même depuis le début. Cela vaut aussi pour la Petite boutique (addition et soustraction). Les calculs sans retenue gardent les objets à compter. Si l'appareil demande de réduire les animations, la scène s'affiche directement dans son état final.
+
+Ensuite, l'enfant choisit :
+
+1. **« Réessayer »** : il refait le même calcul, sans avoir vu la réponse ; ce qu'il avait construit (argent posé, partage, barres et cubes du jeu des dizaines) est retrouvé pour être corrigé ;
+2. **« Solution »** : le calcul complet s'affiche (`3 + 4 = 7`) avec la phrase d'explication, puis **« Suivant »** passe au calcul suivant.
+
+Seul le premier essai compte pour le bilan de la série : réessayer ou regarder la solution ne pénalise jamais l'enfant.
 
 Les messages ne contiennent jamais de mot négatif, et aucun nombre d'erreurs n'est affiché.
 
@@ -88,10 +143,28 @@ Les calculs proposés selon le niveau :
 
 Le résultat d'une soustraction n'est jamais négatif ; les multiplications vont de × 1 à × 10 ; les divisions tombent toujours juste (sans reste), avec un résultat de 1 à 10.
 
+## Gagner des autocollants
+
+1. Jouez une série jusqu'au bout : les 5 calculs ont reçu une réponse (même si certaines sont à revoir).
+2. L'écran de fin de série affiche **« Tu as gagné un autocollant ! »** avec le grand autocollant gagné, et Pilou saute de joie.
+3. Chaque série terminée donne **un** autocollant, que la série soit réussie ou non : aucun autocollant n'est réservé aux bonnes réponses.
+4. Les autocollants pas encore obtenus sortent en priorité. Quand les 24 sont dans l'album, des autocollants déjà obtenus peuvent ressortir.
+
+Une série quittée avant la fin (bouton « Accueil », retour…) ne donne pas d'autocollant, et rien n'est affiché pour le signaler.
+
+## Mon album
+
+1. Sur la page d'accueil, touchez **« 📒 Mon album »**.
+2. L'album montre les 24 emplacements : les autocollants obtenus en couleur, les autres en silhouette grise à trouver.
+3. Aucun chiffre n'est affiché (ni total, ni nombre d'exemplaires), et l'album n'est montré nulle part ailleurs : ni dans l'espace parent, ni en partage, ni en classement.
+4. Touchez **« Accueil »** pour revenir.
+
+Les autocollants sont gardés dans le navigateur (ils restent après un rechargement de la page) et sauvegardés sur le serveur avec le même profil anonyme que la progression ; aucune information personnelle n'est demandée.
+
 ## Voir mes progrès
 
 1. Sur la page d'accueil, touchez le bouton **« ⭐ Mes progrès »**.
-2. Pilou dit : « Regarde tous tes progrès ! ». En dessous, une carte par opération montre :
+2. Pilou dit : « Regarde tous tes progrès ! ». En dessous, une carte par opération, plus une carte **« Dizaines et unités »** pour le jeu des dizaines, montre :
    - le **niveau atteint** avec trois étoiles (les étoiles jaunes = niveau atteint) ;
    - l'**état de la notion**, d'après la **dernière série** jouée dans cette opération :
 
@@ -120,14 +193,16 @@ Cette question (lire des nombres écrits en lettres et additionner deux nombres 
 
 ### Consulter les progrès
 
-Une fois la question résolue, une carte par opération indique :
+Une fois la question résolue, une carte par opération, puis une carte « Dizaines et unités », indiquent :
 
 - le **niveau atteint** : « Niveau 2 sur 3 » ;
 - le **taux de bonnes réponses** : la part des calculs réussis du premier coup, sur toutes les séries jouées dans cette opération, par exemple « Bonnes réponses : 72 % (18 sur 25) ». Une opération jamais jouée indique « Pas encore pratiquée ».
 
+La carte « Dizaines et unités » se consulte seulement (niveau et taux de bonnes réponses) : elle n'a pas de case à cocher, car ce jeu est proposé automatiquement dès que l'addition ou la soustraction l'est (rappel affiché sur la carte).
+
 ### Choisir les opérations à travailler
 
-1. Sur chaque carte, la case **« Proposée à l'enfant »** est cochée quand l'opération apparaît sur la page d'accueil de l'enfant.
+1. Sur chaque carte d'opération, la case **« Proposée à l'enfant »** est cochée quand l'opération apparaît sur la page d'accueil de l'enfant.
 2. Décochez la case pour retirer l'opération : elle disparaît aussitôt de la page d'accueil (et son adresse renvoie à l'accueil). Cochez-la de nouveau pour la remettre.
 3. Il reste toujours au moins une opération : la case de la dernière opération proposée ne peut pas être décochée.
 
@@ -144,8 +219,10 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 
 ## Sécurité pour l'enfant
 
-- Aucune publicité, aucun achat, aucun lien vers un autre site.
+- Aucune publicité, aucun achat, aucun lien vers un autre site (la petite boutique utilise de l'argent pour jouer, signalé par un bandeau).
 - Aucun champ où l'enfant pourrait écrire son nom, son adresse ou d'autres informations (la seule case à remplir, dans l'espace parent, attend un nombre).
 - Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
-- Si l'appareil est hors ligne, les séries jouées et les réglages modifiés sont gardés et envoyés automatiquement au retour du réseau, sans être comptés deux fois.
-- Aucun chronomètre ni classement.
+- Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois. Si le serveur reste en panne alors que le réseau est là, l'application réessaie aussi d'elle-même, de plus en plus espacé (15 s, 30 s, 1 min, 2 min, puis toutes les 5 min), sans rien afficher à l'enfant.
+- Aucun chronomètre ni classement ; les autocollants ne sont ni comptés ni partagés.
+- La progression et l'album sont rattachés à un identifiant anonyme créé par l'appareil, sans aucune information personnelle. L'appareil crée aussi une clé secrète, sans rien demander : seul cet appareil peut ensuite lire ou enregistrer la progression et les réglages. Si le stockage du navigateur est effacé, l'identifiant et la clé disparaissent ensemble et l'application repart d'un nouveau profil.
+- Une série jouée hors ligne garde la date où elle a été jouée, même si elle est envoyée plus tard ; même après de très nombreuses séries hors ligne, aucun calcul n'est perdu dans les totaux de l'espace parent.

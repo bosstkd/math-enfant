@@ -1,0 +1,114 @@
+import { expect } from '@playwright/test';
+import { nombreEnLettres } from '../src/logique/controleParental.js';
+
+// API simulée : les envois de progression réussissent (et sont journalisés), le reste est hors ligne.
+export async function simulerApi(page) {
+  const envois = [];
+  await page.route('**/api/**', (route) => {
+    const req = route.request();
+    if (req.method() === 'PUT' && /\/progression\/[a-z]+$/.test(req.url())) {
+      envois.push({ url: req.url(), corps: req.postDataJSON(), cle: req.headers()['x-cle-parent'] });
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+    }
+    return route.abort();
+  });
+  return envois;
+}
+
+/** Mesure : aucun défilement horizontal, et chaque bouton visible atteint sa taille minimale. */
+export async function verifierMiseEnPage(page, nomEcran) {
+  const mesures = await page.evaluate(() => ({
+    largeurPage: document.documentElement.scrollWidth,
+    largeurFenetre: window.innerWidth,
+    boutons: [...document.querySelectorAll('button')]
+      .filter((b) => b.offsetParent !== null)
+      .map((b) => {
+        const r = b.getBoundingClientRect();
+        return { texte: b.textContent.trim(), classe: b.className, largeur: r.width, hauteur: r.height, droite: r.right };
+      }),
+  }));
+  expect(mesures.largeurPage, `${nomEcran} : défilement horizontal`).toBeLessThanOrEqual(mesures.largeurFenetre);
+  expect(mesures.boutons.length, `${nomEcran} : aucun bouton`).toBeGreaterThan(0);
+  for (const b of mesures.boutons) {
+    // Bouton discret « Parents » : touchable (≥ 48 px) mais volontairement moins visible.
+    const min = b.classe.includes('bouton-parent') ? 48 : 64;
+    const nom = `${nomEcran} — « ${b.texte} »`;
+    expect(Math.round(b.largeur), `${nom} : largeur`).toBeGreaterThanOrEqual(min);
+    expect(Math.round(b.hauteur), `${nom} : hauteur`).toBeGreaterThanOrEqual(min);
+    expect(Math.floor(b.droite), `${nom} : dépasse de l’écran`).toBeLessThanOrEqual(mesures.largeurFenetre);
+  }
+}
+
+/** Résultat du calcul affiché (« a + b = ? »). */
+export async function resultatAffiche(page) {
+  const [a, signe, b] = (await page.getByTestId('enonce').textContent()).split(' ');
+  const x = Number(a);
+  const y = Number(b);
+  return { '+': x + y, '−': x - y, '×': x * y, '÷': x / y }[signe];
+}
+
+/** Répond à la question de contrôle parental (nombres en toutes lettres). */
+export async function deverrouillerParent(page) {
+  const question = await page.getByTestId('question-controle').textContent();
+  const m = /Combien font (.+) plus (.+) \?/.exec(question);
+  const valeur = (lettres) => [...Array(100).keys()].find((n) => nombreEnLettres(n) === lettres);
+  await page.getByLabel('Réponse').fill(String(valeur(m[1]) + valeur(m[2])));
+  await page.getByRole('button', { name: 'Valider' }).click();
+}
+
+/** Petite boutique : montant attendu (total du panier, ou monnaie à rendre si une somme est donnée). */
+export async function montantBoutique(page) {
+  const prix = (await page.getByTestId('prix').allTextContents()).map((t) => Number.parseInt(t, 10));
+  const total = prix.reduce((s, p) => s + p, 0);
+  const paye = page.getByTestId('paye');
+  if ((await paye.count()) === 0) return total;
+  return Number((await paye.textContent()).match(/\d+/)[0]) - total;
+}
+
+/** Petite boutique : pose le montant avec le moins de pièces et billets possible. */
+export async function composerMontant(page, montant) {
+  let reste = montant;
+  for (const v of [50, 20, 10, 5, 2, 1]) {
+    while (reste >= v) {
+      await page.getByRole('button', { name: `Poser ${v} €` }).click();
+      reste -= v;
+    }
+  }
+}
+
+/** Petite boutique, division : somme à partager (parts du tas), nombre d'enfants et part de chacun. */
+export async function partageBoutique(page) {
+  const valeurs = await page.getByTestId('tas').getByRole('button').evaluateAll((bs) => bs.map((b) => Number(b.dataset.valeur)));
+  const total = valeurs.reduce((s, v) => s + v, 0);
+  const enfants = await page.getByTestId('enfant').count();
+  return { parts: valeurs.length, total, enfants, chacun: total / enfants };
+}
+
+/** Petite boutique, division : distribue toutes les parts (une part touchée, puis un enfant, à tour de rôle). */
+export async function distribuerParts(page) {
+  const { parts, enfants } = await partageBoutique(page);
+  for (let i = 0; i < parts; i++) {
+    await page.getByTestId('tas').getByRole('button').first().click();
+    await page.getByRole('button', { name: `Enfant ${(i % enfants) + 1}`, exact: true }).click();
+  }
+}
+
+/** Bouton de réponse « n » ou « n € ». */
+export const boutonReponse = (page, n) => page.getByRole('group', { name: 'Réponses' }).getByRole('button', { name: new RegExp(`^${n}( €)?$`) });
+
+/** Dizaines et unités : répond juste à l'énoncé affiché (Composer, Lire ou Décomposer). */
+export async function repondreDizaines(page) {
+  const enonce = page.getByTestId('enonce-dizaines');
+  const assemblage = enonce.getByTestId('assemblage');
+  if ((await assemblage.count()) > 0) {
+    const n = 10 * (await assemblage.getByTestId('barre').count()) + (await assemblage.getByTestId('cube').count());
+    await boutonReponse(page, n).click();
+    return;
+  }
+  const n = Number(await page.getByTestId('nombre-cible').textContent());
+  const decomposer = (await page.getByRole('group', { name: 'Dizaines' }).count()) > 0;
+  const [barre, cube] = decomposer ? ['Ajouter une dizaine', 'Ajouter une unité'] : ['Poser une barre', 'Poser un cube'];
+  for (let i = 0; i < Math.floor(n / 10); i++) await page.getByRole('button', { name: barre }).click();
+  for (let i = 0; i < n % 10; i++) await page.getByRole('button', { name: cube }).click();
+  await page.getByRole('button', { name: 'Valider' }).click();
+}

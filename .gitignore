@@ -1,4 +1,7 @@
+# Dépendances
 node_modules/
+
+# Résultats de build, couverture et caches
 dist/
 build/
 coverage/
@@ -6,7 +9,20 @@ target/
 __pycache__/
 .vite/
 *.log
+
+# Variables d'environnement locales (secrets) — seul le modèle est versionné
 .env
 .env.*
 !.env.example
+
+# Données locales MongoDB (hors volume Docker)
+/data/
+/mongo-data/
+
+# Fichiers système / éditeur
 .DS_Store
+
+# Résultats des tests navigateur (Playwright)
+test-results/
+playwright-report/
+blob-report/

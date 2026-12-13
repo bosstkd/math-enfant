@@ -3,6 +3,22 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+echo "=== server : préparation de MongoDB pour les tests d'intégration ==="
+# Vrai mongod temporaire (mongodb-memory-server) de la version de production (8) ; CPU sans AVX : MongoDB 4.4
+# (compatibilité, signalée) + libssl1.1 en cache utilisateur. MONGO_VERSION_OBLIGATOIRE=1 exige la version de production.
+# Impossible ici : tests d'intégration sautés avec avertissement (exécutés par la CI) ; MONGO_OBLIGATOIRE=1 → échec.
+if exports=$(./scripts/preparer-mongodb.sh); then
+  eval "$exports"
+  if [ -n "${MONGOMS_VERSION:-}" ]; then
+    echo "AVERTISSEMENT : processeur sans AVX, tests d'intégration sur MongoDB $MONGOMS_VERSION (compatibilité) ; MongoDB 8 (production) est vérifié par la CI." >&2
+  fi
+elif [ "${MONGO_OBLIGATOIRE:-0}" = 1 ]; then
+  echo "ÉCHEC : MongoDB impossible à préparer et MONGO_OBLIGATOIRE=1" >&2
+  exit 1
+else
+  echo "AVERTISSEMENT : MongoDB impossible à préparer ici, tests d'intégration MongoDB sautés." >&2
+fi
+
 for module in server client; do
   echo "=== $module : installation ==="
   (cd "$module" && npm ci --no-audit --no-fund)
@@ -13,5 +29,52 @@ done
 echo "=== client : build (BASE_HREF=/test/les-maths-en-jouant/) ==="
 (cd client && BASE_HREF=/test/les-maths-en-jouant/ npm run build)
 grep -q '/test/les-maths-en-jouant/assets/' client/dist/index.html
+
+echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firefox, WebKit ; 360 et 768 px) ==="
+# Chaque navigateur est préparé sans sudo (bibliothèques manquantes extraites dans un cache utilisateur,
+# liste fournie par Playwright pour la distribution). Navigateur impossible à lancer ici : sauté avec
+# avertissement (toujours exécuté par la CI) ; E2E_OBLIGATOIRE=1 transforme ce saut en échec.
+# E2E_NAVIGATEURS (ex. « chromium ») restreint la liste.
+(
+  retenus=()
+  for navigateur in $(tr ',' ' ' <<<"${E2E_NAVIGATEURS:-chromium,firefox,webkit}"); do
+    if exports=$(./scripts/preparer-navigateur.sh "$navigateur"); then
+      eval "$exports"
+      retenus+=("$navigateur")
+    elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
+      echo "ÉCHEC : $navigateur indisponible et E2E_OBLIGATOIRE=1" >&2
+      exit 1
+    else
+      echo "AVERTISSEMENT : $navigateur indisponible ici, ses tests navigateur sont sautés (exécutés par la CI)." >&2
+    fi
+  done
+  if [ ${#retenus[@]} -gt 0 ]; then
+    echo "Navigateurs testés : ${retenus[*]}"
+    cd client && E2E_NAVIGATEURS=$(IFS=,; echo "${retenus[*]}") npm run test:e2e
+  fi
+)
+
+echo "=== Docker : images, healthchecks, nginx, reconnexion et authentification MongoDB ==="
+# Exécuté dès que le démon Docker est joignable (scripts/verifier-compose-devpilot.sh, comme le job CI
+# « compose-devpilot ») ; sinon sauté avec avertissement. DOCKER_OBLIGATOIRE=1 → échec si Docker manque ;
+# DOCKER_VERIFICATION=0 → étape volontairement désactivée.
+if [ "${DOCKER_VERIFICATION:-1}" = 0 ]; then
+  echo "Vérification Docker désactivée (DOCKER_VERIFICATION=0)."
+elif docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  ./scripts/verifier-compose-devpilot.sh
+elif [ "${DOCKER_OBLIGATOIRE:-0}" = 1 ]; then
+  echo "ÉCHEC : démon Docker injoignable et DOCKER_OBLIGATOIRE=1" >&2
+  exit 1
+else
+  echo "AVERTISSEMENT : démon Docker injoignable ici, images et environnement Compose non vérifiés localement (job CI compose-devpilot)." >&2
+fi
+
+echo "=== Recherche de secrets (gitleaks) ==="
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks detect --no-git --source . --redact --no-banner
+  gitleaks detect --source . --redact --no-banner
+else
+  echo "gitleaks absent : contrôle ignoré ici (exécuté par la CI ; le test server/test/secrets.test.js couvre les motifs courants)."
+fi
 
 echo "=== Vérification OK ==="

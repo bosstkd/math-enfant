@@ -1,31 +1,18 @@
 import { choixSynchronisation, operationsActivesValides } from '../logique/reglages.js';
-import { BASE_API_PROFILS, ecrire, lire, obtenirProfil } from './progression.js';
+import { CLE_CLE_PARENT, echecTransitoire, ecrire, lire, obtenirCleParent, requeteProfil } from './progression.js';
 
 // Réglages du mode parent (opérations proposées à l'enfant), par profil anonyme.
 // Gardés dans le navigateur `{ operationsActives, version, enAttente }` et sauvegardés sur le serveur.
 // - `version` : compteur du serveur (pas d'horloge) ; une version serveur plus grande l'emporte.
 // - `enAttente` : changement local pas encore accepté par le serveur ; renvoyé à la synchronisation suivante.
-// - Chaque modification est signée par la clé parent (secret aléatoire du navigateur, en-tête `X-Cle-Parent`) :
-//   le serveur refuse toute autre clé que celle qui a protégé le profil.
+// - Lecture et modification sont signées par la clé du profil (secret aléatoire du navigateur, en-tête
+//   `X-Cle-Parent`, `requeteProfil`) : le serveur refuse toute autre clé que celle qui a protégé le profil.
 
 export const CLE_REGLAGES = 'maths-en-jouant.reglages';
-export const CLE_CLE_PARENT = 'maths-en-jouant.cle-parent';
+export { CLE_CLE_PARENT, obtenirCleParent };
 
-const FORMAT_CLE = /^[0-9a-f]{64}$/;
-const urlReglages = () => `${BASE_API_PROFILS}/${obtenirProfil()}/reglages`;
 const versionValide = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
 const memeListe = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-
-// Clé parent du navigateur (64 caractères hexadécimaux) ; créée au premier appel puis réutilisée.
-export function obtenirCleParent() {
-  const existante = lire(CLE_CLE_PARENT);
-  if (existante && FORMAT_CLE.test(existante)) return existante;
-  const octets = new Uint8Array(32);
-  globalThis.crypto.getRandomValues(octets);
-  const cle = [...octets].map((o) => o.toString(16).padStart(2, '0')).join('');
-  ecrire(CLE_CLE_PARENT, cle);
-  return cle;
-}
 
 function reglagesStockes() {
   try {
@@ -51,19 +38,20 @@ export function operationsActivesLocales() {
 }
 
 // Envoie la liste au serveur. Acceptée : version du serveur retenue. Refusée (4xx) : n'est plus renvoyée,
-// le serveur fera foi. Réseau ou serveur indisponible : reste en attente.
+// le serveur fera foi. Réseau, serveur indisponible, 408 ou 429 : reste en attente. 403 (profil approprié
+// par une autre clé) : nouveau profil créé par `requeteProfil`, le changement reste en attente pour lui.
 async function envoyer(operationsActives) {
   let rep;
   try {
-    rep = await fetch(urlReglages(), {
+    rep = await requeteProfil('reglages', {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json', 'X-Cle-Parent': obtenirCleParent() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ operationsActives }),
     });
   } catch {
     return; // hors ligne
   }
-  if (rep.status >= 500) return;
+  if (echecTransitoire(rep.status) || rep.status === 403) return;
   const courant = reglagesStockes();
   // un autre changement a été fait entre-temps : il reste en attente
   if (courant && !memeListe(courant.operationsActives, operationsActives)) return;
@@ -80,11 +68,23 @@ async function envoyer(operationsActives) {
   }
 }
 
+// Renvoie le changement en attente s'il y en a un (renvoi automatique) ; promesse partagée.
+let renvoiEnCours = null;
+export const reglagesEnAttente = () => reglagesStockes()?.enAttente === true;
+export function envoyerReglagesEnAttente() {
+  if (!renvoiEnCours) {
+    renvoiEnCours = (reglagesEnAttente() ? envoyer(reglagesStockes().operationsActives) : Promise.resolve()).finally(() => {
+      renvoiEnCours = null;
+    });
+  }
+  return renvoiEnCours;
+}
+
 // Synchronise avec le serveur (envoi du changement en attente, puis lecture). Hors ligne : réglages locaux.
 export async function synchroniserReglages() {
   try {
-    if (reglagesStockes()?.enAttente) await envoyer(reglagesStockes().operationsActives);
-    const rep = await fetch(urlReglages(), { headers: { Accept: 'application/json' } });
+    await envoyerReglagesEnAttente();
+    const rep = await requeteProfil('reglages', { headers: { Accept: 'application/json' } });
     if (rep.ok) {
       const serveur = (await rep.json()) ?? {};
       const local = reglagesStockes();

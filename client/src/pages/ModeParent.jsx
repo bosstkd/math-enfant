@@ -9,6 +9,7 @@ import {
   operationsActivesLocales,
   synchroniserReglages,
 } from '../services/reglages.js';
+import Dessin from '../components/Dessin.jsx';
 
 // Mode parent (route /parent) : contrôle parental, puis progrès et choix des opérations.
 // Le déverrouillage n'est gardé qu'en mémoire : la question est reposée à chaque visite.
@@ -19,7 +20,7 @@ export default function ModeParent() {
   return (
     <main className="page mode-parent">
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
-        <span aria-hidden="true">🏠</span> Accueil
+        <Dessin nom="maison" /> Accueil
       </button>
       <h1 className="titre-app">Espace parent</h1>
       {deverrouille ? <Consultation /> : <ControleParental onDeverrouiller={() => setDeverrouille(true)} />}

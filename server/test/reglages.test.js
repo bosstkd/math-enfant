@@ -17,6 +17,7 @@ afterEach(() => serveur?.close());
 
 const CLE = 'a'.repeat(64);
 const AUTRE_CLE = 'b'.repeat(64);
+const lire = (url, cle = CLE) => fetch(url, { headers: cle ? { 'X-Cle-Parent': cle } : {} });
 const put = (url, corps, cle = CLE) =>
   fetch(url, {
     method: 'PUT',
@@ -27,7 +28,7 @@ const put = (url, corps, cle = CLE) =>
 describe('API des réglages (opérations actives)', () => {
   it('par défaut : toutes les opérations sont actives', async () => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
-    const rep = await fetch(`${url}/api/profils/${PROFIL}/reglages`);
+    const rep = await lire(`${url}/api/profils/${PROFIL}/reglages`);
     expect(rep.status).toBe(200);
     expect(await rep.json()).toEqual({ profilId: PROFIL, operationsActives: TOUTES, version: 0, le: null });
   });
@@ -43,9 +44,9 @@ describe('API des réglages (opérations actives)', () => {
     expect(Number.isNaN(Date.parse(corps.le))).toBe(false);
     expect(JSON.stringify(corps)).not.toMatch(/cle|empreinte/i);
 
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/reglages`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
     expect(lu.operationsActives).toEqual(['addition', 'division']);
-    const autre = await (await fetch(`${url}/api/profils/${AUTRE}/reglages`)).json();
+    const autre = await (await lire(`${url}/api/profils/${AUTRE}/reglages`)).json();
     expect(autre.operationsActives).toEqual(TOUTES);
   });
 
@@ -53,6 +54,7 @@ describe('API des réglages (opérations actives)', () => {
     ['aucune opération active', { operationsActives: [] }],
     ['opération inconnue', { operationsActives: ['addition', 'racine'] }],
     ['doublon', { operationsActives: ['addition', 'addition'] }],
+    ['notion de jeu (pas une opération)', { operationsActives: ['addition', 'dizaines'] }],
     ['pas une liste', { operationsActives: 'addition' }],
     ['champ absent', {}],
     ['JSON illisible', '{operations'],
@@ -65,10 +67,10 @@ describe('API des réglages (opérations actives)', () => {
 
   it('profil invalide : 400 ; base indisponible : 503', async () => {
     let url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
-    expect((await fetch(`${url}/api/profils/Lea/reglages`)).status).toBe(400);
+    expect((await lire(`${url}/api/profils/Lea/reglages`)).status).toBe(400);
     serveur.close();
     url = await demarrer();
-    expect((await fetch(`${url}/api/profils/${PROFIL}/reglages`)).status).toBe(503);
+    expect((await lire(`${url}/api/profils/${PROFIL}/reglages`)).status).toBe(503);
     expect((await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'] })).status).toBe(503);
   });
 });
@@ -78,7 +80,7 @@ describe('API des réglages : clé parent', () => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
     expect((await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'] }, null)).status).toBe(401);
     expect((await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'] }, 'secret')).status).toBe(401);
-    const lu = await (await fetch(`${url}/api/profils/${PROFIL}/reglages`)).json();
+    const lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
     expect(lu.operationsActives).toEqual(TOUTES);
   });
 
@@ -89,12 +91,12 @@ describe('API des réglages : clé parent', () => {
     const intrus = await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['division'] }, AUTRE_CLE);
     expect(intrus.status).toBe(403);
     expect(await intrus.text()).not.toMatch(/aaaa|empreinte/);
-    let lu = await (await fetch(`${url}/api/profils/${PROFIL}/reglages`)).json();
+    let lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
     expect(lu.operationsActives).toEqual(['addition']);
     // le parent (même clé) peut toujours modifier ; la version augmente
     const rep = await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['multiplication'] });
     expect(rep.status).toBe(200);
-    lu = await (await fetch(`${url}/api/profils/${PROFIL}/reglages`)).json();
+    lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
     expect(lu).toMatchObject({ operationsActives: ['multiplication'], version: 2 });
   });
 });

@@ -31,6 +31,9 @@ describe('Composant Exercice', () => {
     for (let i = 1; i <= 5; i += 1) {
       expect(screen.getByRole('list', { name: `Calcul ${i} sur 5` })).toBeInTheDocument();
       await utilisateur.click(reponses()[0]);
+      // Réponse à revoir : la solution n'est montrée qu'à la demande, avant « Suivant ».
+      const solution = screen.queryByRole('button', { name: 'Solution' });
+      if (solution) await utilisateur.click(solution);
       await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     }
     expect(onReponse).toHaveBeenCalledTimes(5);
@@ -75,8 +78,10 @@ describe('Composant Exercice', () => {
     await utilisateur.click(autre);
     expect(onReponse).toHaveBeenLastCalledWith(expect.objectContaining({ correcte: false }));
     expect(screen.getByTestId('mascotte').textContent).toMatch(new RegExp(MESSAGES_ENCOURAGEMENT.map(echapper).join('|')));
-    expect(screen.getByTestId('illustration')).toBeInTheDocument();
-    expect(screen.getByTestId('solution')).toHaveTextContent(`${a} − ${b} = ${a - b}`);
+    // Avec retenue : barres et cubes animés ; sinon objets à compter.
+    const retenue = a % 10 < b % 10;
+    expect(screen.getByTestId(retenue ? 'retenue' : 'illustration')).toBeInTheDocument();
+    expect(screen.getByTestId('solution')).toHaveTextContent(`${a} − ${b} = ?`);
     expect(document.body.textContent).not.toMatch(MOTS_NEGATIFS);
 
     await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
@@ -94,6 +99,7 @@ describe('Composant Exercice', () => {
       const autre = reponses().find((btn) => Number(btn.textContent) !== a + b);
       await utilisateur.click(autre);
       expect(container.textContent).not.toMatch(/score|point|\d+\s*\/\s*\d+/i);
+      await utilisateur.click(screen.getByRole('button', { name: 'Solution' }));
       await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     }
     expect(screen.getByText(MESSAGES_FIN.rejouer)).toBeInTheDocument();

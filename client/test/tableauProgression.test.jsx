@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import TableauProgression from '../src/components/TableauProgression.jsx';
-import { OPERATIONS } from '../src/data/operations.js';
+import { NOTIONS } from '../src/data/operations.js';
 import { LIBELLES_NOTION } from '../src/logique/progression.js';
 import { MESSAGE_PROGRES } from '../src/pages/Progression.jsx';
 import { CLE_NIVEAUX, CLE_SERIES, obtenirProfil } from '../src/services/progression.js';
@@ -14,10 +14,11 @@ const etoiles = (id) => within(ligne(id)).getByRole('img', { name: /^Niveau \d s
 const etat = (id) => ligne(id).querySelector('.notion').dataset.etat;
 
 describe('Composant TableauProgression', () => {
-  it('affiche une ligne par opération avec son niveau en étoiles', () => {
+  it('affiche une ligne par notion (4 opérations + Dizaines et unités) avec son niveau en étoiles', () => {
     render(<TableauProgression niveaux={{ addition: 3, division: 2 }} series={{}} />);
-    expect(within(screen.getByRole('list', { name: 'Mes progrès' })).getAllByRole('listitem')).toHaveLength(4);
-    for (const op of OPERATIONS) expect(within(ligne(op.id)).getByText(op.libelle)).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Mes progrès' })).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(ligne('dizaines')).getByText('Dizaines et unités')).toBeInTheDocument();
+    for (const op of NOTIONS) expect(within(ligne(op.id)).getByText(op.libelle)).toBeInTheDocument();
     expect(etoiles('addition')).toBe('Niveau 3 sur 3');
     expect(etoiles('division')).toBe('Niveau 2 sur 3');
     expect(etoiles('soustraction')).toBe('Niveau 1 sur 3');
@@ -46,7 +47,15 @@ describe('Composant TableauProgression', () => {
 
   it('opération jamais jouée : « À découvrir »', () => {
     render(<TableauProgression />);
-    for (const op of OPERATIONS) expect(etat(op.id)).toBe('a-decouvrir');
+    for (const op of NOTIONS) expect(etat(op.id)).toBe('a-decouvrir');
+  });
+
+  it('notion « Dizaines et unités » : même règle acquise / à revoir que les opérations', () => {
+    const { rerender } = render(<TableauProgression series={{ dizaines: { niveau: 1, bonnes: 4 } }} />);
+    expect(etat('dizaines')).toBe('acquise');
+    rerender(<TableauProgression series={{ dizaines: { niveau: 2, bonnes: 3 } }} />);
+    expect(etat('dizaines')).toBe('a-revoir');
+    expect(within(ligne('dizaines')).getByText(LIBELLES_NOTION['a-revoir'])).toBeInTheDocument();
   });
 
   it('aucun classement, aucun score, aucune comparaison, aucun mot négatif', () => {

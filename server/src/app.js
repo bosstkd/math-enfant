@@ -1,5 +1,6 @@
 import express from 'express';
-import { niveauValide, operationValide, profilValide, serieValide } from './progression.js';
+import { attributionValide, autocollantValide } from './album.js';
+import { niveauValide, notionValide, profilValide, serieValide } from './progression.js';
 import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides } from './reglages.js';
 
 // Crée l'application Express.
@@ -34,11 +35,28 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     return depot;
   }
 
+  // Clé du profil (en-tête X-Cle-Parent, secret aléatoire du navigateur) : exigée pour la progression et les
+  // réglages. La première clé reçue protège le profil (le navigateur l'envoie dès sa première requête) ;
+  // ensuite toute autre clé est refusée. Renvoie true si la requête peut continuer.
+  async function cleAcceptee(req, res, depot, profilId) {
+    const cle = req.get(ENTETE_CLE_PARENT);
+    if (!cleParentValide(cle)) {
+      res.status(401).json({ erreur: 'Clé du profil manquante ou invalide' });
+      return false;
+    }
+    if (!(await depot.verifierCle(profilId, empreinteCle(cle)))) {
+      res.status(403).json({ erreur: 'Clé refusée pour ce profil' });
+      return false;
+    }
+    return true;
+  }
+
   app.get('/api/profils/:profilId/progression', async (req, res, next) => {
     const { profilId } = req.params;
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
+      if (!(await cleAcceptee(req, res, depot, profilId))) return;
       res.json({ profilId, ...(await depot.lire(profilId)) });
     } catch (err) {
       next(err);
@@ -47,16 +65,19 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
 
   app.put('/api/profils/:profilId/progression/:operation', async (req, res, next) => {
     const { profilId, operation } = req.params;
-    if (!operationValide(operation)) return res.status(400).json({ erreur: 'Opération inconnue' });
+    if (!notionValide(operation)) return res.status(400).json({ erreur: 'Opération inconnue' });
     const niveau = req.body?.niveau;
     if (!niveauValide(niveau)) return res.status(400).json({ erreur: 'Niveau invalide (entier de 1 à 3)' });
     const serie = req.body?.serie;
     if (serie !== undefined && !serieValide(serie)) {
-      return res.status(400).json({ erreur: 'Série invalide ({ niveau: 1 à 3, bonnes: 0 à 5, id?: UUID })' });
+      return res
+        .status(400)
+        .json({ erreur: 'Série invalide ({ niveau: 1 à 3, bonnes: 0 à 5, id?: UUID, numero?: entier ≥ 1, le?: date ISO, cumul? })' });
     }
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
+      if (!(await cleAcceptee(req, res, depot, profilId))) return;
       res.json({ profilId, operation, niveau: await depot.enregistrer(profilId, operation, niveau, serie) });
     } catch (err) {
       next(err);
@@ -69,6 +90,7 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
+      if (!(await cleAcceptee(req, res, depot, profilId))) return;
       res.json({ profilId, ...(await depot.lireReglages(profilId)) });
     } catch (err) {
       next(err);
@@ -83,13 +105,37 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     }
     const depot = depotOu(res, profilId);
     if (!depot) return;
-    // Clé parent : secret aléatoire du navigateur ; la première reçue protège le profil.
-    const cle = req.get(ENTETE_CLE_PARENT);
-    if (!cleParentValide(cle)) return res.status(401).json({ erreur: 'Clé parent manquante ou invalide' });
     try {
-      const reglages = await depot.enregistrerReglages(profilId, actives, empreinteCle(cle));
+      if (!(await cleAcceptee(req, res, depot, profilId))) return;
+      const reglages = await depot.enregistrerReglages(profilId, actives, empreinteCle(req.get(ENTETE_CLE_PARENT)));
       if (!reglages) return res.status(403).json({ erreur: 'Clé parent refusée pour ce profil' });
       res.json({ profilId, ...reglages });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Album d'autocollants (espace enfant) : lecture, et ajout d'un autocollant gagné en fin de série.
+  app.get('/api/profils/:profilId/album', async (req, res, next) => {
+    const { profilId } = req.params;
+    const depot = depotOu(res, profilId);
+    if (!depot) return;
+    try {
+      res.json({ profilId, ...(await depot.lireAlbum(profilId)) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.put('/api/profils/:profilId/album/:autocollant', async (req, res, next) => {
+    const { profilId, autocollant } = req.params;
+    if (!autocollantValide(autocollant)) return res.status(400).json({ erreur: 'Autocollant inconnu' });
+    const id = req.body?.id;
+    if (!attributionValide(id)) return res.status(400).json({ erreur: "Identifiant d'attribution invalide (UUID)" });
+    const depot = depotOu(res, profilId);
+    if (!depot) return;
+    try {
+      res.json({ profilId, ...(await depot.ajouterAutocollant(profilId, autocollant, id)) });
     } catch (err) {
       next(err);
     }

@@ -2,8 +2,10 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Mascotte from '../components/Mascotte.jsx';
 import IconeOperation from '../components/IconeOperation.jsx';
-import { OPERATIONS } from '../data/operations.js';
+import { JEU_DIZAINES, OPERATIONS } from '../data/operations.js';
+import { proposeDizaines } from '../logique/dizaines.js';
 import { operationsActivesLocales, synchroniserReglages } from '../services/reglages.js';
+import Dessin from '../components/Dessin.jsx';
 
 export const MESSAGE_BIENVENUE = 'Coucou, choisis ton jeu !';
 
@@ -38,11 +40,22 @@ export default function Accueil() {
           </button>
         ))}
       </nav>
+      {proposeDizaines(actives) && (
+        <button type="button" className="carte-jeu" style={{ '--couleur': JEU_DIZAINES.couleur }} onClick={() => naviguer('/dizaines')}>
+          <span className="carte-jeu__icone" aria-hidden="true">
+            <Dessin nom="briques" />
+          </span>
+          {JEU_DIZAINES.libelle}
+        </button>
+      )}
       <button type="button" className="bouton-progres" onClick={() => naviguer('/progression')}>
-        <span aria-hidden="true">⭐</span> Mes progrès
+        <Dessin nom="etoile" /> Mes progrès
+      </button>
+      <button type="button" className="bouton-album" onClick={() => naviguer('/album')}>
+        <Dessin nom="livre" /> Mon album
       </button>
       <button type="button" className="bouton-parent" onClick={() => naviguer('/parent')}>
-        <span aria-hidden="true">🔒</span> Parents
+        <Dessin nom="cadenas" /> Parents
       </button>
     </main>
   );

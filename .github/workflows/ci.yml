@@ -13,6 +13,12 @@ jobs:
     defaults:
       run:
         working-directory: ${{ matrix.module }}
+    # Vraie base MongoDB pour server/test/mongo.integration.test.js (obligatoire en CI : jamais sauté).
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,5 +28,68 @@ jobs:
           cache-dependency-path: ${{ matrix.module }}/package-lock.json
       - run: npm ci
       - run: npm test
+        env:
+          MONGODB_URI_TEST: ${{ matrix.module == 'server' && 'mongodb://127.0.0.1:27017/maths-en-jouant-test' || '' }}
+          MONGO_OBLIGATOIRE: ${{ matrix.module == 'server' && '1' || '0' }}
+          MONGO_VERSION_OBLIGATOIRE: ${{ matrix.module == 'server' && '1' || '0' }}
       - if: matrix.module == 'client'
         run: npm run build
+      # Tests dans de vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS) :
+      # tailles mesurées à 360 et 768 px, parcours complet, sur les trois moteurs.
+      - if: matrix.module == 'client'
+        run: npx playwright install --with-deps chromium firefox webkit
+      - if: matrix.module == 'client'
+        run: npm run test:e2e
+        env:
+          E2E_NAVIGATEURS: chromium,firefox,webkit
+
+  # Déroulé du README sur un clone frais (git clone → cp .env.example .env → docker compose up --build → accueil).
+  clone-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Clone frais lancé avec Docker Compose
+        run: bash scripts/verifier-clone-docker.sh "$GITHUB_WORKSPACE"
+
+  # Environnement DevPilot : images construites, healthchecks, préfixe, configuration nginx générée, API,
+  # MongoDB, reconnexion de l'API quand la base revient, et activation réelle de l'authentification.
+  compose-devpilot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construction et démarrage de docker-compose.devpilot.yml
+        run: bash scripts/verifier-compose-devpilot.sh
+
+  secrets:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: 8.30.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Installer gitleaks
+        run: |
+          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
+          sudo mv gitleaks /usr/local/bin/
+      - name: Fichiers du projet
+        run: gitleaks detect --no-git --source . --redact
+      - name: Historique Git
+        run: gitleaks detect --source . --redact
+
+  # Protection de main sur GitHub (force push et suppression interdits) : contrôlée à chaque envoi sur main.
+  # Non protégée → avertissement visible dans le résumé de la CI, jusqu'à ce qu'un administrateur lance
+  # une fois ./scripts/proteger-branche-main.sh (le jeton de la CI n'a pas les droits pour l'appliquer).
+  protection-main:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Contrôle de la protection de main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/proteger-branche-main.sh --verifier "$GITHUB_REPOSITORY" main

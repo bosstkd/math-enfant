@@ -2,6 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   BOUTONS_FIN,
+  additionnerTotaux,
+  compacterEnvois,
+  totauxEnvoi,
   MESSAGES_FIN,
   NIVEAU_MAX,
   NIVEAU_MIN,
@@ -9,7 +12,7 @@ import {
   bilanSerie,
   etatNotion,
   niveauValide,
-  serieLaPlusRecente,
+  fusionnerSerie,
   serieValide,
 } from '../src/logique/progression.js';
 import { NIVEAUX } from '../src/logique/generateur.js';
@@ -76,6 +79,13 @@ describe('État des notions (tableau de progression)', () => {
     expect(etatNotion(null)).toBe('a-decouvrir');
   });
 
+  it('même seuil que le passage de niveau : une série qui débloque le niveau suivant rend la notion acquise', () => {
+    for (let bonnes = 0; bonnes <= 5; bonnes++) {
+      const monte = ['monte', 'sommet'].includes(bilanSerie(1, bonnes).issue);
+      expect(etatNotion({ niveau: 1, bonnes }) === 'acquise').toBe(monte);
+    }
+  });
+
   it('libellés courts (1–2 mots) sans mot négatif', () => {
     for (const l of Object.values(LIBELLES_NOTION)) {
       expect(l).not.toMatch(MOTS_NEGATIFS);
@@ -92,13 +102,69 @@ describe('État des notions (tableau de progression)', () => {
     expect(serieValide(null)).toBeNull();
   });
 
-  it('serieLaPlusRecente : compare les dates', () => {
-    const vieille = { niveau: 1, bonnes: 5, le: '2026-12-01T10:00:00Z' };
-    const recente = { niveau: 1, bonnes: 2, le: '2026-12-02T10:00:00Z' };
-    expect(serieLaPlusRecente(vieille, recente)).toBe(recente);
-    expect(serieLaPlusRecente(recente, vieille)).toBe(recente);
-    expect(serieLaPlusRecente(null, vieille)).toBe(vieille);
-    expect(serieLaPlusRecente(vieille, null)).toBe(vieille);
-    expect(serieLaPlusRecente({ niveau: 1, bonnes: 1, le: null }, vieille)).toBe(vieille);
+  describe('fusionnerSerie : sans comparer les horloges', () => {
+    // dates volontairement trompeuses : horloge du navigateur en avance, puis en retard
+    const locale = { niveau: 1, bonnes: 2, le: '2099-01-01T00:00:00.000Z' };
+    const serveur = { niveau: 2, bonnes: 5, le: '2000-01-01T00:00:00.000Z' };
+    const t = (series) => ({ bonnes: 0, exercices: 5 * series });
+
+    it('tout reçu par le serveur : sa série fait foi, même si la date locale paraît plus récente', () => {
+      expect(fusionnerSerie(locale, serveur, { totalLocal: t(3), totalServeur: t(3), enAttente: t(0) })).toEqual(serveur);
+    });
+
+    it('série encore en attente d’envoi : la série du navigateur, même si sa date paraît plus ancienne', () => {
+      const ancienne = { ...locale, le: '1999-01-01T00:00:00.000Z' };
+      const recenteServeur = { ...serveur, le: '2099-01-01T00:00:00.000Z' };
+      expect(fusionnerSerie(ancienne, recenteServeur, { totalLocal: t(4), totalServeur: t(3), enAttente: t(1) })).toEqual(ancienne);
+    });
+
+    it('serveur en retard (sauvegarde perdue) : le navigateur, qui compte plus de séries', () => {
+      expect(fusionnerSerie(locale, serveur, { totalLocal: t(5), totalServeur: t(2), enAttente: t(0) })).toEqual(locale);
+    });
+
+    it('navigateur en retard (ou comptes inconnus) : le serveur', () => {
+      expect(fusionnerSerie(locale, serveur, { totalLocal: t(1), totalServeur: t(4), enAttente: t(0) })).toEqual(serveur);
+      expect(fusionnerSerie(locale, serveur)).toEqual(serveur);
+    });
+
+    it('une seule série connue ou illisible', () => {
+      expect(fusionnerSerie(null, serveur)).toEqual(serveur);
+      expect(fusionnerSerie(locale, null, { enAttente: t(0) })).toEqual(locale);
+      expect(fusionnerSerie(locale, { niveau: 9, bonnes: 1 })).toEqual(locale);
+      expect(fusionnerSerie(null, undefined)).toBeNull();
+    });
+  });
+});
+
+describe('compacterEnvois : file bornée sans perte', () => {
+  const envoi = (id, operation, bonnes, numero, niveau = 1) => ({ id, operation, niveau, serie: { niveau: 1, bonnes, numero } });
+
+  it('sous la limite : inchangée', () => {
+    const file = [envoi('a', 'addition', 1, 1)];
+    expect(compacterEnvois(file, 3)).toEqual(file);
+  });
+
+  it('au-delà : l’envoi le plus ancien est fusionné dans le suivant de la même notion (cumul exact, niveau max)', () => {
+    const file = [
+      envoi('a', 'addition', 4, 1),
+      envoi('b', 'division', 2, 2),
+      envoi('c', 'addition', 1, 3, 2),
+      { id: 'd', operation: 'division', niveau: 2 },
+    ];
+    const compacte = compacterEnvois(file, 3);
+    expect(compacte.map((e) => e.id)).toEqual(['b', 'c', 'd']);
+    expect(compacte[1]).toEqual({ id: 'c', operation: 'addition', niveau: 2, serie: { niveau: 1, bonnes: 1, numero: 3, cumul: { bonnes: 4, exercices: 5 } } });
+    const encore = compacterEnvois(compacte, 2);
+    // envoi sans série : il reprend la série de l'envoi fusionné (numéro conservé, ordre croissant préservé)
+    expect(encore).toEqual([compacte[1], { id: 'd', operation: 'division', niveau: 2, serie: { niveau: 1, bonnes: 2, numero: 2 } }]);
+    const total = (f) => f.reduce((t, e) => additionnerTotaux(t, totauxEnvoi(e)), { bonnes: 0, exercices: 0 });
+    expect(total(encore)).toEqual(total(file));
+  });
+
+  it('cumuls déjà regroupés : additionnés', () => {
+    const a = { ...envoi('a', 'addition', 3, 1), serie: { niveau: 1, bonnes: 3, numero: 1, cumul: { bonnes: 2, exercices: 10 } } };
+    const b = { ...envoi('b', 'addition', 1, 2), serie: { niveau: 1, bonnes: 1, numero: 2, cumul: { bonnes: 1, exercices: 5 } } };
+    expect(compacterEnvois([a, b], 1)[0].serie.cumul).toEqual({ bonnes: 6, exercices: 20 });
+    expect(totauxEnvoi(null)).toEqual({ bonnes: 0, exercices: 0 });
   });
 });

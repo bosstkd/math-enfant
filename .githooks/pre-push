@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Hook Git (activation : git config core.hooksPath .githooks) :
+# refuse localement toute réécriture (push --force) ou suppression de la branche main.
+# Complète la protection de branche GitHub (scripts/proteger-branche-main.sh).
+branche_protegee=refs/heads/main
+statut=0
+while read -r _ref_locale sha_local ref_distante sha_distant; do
+  [ "$ref_distante" = "$branche_protegee" ] || continue
+  if [[ "$sha_local" =~ ^0+$ ]]; then
+    echo "pre-push : suppression de main refusée." >&2
+    statut=1
+    continue
+  fi
+  [[ "$sha_distant" =~ ^0+$ ]] && continue
+  if ! git cat-file -e "${sha_distant}^{commit}" 2>/dev/null || ! git merge-base --is-ancestor "$sha_distant" "$sha_local"; then
+    echo "pre-push : réécriture de main refusée (push --force interdit). Faites « git pull --rebase origin main »." >&2
+    statut=1
+  fi
+done
+exit $statut

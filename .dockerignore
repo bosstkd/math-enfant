@@ -1,0 +1,12 @@
+# Contexte de build Docker = racine du dépôt (images client/ et server/).
+.git
+**/node_modules
+**/dist
+**/coverage
+**/test-results
+**/playwright-report
+.env
+.env.*
+**/.env
+**/.env.*
+docs

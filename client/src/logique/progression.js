@@ -1,9 +1,9 @@
 // Règle de passage de niveau (logique pure, sans React).
 // Une série compte les calculs réussis du premier coup (« Réessayer » ne change pas le bilan).
+// Seuil et niveaux : source unique partagée avec le serveur (partage/niveaux.js, revérifiée par `niveauRetenu`).
+import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresSerie, serieReussie } from '../../../partage/niveaux.js';
 
-export const NIVEAU_MIN = 1;
-export const NIVEAU_MAX = 3;
-export const SEUIL_MONTEE = 4; // ≥ 4 bonnes réponses sur 5 : niveau suivant
+export { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE };
 export const SEUIL_REJOUER = 2; // ≤ 2 bonnes réponses sur 5 : on propose de rejouer le même niveau
 
 // Ramène une valeur quelconque à un niveau valide (1 par défaut).
@@ -18,9 +18,9 @@ export function niveauValide(valeur) {
 //         'continue' (3 sur 5 : même niveau), 'rejouer' (≤ 2 : rejouer le même niveau).
 export function bilanSerie(niveau, bonnes) {
   const actuel = niveauValide(niveau);
-  if (bonnes >= SEUIL_MONTEE) {
-    return actuel < NIVEAU_MAX ? { niveau: actuel + 1, issue: 'monte' } : { niveau: actuel, issue: 'sommet' };
-  }
+  const suivant = niveauApresSerie(actuel, bonnes);
+  if (suivant > actuel) return { niveau: suivant, issue: 'monte' };
+  if (serieReussie(bonnes)) return { niveau: actuel, issue: 'sommet' };
   if (bonnes <= SEUIL_REJOUER) return { niveau: actuel, issue: 'rejouer' };
   return { niveau: actuel, issue: 'continue' };
 }
@@ -43,8 +43,8 @@ export const BOUTONS_FIN = {
 
 // Tableau de progression : état d'une notion (une opération) d'après sa dernière série.
 // 'acquise' si la dernière série est réussie à 4 sur 5 ou plus, 'a-revoir' sinon, 'a-decouvrir' si jamais jouée.
+// Seule source de cette règle : l'API renvoie les séries brutes (`series`), jamais d'état de notion calculé.
 export const SEUIL_ACQUISE = SEUIL_MONTEE;
-export const TAILLE_SERIE = 5;
 
 export function etatNotion(serie) {
   if (!serie) return 'a-decouvrir';
@@ -62,13 +62,18 @@ export function serieValide(serie) {
   return { niveau: n, bonnes, le };
 }
 
-// La plus récente de deux séries (date `le`) ; une série datée l'emporte sur une série sans date.
-export function serieLaPlusRecente(a, b) {
-  if (!a) return b ?? null;
-  if (!b) return a;
-  const ta = a.le ? Date.parse(a.le) : -Infinity;
-  const tb = b.le ? Date.parse(b.le) : -Infinity;
-  return tb > ta ? b : a;
+// Fusion de la dernière série navigateur/serveur, sans comparer d'horloges (les dates `le` du navigateur et du
+// serveur peuvent être décalées). On s'appuie sur les compteurs, comme `fusionnerTotaux` :
+// - une série encore en attente d'envoi (`enAttente.exercices` > 0) est forcément la plus récente : navigateur ;
+// - le navigateur a compté plus de calculs que le serveur (sauvegarde serveur perdue) : navigateur ;
+// - sinon le serveur a reçu toutes les séries de ce navigateur, dans l'ordre : sa dernière série fait foi.
+export function fusionnerSerie(local, serveur, { totalLocal, totalServeur, enAttente } = {}) {
+  const l = serieValide(local);
+  const s = serieValide(serveur);
+  if (!s) return l;
+  if (!l) return s;
+  if (totauxValides(enAttente).exercices > 0) return l;
+  return totauxValides(totalLocal).exercices > totauxValides(totalServeur).exercices ? l : s;
 }
 
 // Libellés courts affichés à l'enfant (aucun mot négatif).
@@ -77,10 +82,11 @@ export const LIBELLES_NOTION = {
   'a-revoir': 'À revoir',
   'a-decouvrir': 'À découvrir',
 };
+// Noms de dessins SVG (components/Dessin.jsx).
 export const ICONES_NOTION = {
-  acquise: '✅',
-  'a-revoir': '🔁',
-  'a-decouvrir': '🌱',
+  acquise: 'coche',
+  'a-revoir': 'boucle',
+  'a-decouvrir': 'pousse',
 };
 
 // Cumul des réponses d'une opération (mode parent) : { bonnes, exercices }, bonnes = réussis du 1er coup.
@@ -112,4 +118,38 @@ export function fusionnerTotaux(local, serveur, enAttente) {
   const tl = totauxValides(local);
   const ts = additionnerTotaux(serveur, enAttente);
   return tl.exercices > ts.exercices ? tl : ts;
+}
+
+// File d'envois de progression (navigateur) : [{ id, operation, niveau, serie?: { niveau, bonnes, numero?, le?, cumul? } }].
+// Taille bornée sans rien perdre du cumul : au-delà de `max`, l'envoi le plus ancien qui a un successeur pour la
+// même notion est fusionné dans ce successeur (niveau max, série la plus récente, ancienne série ajoutée à `cumul`).
+export const ENVOIS_MAX = 100;
+
+// Cumul porté par un envoi (sa série + les séries regroupées avec elle).
+export function totauxEnvoi(envoi) {
+  if (!envoi?.serie) return { bonnes: 0, exercices: 0 };
+  return additionnerTotaux({ bonnes: envoi.serie.bonnes, exercices: TAILLE_SERIE }, envoi.serie.cumul);
+}
+
+function fusionnerEnvois(ancien, recent) {
+  const niveau = Math.max(ancien.niveau, recent.niveau);
+  if (!ancien.serie) return { ...recent, niveau };
+  if (!recent.serie) return { ...recent, niveau, serie: ancien.serie };
+  const cumul = additionnerTotaux(recent.serie.cumul, totauxEnvoi(ancien));
+  return { ...recent, niveau, serie: { ...recent.serie, cumul } };
+}
+
+export function compacterEnvois(envois, max = ENVOIS_MAX) {
+  const file = [...envois];
+  while (file.length > max) {
+    const i = file.findIndex((e, k) => file.some((f, l) => l > k && f.operation === e.operation));
+    if (i < 0) {
+      file.shift(); // impossible dès que max ≥ nombre de notions (garde-fou)
+      continue;
+    }
+    const j = file.findIndex((f, l) => l > i && f.operation === file[i].operation);
+    file[j] = fusionnerEnvois(file[i], file[j]);
+    file.splice(i, 1);
+  }
+  return file;
 }

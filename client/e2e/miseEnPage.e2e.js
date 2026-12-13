@@ -1,0 +1,290 @@
+// Mise en page mesurée dans un vrai navigateur (jsdom ne calcule pas les tailles).
+import { expect, test } from '@playwright/test';
+import {
+  boutonReponse,
+  composerMontant,
+  deverrouillerParent,
+  distribuerParts,
+  montantBoutique,
+  partageBoutique,
+  repondreDizaines,
+  resultatAffiche,
+  simulerApi,
+  verifierMiseEnPage,
+} from './outils.js';
+import { hasardAvecRetenue } from './hasard.js';
+
+const ECRANS = [
+  { nom: 'téléphone 360 px', viewport: { width: 360, height: 640 } },
+  { nom: 'tablette 768 px', viewport: { width: 768, height: 1024 } },
+];
+
+for (const { nom, viewport } of ECRANS) {
+  test.describe(nom, () => {
+    test.use({ viewport, hasTouch: true });
+
+    test.beforeEach(async ({ page }) => {
+      await simulerApi(page);
+    });
+
+    test('accueil : boutons ≥ 64 px, pas de défilement horizontal', async ({ page }) => {
+      await page.goto('./');
+      await expect(page.getByRole('button', { name: /Addition/ })).toBeVisible();
+      await verifierMiseEnPage(page, 'accueil');
+    });
+
+    for (const operation of ['addition', 'soustraction', 'multiplication', 'division']) {
+      test(`${operation} : énoncé, correction et fin de série`, async ({ page }) => {
+        await page.goto(`./operation/${operation}`);
+        await expect(page.getByTestId('enonce')).toBeVisible();
+        await verifierMiseEnPage(page, `${operation} (énoncé)`);
+
+        // Réponse à revoir : indice illustré (résultat caché) avec Réessayer / Solution, puis Suivant.
+        const bonne = await resultatAffiche(page);
+        const reponses = page.getByRole('group', { name: 'Réponses' }).getByRole('button');
+        const textes = await reponses.allTextContents();
+        await reponses.nth(textes.findIndex((t) => Number(t) !== bonne)).click();
+        await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
+        await expect(page.getByTestId('solution')).toHaveText(/= \?$/);
+        await verifierMiseEnPage(page, `${operation} (indice)`);
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await expect(page.getByTestId('solution')).toHaveText(new RegExp(`= ${bonne}$`));
+        await verifierMiseEnPage(page, `${operation} (solution)`);
+
+        await page.getByRole('button', { name: 'Suivant' }).click();
+        for (let i = 1; i < 5; i++) {
+          await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
+          await page.getByRole('button', { name: 'Suivant' }).click();
+        }
+        await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
+        await verifierMiseEnPage(page, `${operation} (fin de série)`);
+      });
+    }
+
+    for (const operation of ['multiplication', 'division', 'addition', 'soustraction']) {
+      test(`${operation} niveau 3 : illustration compacte (dizaines/paquets), lisible sans défilement horizontal`, async ({ page }) => {
+        await page.addInitScript((op) => {
+          localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ [op]: 3 }));
+        }, operation);
+        await page.goto(`./operation/${operation}`);
+        await expect(page.getByRole('img', { name: 'Niveau 3 sur 3' })).toBeVisible();
+        const bonne = await resultatAffiche(page);
+        const reponses = page.getByRole('group', { name: 'Réponses' }).getByRole('button');
+        const textes = await reponses.allTextContents();
+        await reponses.nth(textes.findIndex((t) => Number(t) !== bonne)).click();
+        // Addition / soustraction avec retenue : barres et cubes animés à la place des objets.
+        const illustration = page.getByTestId('illustration').or(page.getByTestId('retenue'));
+        await expect(illustration).toBeVisible();
+        const elements = await illustration.locator('.illustration__objet, .illustration__paquet').count();
+        expect(elements).toBeLessThanOrEqual(24);
+        const boite = await illustration.boundingBox();
+        expect(boite.height, 'illustration plus haute que l’écran').toBeLessThanOrEqual(viewport.height * 0.6);
+        // Division : l'indice montre un seul tas à partager (les groupes faits donneraient le quotient).
+        if (operation === 'division') await expect(illustration.getByTestId('groupe')).toHaveCount(1);
+        await verifierMiseEnPage(page, `${operation} niveau 3 (indice)`);
+      });
+    }
+
+    // Hasard figé à une valeur calculée avec le vrai générateur (e2e/hasard.js) : calcul avec retenue garanti.
+    for (const [operation, type] of [['addition', 'regroupement'], ['soustraction', 'echange']]) {
+      test(`${operation} avec retenue : barres et cubes animés, « Revoir », moins de 5 s`, async ({ page }) => {
+        const { valeur, exercice } = hasardAvecRetenue(operation, type);
+        await page.addInitScript((v) => {
+          Math.random = () => v;
+        }, valeur);
+        await page.goto(`./operation/${operation}`);
+        const bonne = await resultatAffiche(page);
+        expect(bonne).toBe(exercice.resultat);
+        const reponses = page.getByRole('group', { name: 'Réponses' }).getByRole('button');
+        const textes = await reponses.allTextContents();
+        await reponses.nth(textes.findIndex((t) => Number(t) !== bonne)).click();
+        const scene = page.getByTestId('retenue');
+        await expect(scene).toHaveAttribute('data-type', type);
+        await verifierMiseEnPage(page, `${operation} avec retenue (animation)`);
+        const durees = await scene.evaluate((s) =>
+          [s, ...s.querySelectorAll('*')].flatMap((el) =>
+            el.getAnimations().map((a) => a.effect.getComputedTiming().endTime),
+          ),
+        );
+        expect(durees.length).toBeGreaterThan(0);
+        expect(Math.max(...durees)).toBeLessThanOrEqual(5000);
+        await page.getByRole('button', { name: 'Revoir' }).click();
+        await expect(scene).toHaveAttribute('data-tour', '1');
+        await page.getByRole('button', { name: 'Solution' }).click();
+        // La solution remonte la scène : l'animation repart d'elle-même (compteur « Revoir » remis à zéro).
+        await expect(page.getByTestId('retenue')).toHaveAttribute('data-tour', '0');
+        const animations = await page
+          .getByTestId('retenue')
+          .evaluate((s) => [s, ...s.querySelectorAll('*')].flatMap((el) => el.getAnimations()).length);
+        expect(animations).toBeGreaterThan(0);
+        await verifierMiseEnPage(page, `${operation} avec retenue (solution)`);
+      });
+    }
+
+    for (const operation of ['addition', 'soustraction', 'multiplication']) {
+      test(`petite boutique ${operation} : carte, achat, correction et fin de série`, async ({ page }) => {
+        await page.goto(`./operation/${operation}`);
+        await page.getByRole('button', { name: /Petite boutique/ }).click();
+        await expect(page.getByTestId('argent-pour-jouer')).toBeVisible();
+        await verifierMiseEnPage(page, `boutique ${operation} (énoncé)`);
+
+        // Réponse à revoir (plateau avec beaucoup de pièces) : indice, puis solution.
+        for (let i = 0; i < 12; i++) await page.getByRole('button', { name: 'Poser 1 €' }).click();
+        await page.getByRole('button', { name: 'Poser 50 €' }).click();
+        await verifierMiseEnPage(page, `boutique ${operation} (plateau rempli)`);
+        await page.getByRole('button', { name: 'Valider' }).click();
+        await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
+        await verifierMiseEnPage(page, `boutique ${operation} (indice)`);
+        // « Réessayer » : l'argent posé est retrouvé pour corriger.
+        await page.getByRole('button', { name: 'Réessayer' }).click();
+        await expect(page.getByTestId('plateau').getByRole('button')).toHaveCount(13);
+        await page.getByRole('button', { name: 'Valider' }).click();
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await page.getByRole('button', { name: 'Suivant' }).click();
+
+        for (let i = 1; i < 5; i++) {
+          await composerMontant(page, await montantBoutique(page));
+          await page.getByRole('button', { name: 'Valider' }).click();
+          await expect(page.getByRole('button', { name: 'Suivant' })).toBeVisible();
+          await page.getByRole('button', { name: 'Suivant' }).click();
+        }
+        await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
+        await verifierMiseEnPage(page, `boutique ${operation} (fin de série)`);
+      });
+    }
+
+    test('petite boutique multiplication niveau 3 : panier de 6 à 9 articles lisible', async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ multiplication: 3 }));
+      });
+      await page.goto('./operation/multiplication/boutique');
+      await expect(page.getByTestId('prix').first()).toBeVisible();
+      expect(await page.getByTestId('prix').count()).toBeGreaterThanOrEqual(6);
+      await verifierMiseEnPage(page, 'boutique multiplication niv. 3 (énoncé)');
+      await composerMontant(page, await montantBoutique(page));
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await expect(page.getByRole('button', { name: 'Suivant' })).toBeVisible();
+    });
+
+    for (const niveau of [1, 3]) {
+      test(`petite boutique division niveau ${niveau} : partage au toucher, correction et fin de série`, async ({ page }) => {
+        await page.addInitScript((n) => {
+          localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ division: n }));
+        }, niveau);
+        await page.goto('./operation/division');
+        await page.getByRole('button', { name: /Petite boutique/ }).click();
+        await expect(page.getByTestId('partage')).toBeVisible();
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (énoncé)`);
+
+        // Partage complet au toucher : chaque enfant reçoit autant de parts.
+        const { chacun, enfants } = await partageBoutique(page);
+        await distribuerParts(page);
+        await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(0);
+        const recus = await page.getByTestId('recu').evaluateAll((rs) => rs.map((r) => r.children.length));
+        expect(recus).toHaveLength(enfants);
+        expect(new Set(recus).size).toBe(1);
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (partagé)`);
+        // Une part donnée se reprend en touchant les parts reçues, puis se redonne.
+        await page.getByRole('button', { name: 'Reprendre une part à l’enfant 1' }).click();
+        await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(1);
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (part reprise)`);
+        await page.getByTestId('tas').getByRole('button').first().click();
+        await page.getByRole('button', { name: 'Enfant 1', exact: true }).click();
+        await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(0);
+
+        // Réponse à revoir : indice, solution.
+        const textes = await page.getByRole('group', { name: 'Réponses' }).getByRole('button').allTextContents();
+        await page.getByRole('group', { name: 'Réponses' }).getByRole('button').nth(textes.findIndex((t) => Number.parseInt(t, 10) !== chacun)).click();
+        await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (indice)`);
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await expect(page.getByTestId('solution')).toHaveText(new RegExp(`= ${chacun}$`));
+        await page.getByRole('button', { name: 'Suivant' }).click();
+
+        for (let i = 1; i < 5; i++) {
+          await boutonReponse(page, (await partageBoutique(page)).chacun).click();
+          await page.getByRole('button', { name: 'Suivant' }).click();
+        }
+        await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (fin de série)`);
+      });
+    }
+
+    test('dizaines et unités : carte, plateau plein (9 + 9), correction et fin de série', async ({ page }) => {
+      await page.goto('./');
+      await page.getByRole('button', { name: /Dizaines et unités/ }).click();
+      await expect(page.getByTestId('nombre-cible')).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (composer)');
+      for (let i = 0; i < 9; i++) {
+        await page.getByRole('button', { name: 'Poser une barre' }).click();
+        await page.getByRole('button', { name: 'Poser un cube' }).click();
+      }
+      await expect(page.getByRole('button', { name: 'Poser une barre' })).toBeDisabled();
+      await verifierMiseEnPage(page, 'dizaines (plateau plein)');
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (indice)');
+      await page.getByRole('button', { name: 'Solution' }).click();
+      await expect(page.getByTestId('assemblage')).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (solution)');
+      await page.getByRole('button', { name: 'Suivant' }).click();
+
+      for (const [mode, ecran] of [['Lire', 'lire'], ['Décomposer', 'décomposer']]) {
+        await page.getByRole('button', { name: new RegExp(mode) }).click();
+        await expect(page.getByTestId('enonce-dizaines')).toBeVisible();
+        await verifierMiseEnPage(page, `dizaines (${ecran})`);
+      }
+      for (let i = 0; i < 5; i++) {
+        await repondreDizaines(page);
+        await expect(page.getByTestId('assemblage')).toBeVisible();
+        await page.getByRole('button', { name: 'Suivant' }).click();
+      }
+      await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
+      await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (fin de série)');
+    });
+
+    test('mon album : 24 emplacements (couleur / silhouette), pas de défilement horizontal', async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem('maths-en-jouant.album', JSON.stringify({ soleil: 1, licorne: 2, couronne: 1 }));
+      });
+      await page.goto('./');
+      await page.getByRole('button', { name: /Mon album/ }).click();
+      await expect(page.getByRole('heading', { name: 'Mon album' })).toBeVisible();
+      await expect(page.getByRole('listitem')).toHaveCount(24);
+      await expect(page.locator('[data-etat=obtenu]')).toHaveCount(3);
+      // Dessins SVG (pas d'émoji) : visibles et carrés, quelle que soit la police du système.
+      const dessin = await page.locator('[data-testid=autocollant-licorne] svg[data-dessin=licorne]').boundingBox();
+      expect(dessin.width).toBeGreaterThan(20);
+      expect(Math.abs(dessin.width - dessin.height)).toBeLessThan(1);
+      await verifierMiseEnPage(page, 'mon album');
+    });
+
+    test('présentation d’un jeu par Pilou, puis bouton pour la revoir', async ({ page }) => {
+      await page.goto('./dizaines');
+      await expect(page.getByTestId('presentation')).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (présentation)');
+      await page.getByRole('button', { name: 'C’est parti !' }).click();
+      await expect(page.getByRole('button', { name: /Présentation/ })).toBeVisible();
+      await verifierMiseEnPage(page, 'dizaines (bouton Présentation)');
+    });
+
+    test('mes progrès : pas de défilement horizontal', async ({ page }) => {
+      await page.goto('./progression');
+      await expect(page.getByTestId('progres-addition')).toBeVisible();
+      await verifierMiseEnPage(page, 'mes progrès');
+    });
+
+    test('espace parent : question puis tableau', async ({ page }) => {
+      await page.goto('./parent');
+      await expect(page.getByTestId('question-controle')).toBeVisible();
+      await verifierMiseEnPage(page, 'parent (question)');
+      await deverrouillerParent(page);
+      await expect(page.getByTestId('parent-addition')).toBeVisible();
+      // Jeu des dizaines : ligne en lecture seule (niveau et taux, sans case à cocher).
+      await expect(page.getByTestId('parent-dizaines')).toBeVisible();
+      await expect(page.getByTestId('parent-dizaines').getByRole('checkbox')).toHaveCount(0);
+      await verifierMiseEnPage(page, 'parent (tableau)');
+    });
+  });
+}

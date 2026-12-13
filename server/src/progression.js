@@ -1,84 +1,202 @@
 // Modèle de progression : un document par profil anonyme et par opération.
 // Collection `progressions` : { profilId, operation, niveau (1–3), derniereSerie?, creeLe, misAJourLe },
-// index unique { profilId, operation }. Le niveau ne descend jamais ($max).
+// index unique { profilId, operation }. Le niveau ne descend jamais et n'est relevé que par une série
+// réussie (≥ 4/5) jouée au niveau atteint : règle revérifiée ici (`niveauRetenu`), jamais crue sur parole.
+// Seuil et niveaux : source unique partagée avec le client (partage/niveaux.js).
 // `derniereSerie` = { niveau (de la série), bonnes (0–5, réussis du 1er coup), le (Date) } : dernière série jouée.
 // `totaux` = { bonnes, exercices } : cumul de toutes les séries ($inc), pour le taux de bonnes réponses (mode parent).
-// `idsSeries` = identifiants des dernières séries reçues (100 au plus) : une série renvoyée (même `id`) n'est comptée qu'une fois.
+// `dernierNumero` = plus grand numéro de série reçu (`serie.numero`, croissant par profil côté client) : une série
+// renvoyée (numéro ≤ dernierNumero) n'est jamais recomptée, sans limite de nombre (un seul entier gardé).
+// `idsSeries` = ancien anti-doublon par `id` (clients antérieurs, sans `numero`) : 100 derniers identifiants.
+import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
+import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresSerie, serieReussie } from '../../partage/niveaux.js';
+import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
-export const OPERATIONS = ['addition', 'soustraction', 'multiplication', 'division'];
-export const NIVEAU_MIN = 1;
-export const NIVEAU_MAX = 3;
+// Listes communes au client (source unique : partage/referentiel.js).
+// Notions suivies dans la progression : les quatre opérations + le jeu « Dizaines et unités » (`dizaines`).
+// Les réglages parent ne portent que sur OPERATIONS.
+export const OPERATIONS = IDS_OPERATIONS;
+export const NOTIONS = IDS_NOTIONS;
+export { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE };
 export const COLLECTION = 'progressions';
-export const TAILLE_SERIE = 5;
-export const SEUIL_ACQUISE = 4; // ≥ 4 sur 5 à la dernière série : notion acquise
 export const IDS_SERIES_GARDES = 100;
+export const CUMUL_MAX = 500000; // calculs regroupés au plus dans un envoi compacté (`serie.cumul`)
+export const AVANCE_HORLOGE_MS = 5 * 60 * 1000; // tolérance d'horloge du navigateur pour `serie.le`
 
 const FORMAT_PROFIL = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export const profilValide = (id) => typeof id === 'string' && FORMAT_PROFIL.test(id);
 export const operationValide = (op) => OPERATIONS.includes(op);
+export const notionValide = (n) => NOTIONS.includes(n);
 export const niveauValide = (n) => Number.isInteger(n) && n >= NIVEAU_MIN && n <= NIVEAU_MAX;
 export const bonnesValide = (n) => Number.isInteger(n) && n >= 0 && n <= TAILLE_SERIE;
 // Identifiant de série facultatif (UUID v4, créé par le navigateur) pour ignorer les renvois.
 export const idSerieValide = (id) => id === undefined || profilValide(id);
-// Bilan d'une série envoyé par le client : { niveau, bonnes, id? }.
+// Numéro de série facultatif : entier ≥ 1, croissant par profil (anti-doublon exact et sans borne).
+export const numeroSerieValide = (n) => n === undefined || (Number.isSafeInteger(n) && n >= 1);
+// Date où la série a été jouée (horloge du navigateur), facultative : chaîne ISO lisible.
+export const dateSerieValide = (le) =>
+  le === undefined || (typeof le === 'string' && le.length <= 40 && Number.isFinite(Date.parse(le)));
+// Séries plus anciennes regroupées dans cet envoi (file d'envois compactée) : cumul exact à ajouter aux totaux.
+export const cumulValide = (c) =>
+  c === undefined ||
+  (c !== null &&
+    typeof c === 'object' &&
+    Number.isInteger(c.bonnes) &&
+    Number.isInteger(c.exercices) &&
+    c.bonnes >= 0 &&
+    c.bonnes <= c.exercices &&
+    c.exercices % TAILLE_SERIE === 0 &&
+    c.exercices <= CUMUL_MAX);
+// Bilan d'une série envoyé par le client : { niveau, bonnes, id?, numero?, le?, cumul? }.
 export const serieValide = (s) =>
   s !== null &&
   typeof s === 'object' &&
   !Array.isArray(s) &&
   niveauValide(s.niveau) &&
   bonnesValide(s.bonnes) &&
-  idSerieValide(s.id);
+  idSerieValide(s.id) &&
+  numeroSerieValide(s.numero) &&
+  dateSerieValide(s.le) &&
+  cumulValide(s.cumul);
+
+// Date retenue pour la série : celle où elle a été jouée (envoyée par le navigateur, même en retard),
+// jamais dans le futur (horloge en avance → date de réception) ; absente → date de réception.
+export function dateSerie(le, maintenant = new Date()) {
+  const jouee = le === undefined ? NaN : Date.parse(le);
+  if (!Number.isFinite(jouee) || jouee > maintenant.getTime() + AVANCE_HORLOGE_MS) return maintenant;
+  return new Date(Math.min(jouee, maintenant.getTime()));
+}
+
+// Ajouts aux totaux pour une série (et les séries regroupées avec elle).
+const ajoutsTotaux = (serie) => ({
+  bonnes: serie.bonnes + (serie.cumul?.bonnes ?? 0),
+  exercices: TAILLE_SERIE + (serie.cumul?.exercices ?? 0),
+});
+
+// Niveau conservé après un envoi : la règle de passage (partage/niveaux.js) est recalculée par le serveur.
+// - `stocke` : niveau déjà enregistré ; `demande` : niveau envoyé par le client (plafond) ; `serie` : bilan joué.
+// - Seule une série d'au moins 4/5 jouée au niveau enregistré (pas au-dessus) débloque le niveau suivant (3 au plus).
+// - Sans série, ou série insuffisante : le niveau reste celui enregistré. Jamais de baisse.
+export function niveauRetenu(stocke, demande, serie) {
+  const actuel = niveauValide(stocke) ? stocke : NIVEAU_MIN;
+  const cible = cibleSerie(demande, serie);
+  return cible !== null && serie.niveau <= actuel ? Math.max(actuel, cible) : actuel;
+}
+
+// Niveau que la série peut débloquer, connu sans lire la base : niveau suivant celui de la série (si elle est
+// réussie), plafonné par le niveau demandé ; null si la série ne débloque rien. Il ne s'applique que si la série
+// a été jouée au niveau enregistré ou en dessous (condition évaluée par la base, voir `etapeNiveau`).
+export function cibleSerie(demande, serie) {
+  if (!serie || !serieReussie(serie.bonnes)) return null;
+  return Math.min(niveauApresSerie(serie.niveau, serie.bonnes), demande);
+}
+
+// Même règle que `niveauRetenu`, exprimée pour MongoDB (mise à jour par pipeline) : le niveau enregistré est lu
+// et réécrit par une seule opération atomique, donc deux envois simultanés ne peuvent pas s'écraser
+// (le second voit le niveau écrit par le premier).
+export function etapeNiveau(demande, serie) {
+  const niveaux = Array.from({ length: NIVEAU_MAX - NIVEAU_MIN + 1 }, (_, i) => NIVEAU_MIN + i);
+  const actuel = { $cond: [{ $in: ['$niveau', niveaux] }, '$niveau', NIVEAU_MIN] };
+  const cible = cibleSerie(demande, serie);
+  return {
+    $set: {
+      niveau:
+        cible === null
+          ? actuel
+          : { $let: { vars: { actuel }, in: { $cond: [{ $lte: [serie.niveau, '$$actuel'] }, { $max: ['$$actuel', cible] }, '$$actuel'] } } },
+    },
+  };
+}
 
 const DOUBLON = 11000; // code MongoDB « clé en double »
 
-// État d'une notion (opération) d'après sa dernière série : acquise (≥ 4/5), a-revoir, a-decouvrir (jamais jouée).
-export function etatNotion(serie) {
-  if (!serie) return 'a-decouvrir';
-  return serie.bonnes >= SEUIL_ACQUISE ? 'acquise' : 'a-revoir';
-}
-
 // Niveaux de toutes les opérations (niveau 1 si rien n'est enregistré).
 export function niveauxParOperation(documents) {
-  const niveaux = Object.fromEntries(OPERATIONS.map((op) => [op, NIVEAU_MIN]));
-  for (const d of documents) if (operationValide(d.operation) && niveauValide(d.niveau)) niveaux[d.operation] = d.niveau;
+  const niveaux = Object.fromEntries(NOTIONS.map((op) => [op, NIVEAU_MIN]));
+  for (const d of documents) if (notionValide(d.operation) && niveauValide(d.niveau)) niveaux[d.operation] = d.niveau;
   return niveaux;
 }
 
 const totalValide = (n) => Number.isInteger(n) && n >= 0;
 
-// Progression complète : niveaux, dernière série, état de chaque notion et cumul des réponses.
+// Progression complète : niveaux, dernière série et cumul des réponses.
+// L'état des notions (acquise / à revoir / à découvrir) n'est pas calculé ici : il se déduit de `series`
+// côté client (`etatNotion`, client/src/logique/progression.js), seule source de cette règle.
 export function progressionParOperation(documents) {
   const niveaux = niveauxParOperation(documents);
-  const series = Object.fromEntries(OPERATIONS.map((op) => [op, null]));
-  const totaux = Object.fromEntries(OPERATIONS.map((op) => [op, { bonnes: 0, exercices: 0 }]));
+  const series = Object.fromEntries(NOTIONS.map((op) => [op, null]));
+  const totaux = Object.fromEntries(NOTIONS.map((op) => [op, { bonnes: 0, exercices: 0 }]));
   for (const d of documents) {
     const t = d.totaux;
-    if (operationValide(d.operation) && t && totalValide(t.bonnes) && totalValide(t.exercices) && t.bonnes <= t.exercices) {
+    if (notionValide(d.operation) && t && totalValide(t.bonnes) && totalValide(t.exercices) && t.bonnes <= t.exercices) {
       totaux[d.operation] = { bonnes: t.bonnes, exercices: t.exercices };
     }
     const s = d.derniereSerie;
-    if (operationValide(d.operation) && serieValide(s)) {
+    if (notionValide(d.operation) && s && serieValide({ niveau: s.niveau, bonnes: s.bonnes })) {
       const le = s.le instanceof Date ? s.le.toISOString() : typeof s.le === 'string' ? s.le : null;
       series[d.operation] = { niveau: s.niveau, bonnes: s.bonnes, le };
     }
   }
-  const notions = Object.fromEntries(OPERATIONS.map((op) => [op, etatNotion(series[op])]));
-  return { niveaux, series, notions, totaux };
+  return { niveaux, series, totaux };
 }
 
 // Dépôt MongoDB.
 export function creerDepotMongo(db) {
   const collection = db.collection(COLLECTION);
   const reglages = db.collection(COLLECTION_REGLAGES);
+  const albums = db.collection(COLLECTION_ALBUMS);
   return {
     async initialiser() {
       await collection.createIndex({ profilId: 1, operation: 1 }, { unique: true });
       await reglages.createIndex({ profilId: 1 }, { unique: true });
+      await albums.createIndex({ profilId: 1 }, { unique: true });
+    },
+    async lireAlbum(profilId) {
+      return albumDepuis(await albums.findOne({ profilId }, { projection: { _id: 0, autocollants: 1 } }));
+    },
+    // Ajoute un exemplaire de l'autocollant, sauf si l'attribution `id` a déjà été reçue ; renvoie l'album.
+    async ajouterAutocollant(profilId, autocollant, id) {
+      const maintenant = new Date();
+      try {
+        await albums.updateOne(
+          { profilId, idsAttributions: { $ne: id } },
+          {
+            $inc: { [`autocollants.${autocollant}`]: 1 },
+            $push: { idsAttributions: { $each: [id], $slice: -IDS_ATTRIBUTIONS_GARDES } },
+            $set: { misAJourLe: maintenant },
+            $setOnInsert: { creeLe: maintenant },
+          },
+          { upsert: true },
+        );
+      } catch (err) {
+        // attribution déjà reçue : l'upsert a tenté une insertion en double, refusée par l'index unique
+        if (err?.code !== DOUBLON) throw err;
+      }
+      return this.lireAlbum(profilId);
     },
     async lireReglages(profilId) {
       return reglagesDepuis(await reglages.findOne({ profilId }, { projection: { _id: 0 } }));
+    },
+    // Clé du profil (en-tête X-Cle-Parent) : vrai si l'empreinte est celle du profil. Profil encore libre :
+    // la première clé reçue (première requête du navigateur qui l'a créé) se l'approprie.
+    async verifierCle(profilId, empreinte) {
+      const projection = { _id: 0, empreinteCleParent: 1 };
+      const existant = await reglages.findOne({ profilId }, { projection });
+      if (existant?.empreinteCleParent) return existant.empreinteCleParent === empreinte;
+      try {
+        const document = await reglages.findOneAndUpdate(
+          { profilId, empreinteCleParent: { $exists: false } },
+          { $set: { empreinteCleParent: empreinte }, $setOnInsert: { creeLe: new Date() } },
+          { upsert: true, returnDocument: 'after', projection },
+        );
+        return document?.empreinteCleParent === empreinte;
+      } catch (err) {
+        // appropriation simultanée par une autre requête : on relit la clé retenue
+        if (err?.code !== DOUBLON) throw err;
+        return (await reglages.findOne({ profilId }, { projection }))?.empreinteCleParent === empreinte;
+      }
     },
     // Enregistre si la clé correspond à celle du profil (ou si le profil n'en a pas encore) ; sinon renvoie null.
     async enregistrerReglages(profilId, operationsActives, empreinte) {
@@ -101,34 +219,42 @@ export function creerDepotMongo(db) {
         .toArray();
       return progressionParOperation(documents);
     },
-    // Enregistre le niveau atteint (et la dernière série si fournie) ; renvoie le niveau conservé (le plus haut connu).
-    // Une série déjà reçue (même `id`) n'est pas recomptée : seul le niveau est pris en compte.
-    async enregistrer(profilId, operation, niveau, serie) {
+    // Enregistre la dernière série si fournie et le niveau justifié (`niveauRetenu`) ; renvoie le niveau conservé.
+    // Une série déjà reçue (numéro ≤ dernierNumero, ou même `id` pour les anciens clients) n'est pas recomptée :
+    // seul le niveau est pris en compte.
+    // Une seule requête atomique (mise à jour par pipeline, MongoDB ≥ 4.2) : le niveau enregistré est lu et
+    // réécrit par la base elle-même ; des envois simultanés sont appliqués l'un après l'autre, sans s'écraser.
+    async enregistrer(profilId, operation, niveauDemande, serie) {
       const maintenant = new Date();
-      const $set = { misAJourLe: maintenant };
-      const maj = { $max: { niveau }, $set, $setOnInsert: { creeLe: maintenant } };
+      const commun = { misAJourLe: { $literal: maintenant }, creeLe: { $ifNull: ['$creeLe', { $literal: maintenant }] } };
+      const niveau = etapeNiveau(niveauDemande, serie);
+      const etapes = [niveau, { $set: commun }];
       const filtre = { profilId, operation };
-      const options = { upsert: true, returnDocument: 'after' };
+      const options = { upsert: true, returnDocument: 'after', projection: { _id: 0, niveau: 1 } };
       if (serie) {
-        $set.derniereSerie = { niveau: serie.niveau, bonnes: serie.bonnes, le: maintenant };
-        maj.$inc = { 'totaux.bonnes': serie.bonnes, 'totaux.exercices': TAILLE_SERIE };
-        if (serie.id) {
+        const ajout = ajoutsTotaux(serie);
+        const $set = {
+          derniereSerie: { $literal: { niveau: serie.niveau, bonnes: serie.bonnes, le: dateSerie(serie.le, maintenant) } },
+          'totaux.bonnes': { $add: [{ $ifNull: ['$totaux.bonnes', 0] }, ajout.bonnes] },
+          'totaux.exercices': { $add: [{ $ifNull: ['$totaux.exercices', 0] }, ajout.exercices] },
+        };
+        if (serie.numero) {
+          filtre.$or = [{ dernierNumero: { $exists: false } }, { dernierNumero: { $lt: serie.numero } }];
+          $set.dernierNumero = { $literal: serie.numero };
+        } else if (serie.id) {
           filtre.idsSeries = { $ne: serie.id };
-          maj.$push = { idsSeries: { $each: [serie.id], $slice: -IDS_SERIES_GARDES } };
+          $set.idsSeries = { $slice: [{ $concatArrays: [{ $ifNull: ['$idsSeries', []] }, [serie.id]] }, -IDS_SERIES_GARDES] };
         }
+        etapes.push({ $set });
       }
       try {
-        const document = await collection.findOneAndUpdate(filtre, maj, options);
-        return document?.niveau ?? niveau;
+        const document = await collection.findOneAndUpdate(filtre, etapes, options);
+        return document.niveau;
       } catch (err) {
-        if (!(serie?.id && err?.code === DOUBLON)) throw err;
-        // série déjà enregistrée : l'upsert a tenté une insertion en double
-        const document = await collection.findOneAndUpdate(
-          { profilId, operation },
-          { $max: { niveau }, $set: { misAJourLe: maintenant } },
-          options,
-        );
-        return document?.niveau ?? niveau;
+        if (!((serie?.numero || serie?.id) && err?.code === DOUBLON)) throw err;
+        // série déjà enregistrée : l'upsert a tenté une insertion en double ; niveau seul, toujours atomique
+        const document = await collection.findOneAndUpdate({ profilId, operation }, [niveau, { $set: commun }], options);
+        return document.niveau;
       }
     },
   };
@@ -138,10 +264,30 @@ export function creerDepotMongo(db) {
 export function creerDepotMemoire() {
   const donnees = new Map(); // `${profilId}/${operation}` → { operation, niveau, derniereSerie?, totaux?, idsSeries? }
   const reglages = new Map(); // profilId → { operationsActives, misAJourLe, version, empreinteCleParent }
+  const albums = new Map(); // profilId → { autocollants, idsAttributions }
   return {
     async initialiser() {},
+    async lireAlbum(profilId) {
+      return albumDepuis(albums.get(profilId));
+    },
+    async ajouterAutocollant(profilId, autocollant, id) {
+      const actuel = albums.get(profilId) ?? { autocollants: {}, idsAttributions: [] };
+      if (!actuel.idsAttributions.includes(id)) {
+        albums.set(profilId, {
+          autocollants: { ...actuel.autocollants, [autocollant]: (actuel.autocollants[autocollant] ?? 0) + 1 },
+          idsAttributions: [...actuel.idsAttributions, id].slice(-IDS_ATTRIBUTIONS_GARDES),
+        });
+      }
+      return albumDepuis(albums.get(profilId));
+    },
     async lireReglages(profilId) {
       return reglagesDepuis(reglages.get(profilId));
+    },
+    async verifierCle(profilId, empreinte) {
+      const actuel = reglages.get(profilId);
+      if (actuel?.empreinteCleParent) return actuel.empreinteCleParent === empreinte;
+      reglages.set(profilId, { ...actuel, empreinteCleParent: empreinte });
+      return true;
     },
     async enregistrerReglages(profilId, operationsActives, empreinte) {
       const actuel = reglages.get(profilId);
@@ -157,19 +303,24 @@ export function creerDepotMemoire() {
     async lire(profilId) {
       return progressionParOperation([...donnees.entries()].filter(([cle]) => cle.startsWith(`${profilId}/`)).map(([, d]) => d));
     },
-    async enregistrer(profilId, operation, niveau, serie) {
+    async enregistrer(profilId, operation, niveauDemande, serie) {
       const cle = `${profilId}/${operation}`;
       const actuel = donnees.get(cle) ?? { operation, niveau: NIVEAU_MIN };
-      const garde = { ...actuel, niveau: Math.max(actuel.niveau, niveau) };
-      if (serie?.id && actuel.idsSeries?.includes(serie.id)) {
+      const garde = { ...actuel, niveau: niveauRetenu(actuel.niveau, niveauDemande, serie) };
+      const dejaRecue = serie?.numero
+        ? serie.numero <= (actuel.dernierNumero ?? 0)
+        : Boolean(serie?.id && actuel.idsSeries?.includes(serie.id));
+      if (dejaRecue) {
         donnees.set(cle, garde);
         return garde.niveau;
       }
       if (serie) {
-        if (serie.id) garde.idsSeries = [...(actuel.idsSeries ?? []), serie.id].slice(-IDS_SERIES_GARDES);
-        garde.derniereSerie = { niveau: serie.niveau, bonnes: serie.bonnes, le: new Date() };
+        if (serie.numero) garde.dernierNumero = serie.numero;
+        else if (serie.id) garde.idsSeries = [...(actuel.idsSeries ?? []), serie.id].slice(-IDS_SERIES_GARDES);
+        garde.derniereSerie = { niveau: serie.niveau, bonnes: serie.bonnes, le: dateSerie(serie.le) };
         const t = actuel.totaux ?? { bonnes: 0, exercices: 0 };
-        garde.totaux = { bonnes: t.bonnes + serie.bonnes, exercices: t.exercices + TAILLE_SERIE };
+        const ajout = ajoutsTotaux(serie);
+        garde.totaux = { bonnes: t.bonnes + ajout.bonnes, exercices: t.exercices + ajout.exercices };
       }
       donnees.set(cle, garde);
       return garde.niveau;
