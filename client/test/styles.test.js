@@ -123,4 +123,18 @@ describe('Petite boutique', () => {
     expect(regle('.boutique__panier')['flex-wrap']).toBe('wrap');
     expect(regle('.article')['min-width']).toBe('0');
   });
+
+  it('partage (division) : parts et enfants touchables ≥ 64 px, grilles qui tiennent dans 360 px', () => {
+    for (const s of ['.bouton-part', '.bouton-enfant']) {
+      expect(px(regle(s)['min-width']), s).toBeGreaterThanOrEqual(64);
+      expect(px(regle(s)['min-height']), s).toBeGreaterThanOrEqual(64);
+    }
+    expect(regle('.partage__tas')['grid-template-columns']).toBe('repeat(auto-fill, minmax(76px, 1fr))');
+    expect(regle('.partage__enfants')['grid-template-columns']).toBe('repeat(auto-fit, minmax(96px, 1fr))');
+    const largeur = 360 - 2 * px(regle('.page').padding);
+    expect(largeur - 2 * px(regle('.partage__tas').padding) - 8).toBeGreaterThanOrEqual(76);
+    expect(largeur).toBeGreaterThanOrEqual(96);
+    expect(regle('.partage__recu')['flex-wrap']).toBe('wrap');
+    expect(regle('.partage__enfant')['min-width']).toBe('0');
+  });
 });

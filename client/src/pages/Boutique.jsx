@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import Etoiles from '../components/Etoiles.jsx';
 import Exercice from '../components/Exercice.jsx';
+import Partage from '../components/Partage.jsx';
 import PorteMonnaie, { Argent } from '../components/PorteMonnaie.jsx';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import { genererSerieBoutique, proposeBoutique, totalPlateau } from '../logique/boutique.js';
@@ -11,9 +12,12 @@ import { operationActive } from './EspaceOperation.jsx';
 export const MESSAGES_BOUTIQUE = {
   addition: 'Compose le total !',
   soustraction: 'Rends la monnaie !',
+  multiplication: 'Compose le total !',
+  division: 'Partage en parts égales !',
 };
 
-// Petite boutique (route /operation/:id/boutique) : addition (payer le panier) et soustraction (rendre la monnaie).
+// Petite boutique (route /operation/:id/boutique) : addition (payer le panier), soustraction (rendre la monnaie),
+// multiplication (payer N fois le même article) et division (partager entre 2 à 5 enfants).
 // Uniquement pour une opération proposée par la boutique et activée par le parent ; sinon retour à l'accueil.
 export default function Boutique() {
   const { id } = useParams();
@@ -69,14 +73,25 @@ function PieceJouet() {
   );
 }
 
-// Un énoncé : articles illustrés avec leur prix, somme donnée (soustraction), porte-monnaie et « Valider ».
+// Un énoncé : partage (division), ou achat payé avec le porte-monnaie.
 function EnonceBoutique({ exercice, onRepondre }) {
-  const [valeurs, setValeurs] = useState([]);
   return (
     <div className="boutique__enonce" data-testid="enonce-boutique">
-      <ul className="boutique__panier" aria-label="Panier">
-        {exercice.articles.map((article) => (
-          <li key={article.id} className="article" data-testid={`article-${article.id}`}>
+      {exercice.operation === 'division' ? <Partage exercice={exercice} onRepondre={onRepondre} /> : <Achat exercice={exercice} onRepondre={onRepondre} />}
+    </div>
+  );
+}
+
+// Achat : articles illustrés avec leur prix (multiplication : N fois le même), somme donnée (soustraction),
+// porte-monnaie et « Valider ».
+function Achat({ exercice, onRepondre }) {
+  const [valeurs, setValeurs] = useState([]);
+  const quantite = exercice.operation === 'multiplication';
+  return (
+    <>
+      <ul className={`boutique__panier${quantite ? ' boutique__panier--quantite' : ''}`} aria-label="Panier">
+        {exercice.articles.map((article, i) => (
+          <li key={i} className="article" data-testid={`article-${article.id}`}>
             <span className="article__illustration" role="img" aria-label={article.nom}>
               {article.illustration}
             </span>
@@ -97,6 +112,6 @@ function EnonceBoutique({ exercice, onRepondre }) {
       <button type="button" className="bouton-valider" onClick={() => onRepondre(totalPlateau(valeurs))}>
         Valider
       </button>
-    </div>
+    </>
   );
 }

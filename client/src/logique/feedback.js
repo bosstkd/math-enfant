@@ -74,6 +74,23 @@ const MODELES = {
   }),
 };
 
+// Petite boutique (`contexte: 'boutique'`) : explications propres à la multiplication et à la division.
+// Multiplication = addition répétée du prix ; division = parts égales entre les enfants.
+const MODELES_BOUTIQUE = {
+  multiplication: ({ a, b, resultat }) => ({
+    phrase: `${Array.from({ length: a }, () => b).join(' + ')} = ${resultat} €.`,
+    indice: `Ajoute ${b} € ${a} fois !`,
+    signe: null,
+    groupes: repeter(a, { nombre: b, enleves: 0 }),
+  }),
+  division: ({ a, b, resultat, unite = '' }) => ({
+    phrase: `On partage ${a}${unite && ` ${unite}`} entre ${b} enfants : ${resultat}${unite && ` ${unite}`} chacun.`,
+    indice: `On partage ${a}${unite && ` ${unite}`} entre ${b} enfants : fais des parts égales !`,
+    signe: null,
+    groupes: repeter(b, { nombre: resultat, enleves: 0 }),
+  }),
+};
+
 // Représentation compacte des illustrations (lisible sur un téléphone de 360 px) :
 // - une dizaine d'objets est dessinée comme un seul « paquet de 10 » (objet + nombre) ;
 // - multiplication / division : au-delà de SEUIL_OBJETS objets, chaque groupe devient un seul paquet.
@@ -97,7 +114,7 @@ export function morceauxGroupe({ nombre, enleves }, compact = false) {
 const totalObjets = (groupes) => groupes.reduce((s, g) => s + g.nombre, 0);
 
 export function expliquer(exercice) {
-  const modele = MODELES[exercice.operation];
+  const modele = (exercice.contexte === 'boutique' && MODELES_BOUTIQUE[exercice.operation]) || MODELES[exercice.operation];
   if (!modele) throw new Error(`Opération inconnue : ${exercice.operation}`);
   const { a, b, resultat, operation } = exercice;
   const termes = exercice.termes ?? [a, b];

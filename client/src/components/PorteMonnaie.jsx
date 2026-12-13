@@ -1,9 +1,10 @@
 import { VALEURS_ARGENT, estPiece } from '../logique/boutique.js';
 
-// Une pièce (ronde) ou un billet (rectangle), en argent pour jouer.
-export function Argent({ valeur }) {
+// Une pièce (ronde) ou un billet (rectangle), en argent pour jouer ; `mini` : version réduite (parts reçues).
+export function Argent({ valeur, mini = false }) {
+  const classe = `argent ${estPiece(valeur) ? 'argent--piece' : 'argent--billet'}${mini ? ' argent--mini' : ''}`;
   return (
-    <span aria-hidden="true" className={estPiece(valeur) ? 'argent argent--piece' : 'argent argent--billet'} data-valeur={valeur}>
+    <span aria-hidden="true" className={classe} data-valeur={valeur}>
       {valeur} €
     </span>
   );

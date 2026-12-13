@@ -1,11 +1,13 @@
-// Petite boutique (addition et soustraction) : catalogue, porte-monnaie et générateur d'énoncés.
+// Petite boutique (4 opérations) : catalogue, porte-monnaie et générateur d'énoncés.
+// Addition : payer un panier ; soustraction : rendre la monnaie ; multiplication : payer N fois le même article ;
+// division : partager des articles ou de l'argent entre 2 à 5 enfants (toujours sans reste).
 // Logique pure, sans React ; `aleatoire` (nombre dans [0, 1[) est injectable pour les tests.
 // Argent pour jouer uniquement : euros entiers, aucun centime.
 
-import { TAILLE_SERIE } from './generateur.js';
+import { TAILLE_SERIE, propositions } from './generateur.js';
 import { niveauValide } from './progression.js';
 
-export const OPERATIONS_BOUTIQUE = ['addition', 'soustraction'];
+export const OPERATIONS_BOUTIQUE = ['addition', 'soustraction', 'multiplication', 'division'];
 export const proposeBoutique = (operationId) => OPERATIONS_BOUTIQUE.includes(operationId);
 
 // Catalogue unique : nom court, illustration (emoji), prix en euros entiers.
@@ -113,10 +115,100 @@ function enonceSoustraction(niveau, al) {
   };
 }
 
+// Multiplication : N fois le même article (a = quantité, b = prix, résultat = total à composer).
+// Niveau 1 : 2 à 5 articles, total ≤ 20 € ; niveau 2 : 2 à 5, total 21–100 € ; niveau 3 : 6 à 9, total 21–100 €.
+export const QUANTITES = { 1: [2, 5], 2: [2, 5], 3: [6, 9] };
+
+// Toutes les combinaisons { article, quantite } valables pour un niveau (liste finie, tirée au hasard).
+export function achatsMultiplication(niveau) {
+  const n = niveauValide(niveau);
+  const [min, max] = QUANTITES[n];
+  const achats = [];
+  for (const article of ARTICLES) {
+    for (let quantite = min; quantite <= max; quantite += 1) {
+      const total = article.prix * quantite;
+      if (total <= PLAFONDS[n] && total >= TOTAL_MIN[n]) achats.push({ article, quantite });
+    }
+  }
+  return achats;
+}
+
+function enonceMultiplication(niveau, al) {
+  const { article, quantite } = choisir(achatsMultiplication(niveau), al);
+  return {
+    operation: 'multiplication',
+    contexte: 'boutique',
+    articles: Array.from({ length: quantite }, () => article),
+    a: quantite,
+    b: article.prix,
+    resultat: quantite * article.prix,
+    enonce: `${article.id}x${quantite}`,
+    objet: OBJET_ARGENT,
+  };
+}
+
+// Division : partage exact entre 2 à 5 enfants. Le nombre à partager est construit comme
+// enfants × part de chacun (jamais de reste). Niveau 1 : 4 à 20 articles ou euros ;
+// niveau 2 : 21 à 50 € ; niveau 3 : 51 à 100 €. L'argent est donné en parts de même valeur (pièces ou billets).
+export const ENFANTS = [2, 5];
+export const PARTS_MAX = 20; // nombre maximal de parts à distribuer au toucher
+const A_PARTAGER = { 1: [4, 20], 2: [21, 50], 3: [51, 100] };
+
+// Valeurs possibles d'une part (pièce ou billet) : elle divise la part de chaque enfant, chaque enfant reçoit
+// au moins 2 parts (il faut compter ou ajouter) et il y a au plus PARTS_MAX parts à distribuer.
+export function valeursPart(total, enfants) {
+  const chacun = total / enfants;
+  return VALEURS_ARGENT.filter((v) => chacun % v === 0 && v * 2 <= chacun && total / v <= PARTS_MAX);
+}
+
+// Toutes les combinaisons { enfants, chacun, valeur } valables pour un niveau (chacun ≥ 2).
+export function partagesDivision(niveau) {
+  const n = niveauValide(niveau);
+  const [min, max] = A_PARTAGER[n];
+  const partages = [];
+  for (let enfants = ENFANTS[0]; enfants <= ENFANTS[1]; enfants += 1) {
+    for (let chacun = 2; enfants * chacun <= max; chacun += 1) {
+      const total = enfants * chacun;
+      if (total < min) continue;
+      for (const valeur of valeursPart(total, enfants)) partages.push({ enfants, chacun, valeur });
+    }
+  }
+  return partages;
+}
+
+// Articles à partager au niveau 1 (objets du quotidien, sans leur prix).
+const ARTICLES_PARTAGE = ARTICLES.filter((a) => ['pomme', 'crayon', 'jus', 'yoyo', 'cahier', 'gateau', 'ballon'].includes(a.id));
+
+function enonceDivision(niveau, al) {
+  const partage = choisir(partagesDivision(niveau), al);
+  const { enfants, chacun } = partage;
+  const total = enfants * chacun;
+  // Niveau 1 : articles une fois sur deux (un article par part, total ≤ 20) ; sinon argent pour jouer.
+  const article = niveau === 1 && al() < 0.5 ? choisir(ARTICLES_PARTAGE, al) : null;
+  const valeur = article ? 1 : partage.valeur;
+  return {
+    operation: 'division',
+    contexte: 'boutique',
+    nature: article ? 'articles' : 'argent',
+    article,
+    unite: article ? '' : '€',
+    parts: Array.from({ length: total / valeur }, () => valeur),
+    enfants,
+    a: total,
+    b: enfants,
+    resultat: chacun,
+    propositions: propositions(chacun, al),
+    enonce: `${article?.id ?? 'argent'}:${total}/${enfants}`,
+    objet: article?.illustration ?? OBJET_ARGENT,
+  };
+}
+
 export function genererEnonceBoutique(operation, niveau = 1, aleatoire = Math.random) {
   const n = niveauValide(niveau);
   if (operation === 'addition') return enonceAddition(n, aleatoire);
   if (operation === 'soustraction') return enonceSoustraction(n, aleatoire);
+  if (operation === 'multiplication') return enonceMultiplication(n, aleatoire);
+  if (operation === 'division') return enonceDivision(n, aleatoire);
   throw new Error(`Petite boutique indisponible pour : ${operation}`);
 }
 

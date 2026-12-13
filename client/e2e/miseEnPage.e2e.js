@@ -1,6 +1,16 @@
 // Mise en page mesurée dans un vrai navigateur (jsdom ne calcule pas les tailles).
 import { expect, test } from '@playwright/test';
-import { composerMontant, deverrouillerParent, montantBoutique, resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
+import {
+  boutonReponse,
+  composerMontant,
+  deverrouillerParent,
+  distribuerParts,
+  montantBoutique,
+  partageBoutique,
+  resultatAffiche,
+  simulerApi,
+  verifierMiseEnPage,
+} from './outils.js';
 
 const ECRANS = [
   { nom: 'téléphone 360 px', viewport: { width: 360, height: 640 } },
@@ -70,7 +80,7 @@ for (const { nom, viewport } of ECRANS) {
       });
     }
 
-    for (const operation of ['addition', 'soustraction']) {
+    for (const operation of ['addition', 'soustraction', 'multiplication']) {
       test(`petite boutique ${operation} : carte, achat, correction et fin de série`, async ({ page }) => {
         await page.goto(`./operation/${operation}`);
         await page.getByRole('button', { name: /Petite boutique/ }).click();
@@ -95,6 +105,56 @@ for (const { nom, viewport } of ECRANS) {
         }
         await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
         await verifierMiseEnPage(page, `boutique ${operation} (fin de série)`);
+      });
+    }
+
+    test('petite boutique multiplication niveau 3 : panier de 6 à 9 articles lisible', async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ multiplication: 3 }));
+      });
+      await page.goto('./operation/multiplication/boutique');
+      await expect(page.getByTestId('prix').first()).toBeVisible();
+      expect(await page.getByTestId('prix').count()).toBeGreaterThanOrEqual(6);
+      await verifierMiseEnPage(page, 'boutique multiplication niv. 3 (énoncé)');
+      await composerMontant(page, await montantBoutique(page));
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await expect(page.getByRole('button', { name: 'Suivant' })).toBeVisible();
+    });
+
+    for (const niveau of [1, 3]) {
+      test(`petite boutique division niveau ${niveau} : partage au toucher, correction et fin de série`, async ({ page }) => {
+        await page.addInitScript((n) => {
+          localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ division: n }));
+        }, niveau);
+        await page.goto('./operation/division');
+        await page.getByRole('button', { name: /Petite boutique/ }).click();
+        await expect(page.getByTestId('partage')).toBeVisible();
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (énoncé)`);
+
+        // Partage complet au toucher : chaque enfant reçoit autant de parts.
+        const { chacun, enfants } = await partageBoutique(page);
+        await distribuerParts(page);
+        await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(0);
+        const recus = await page.getByTestId('recu').evaluateAll((rs) => rs.map((r) => r.children.length));
+        expect(recus).toHaveLength(enfants);
+        expect(new Set(recus).size).toBe(1);
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (partagé)`);
+
+        // Réponse à revoir : indice, solution.
+        const textes = await page.getByRole('group', { name: 'Réponses' }).getByRole('button').allTextContents();
+        await page.getByRole('group', { name: 'Réponses' }).getByRole('button').nth(textes.findIndex((t) => Number.parseInt(t, 10) !== chacun)).click();
+        await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (indice)`);
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await expect(page.getByTestId('solution')).toHaveText(new RegExp(`= ${chacun}$`));
+        await page.getByRole('button', { name: 'Suivant' }).click();
+
+        for (let i = 1; i < 5; i++) {
+          await boutonReponse(page, (await partageBoutique(page)).chacun).click();
+          await page.getByRole('button', { name: 'Suivant' }).click();
+        }
+        await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (fin de série)`);
       });
     }
 

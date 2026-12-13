@@ -75,3 +75,23 @@ export async function composerMontant(page, montant) {
     }
   }
 }
+
+/** Petite boutique, division : somme à partager (parts du tas), nombre d'enfants et part de chacun. */
+export async function partageBoutique(page) {
+  const valeurs = await page.getByTestId('tas').getByRole('button').evaluateAll((bs) => bs.map((b) => Number(b.dataset.valeur)));
+  const total = valeurs.reduce((s, v) => s + v, 0);
+  const enfants = await page.getByTestId('enfant').count();
+  return { parts: valeurs.length, total, enfants, chacun: total / enfants };
+}
+
+/** Petite boutique, division : distribue toutes les parts (une part touchée, puis un enfant, à tour de rôle). */
+export async function distribuerParts(page) {
+  const { parts, enfants } = await partageBoutique(page);
+  for (let i = 0; i < parts; i++) {
+    await page.getByTestId('tas').getByRole('button').first().click();
+    await page.getByRole('button', { name: `Enfant ${(i % enfants) + 1}`, exact: true }).click();
+  }
+}
+
+/** Bouton de réponse « n » ou « n € ». */
+export const boutonReponse = (page, n) => page.getByRole('group', { name: 'Réponses' }).getByRole('button', { name: new RegExp(`^${n}( €)?$`) });

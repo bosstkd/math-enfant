@@ -810,3 +810,135 @@ body {
   outline: 4px solid #8338ec;
   outline-offset: 3px;
 }
+
+/* Petite boutique, multiplication : N fois le même article, cartes plus compactes. */
+.boutique__panier--quantite {
+  gap: 6px;
+}
+
+.boutique__panier--quantite .article {
+  flex: 0 1 72px;
+  padding: 4px;
+}
+
+/* Petite boutique, division : tas de parts, enfants illustrés, question « Chacun reçoit ? ». */
+.partage {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.partage__tas {
+  margin: 0;
+  padding: 8px;
+  list-style: none;
+  width: 100%;
+  min-height: 88px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 6px;
+  border: 4px dashed var(--couleur);
+  border-radius: 20px;
+  background: #fffdf5;
+}
+
+.bouton-part {
+  min-width: 64px;
+  min-height: 64px;
+  width: 100%;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.bouton-part[aria-pressed='true'] {
+  border-color: #8338ec;
+  background: #efe3ff;
+  transform: translateY(-4px);
+}
+
+.bouton-part:focus-visible {
+  outline: 4px solid #8338ec;
+  outline-offset: 2px;
+}
+
+.part {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.part--mini {
+  font-size: 1.3rem;
+}
+
+.argent--mini {
+  min-width: 26px;
+  width: auto;
+  height: 26px;
+  padding: 0 4px;
+  border-width: 2px;
+  font-size: 0.75rem;
+}
+
+.partage__enfants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.partage__enfant {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+.bouton-enfant {
+  min-width: 72px;
+  min-height: 72px;
+  border: 4px solid var(--couleur);
+  border-radius: 50%;
+  background: #fff3c4;
+  font: inherit;
+  font-size: 2.6rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bouton-enfant:focus-visible {
+  outline: 4px solid #8338ec;
+  outline-offset: 3px;
+}
+
+.partage__recu {
+  min-height: 32px;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+}
+
+.partage__question {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #3d2c1e;
+}

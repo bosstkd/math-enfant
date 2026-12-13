@@ -67,8 +67,8 @@ function melanger(liste, aleatoire) {
   return copie;
 }
 
-// Deux mauvaises réponses proches de la bonne, distinctes et jamais négatives.
-function propositions(resultat, aleatoire) {
+// Deux mauvaises réponses proches de la bonne, distinctes et jamais négatives (réutilisé par la petite boutique).
+export function propositions(resultat, aleatoire) {
   const voisins = [-3, -2, -1, 1, 2, 3].map((d) => resultat + d).filter((v) => v >= 0);
   const fausses = melanger(voisins, aleatoire).slice(0, NOMBRE_PROPOSITIONS - 1);
   return melanger([resultat, ...fausses], aleatoire);
