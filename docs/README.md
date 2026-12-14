@@ -30,3 +30,4 @@ Le fichier `README.md` à la racine du dépôt résume le projet, son lancement 
 - [API](04-api.md) : description des points d'accès du serveur.
 - [Diagnostic WSL2](diagnostic-wsl2.md) : erreur d'origine du démarrage DevPilot sous WSL2, versions de Docker et correction.
 - [Preuve WSL2](preuves/wsl2-redeploiement.md) : exécution réelle de « Tester l'application » sur le poste du décideur (statut, sorties brutes).
+- [Constat du bouton DevPilot](preuves/bouton-devpilot.md) : commande Compose réellement lancée par le bouton « Tester l'application » (statut, étiquettes relevées).

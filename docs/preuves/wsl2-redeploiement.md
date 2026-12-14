@@ -23,7 +23,8 @@ Ce qu'il exécute, sur un clone neuf (`git clone --config core.autocrlf=true`, s
    attente des trois services `healthy` (`mongo`, `api` = server, `web` = front), durée mesurée, sortie de
    `docker compose -p les-maths-en-jouant ps`, puis `curl -s -o /dev/null -w '%{http_code}'` sur l'adresse du front
    (`http://127.0.0.1:8091/test/les-maths-en-jouant/`, relais qui retire le préfixe comme le proxy DevPilot) ;
-2. les tests e2e Playwright contre ces services démarrés (`E2E_URL`, Chromium par défaut, `E2E_NAVIGATEURS` pour les trois) ;
+2. les tests e2e Playwright contre ces services démarrés (`E2E_URL`, Chromium par défaut, `E2E_NAVIGATEURS` pour les trois),
+   dont `client/e2e/apiReelle.e2e.js` qui passe par nginx, l'API et MongoDB réels (aucune interception) ;
 3. la panne simulée de mongo (`scripts/forcer-panne-mongo-devpilot.sh panne`) : message nommant mongo, ses journaux,
    durée, puis `docker ps -a` ;
 4. le nettoyage complet (conteneurs, volumes, clone).
@@ -32,6 +33,9 @@ Ce qu'il exécute, sur un clone neuf (`git clone --config core.autocrlf=true`, s
 
 Tableau des critères, versions de Docker et de Docker Compose, sorties de ps et de curl pour chaque clic, durée du
 démarrage, sortie des tests e2e, sortie de la panne simulée et résultat de `docker ps -a` après l'échec.
+
+La commande lancée par le bouton DevPilot lui-même se constate à part, après un clic sur le bouton :
+`./scripts/constater-bouton-devpilot.sh` (voir [bouton-devpilot.md](bouton-devpilot.md)).
 
 ## Backlog
 

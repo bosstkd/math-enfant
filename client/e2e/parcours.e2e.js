@@ -2,6 +2,7 @@
 // correction affichée, niveau adapté aux réponses, série enregistrée auprès de l'API.
 import { expect, test } from '@playwright/test';
 import { CLE_PARTIE_BOUTIQUE, partieValeursMelees } from './partieMelee.js';
+import { clePartie, injecterPartie, partiePartageCourt } from './partiesCourtes.js';
 import { boutonReponse, distribuerParts, partageBoutique, repondreDizaines, resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
 
 test.use({ viewport: { width: 360, height: 640 } });
@@ -103,9 +104,9 @@ test('reprise de partie : série de calcul rechargée, reprise au même calcul p
 });
 
 test('reprise de partie : partage de la boutique quitté puis rouvert, parts données retrouvées', async ({ page }) => {
-  // jusqu'à 20 parts distribuées (40 touchers) : délai triplé, sinon dépassé sous WebKit quand la suite occupe tous les cœurs
-  test.slow();
+  // Partage au moins de parts du niveau (e2e/partiesCourtes.js) : quelques touchers, aucun délai allongé.
   await simulerApi(page);
+  await injecterPartie(page, clePartie('boutique', 'division'), partiePartageCourt(1, 0));
   await page.goto('./operation/division/boutique');
   const { parts } = await partageBoutique(page);
   await page.getByTestId('tas').getByRole('button').first().click();

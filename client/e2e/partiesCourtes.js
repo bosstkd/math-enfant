@@ -1,0 +1,90 @@
+// Parcours courts pour les tests navigateur : au lieu de jouer toute une série (5 calculs, jusqu'à 40 touchers
+// pour un partage), le test écrit dans le stockage local une partie « quittée » (comme l'enfant qui revient) placée
+// au DERNIER calcul, ou un partage au plus petit nombre de parts. La fin de série, la reprise et le partage sont donc
+// atteints en quelques touchers, sans délai allongé (aucun `test.slow()`, même sous WebKit avec tous les cœurs
+// occupés). Parties construites avec les vrais générateurs (jamais codées en dur), acceptées par `partieValide`
+// (vérifié par test/partiesCourtesE2e.test.js).
+import { genererEnonceBoutique, genererSerieBoutique } from '../src/logique/boutique.js';
+import { genererSerieDizaines } from '../src/logique/dizaines.js';
+import { genererSerie } from '../src/logique/generateur.js';
+
+export const CLE_PARTIES = 'maths-en-jouant.parties';
+
+// Hasard reproductible (mulberry32) : même graine → même suite de valeurs dans [0, 1[.
+export function hasardGraine(graine) {
+  let a = graine >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Partie `{ niveau, serie, index, premiers, brouillon }` reprise au calcul `index` (défaut : le dernier). */
+export function partieAuCalcul(serie, niveau, index = serie.length - 1) {
+  return { niveau, serie, index, premiers: Array.from({ length: index }, () => true), brouillon: null };
+}
+
+/** Série générée par `jeu` : `calcul`, `boutique` ou `dizaines` (avec `cible` = opération ou mode). */
+export function serieDuJeu(jeu, cible, niveau = 1, aleatoire = Math.random) {
+  if (jeu === 'calcul') return genererSerie(cible, niveau, aleatoire);
+  if (jeu === 'boutique') return genererSerieBoutique(cible, niveau, aleatoire);
+  if (jeu === 'dizaines') return genererSerieDizaines(cible, niveau, aleatoire);
+  throw new Error(`Jeu inconnu : ${jeu}`);
+}
+
+/** Clé de la partie dans `maths-en-jouant.parties` (celle que passe chaque page à `<Exercice memoriser>`). */
+export const clePartie = (jeu, cible) => `${jeu}-${cible}`;
+
+/** Partie au dernier calcul : une seule réponse mène à la fin de série. */
+export const partieDernierCalcul = (jeu, cible, niveau = 1, aleatoire = Math.random) =>
+  partieAuCalcul(serieDuJeu(jeu, cible, niveau, aleatoire), niveau);
+
+// Partage de la boutique (division) au moins (plusCourt) ou au plus de parts parmi `essais` énoncés reproductibles.
+function partageChoisi(niveau, plusCourt, essais = 200) {
+  let retenu = null;
+  for (let graine = 1; graine <= essais; graine += 1) {
+    const enonce = genererEnonceBoutique('division', niveau, hasardGraine(graine));
+    const n = enonce.parts.length;
+    if (!retenu || (plusCourt ? n < retenu.parts.length : n > retenu.parts.length)) retenu = enonce;
+  }
+  return retenu;
+}
+
+/** Partage au plus petit nombre de parts (le moins de touchers pour tout distribuer). */
+export const partageCourt = (niveau = 1) => partageChoisi(niveau, true);
+/** Partage au plus grand nombre de parts (mise en page la plus chargée). */
+export const partageLong = (niveau = 1) => partageChoisi(niveau, false);
+
+/** Destinataires d'un partage entièrement distribué (part i → enfant i mod n) : brouillon du composant Partage. */
+export const partageDistribue = (exercice) => exercice.parts.map((_, i) => i % exercice.enfants);
+
+/** Partie de boutique (division) dont le calcul `index` (défaut : le dernier) est le partage le plus court. */
+export function partiePartageCourt(niveau = 1, index = 4, aleatoire = Math.random) {
+  const serie = genererSerieBoutique('division', niveau, aleatoire);
+  serie[index] = partageCourt(niveau);
+  return partieAuCalcul(serie, niveau, index);
+}
+
+/** Partie de boutique (division) ouverte sur le partage le plus long, déjà entièrement distribué (sans toucher). */
+export function partiePartageLongDistribue(niveau = 1, aleatoire = Math.random) {
+  const serie = genererSerieBoutique('division', niveau, aleatoire);
+  serie[0] = partageLong(niveau);
+  return { ...partieAuCalcul(serie, niveau, 0), brouillon: partageDistribue(serie[0]) };
+}
+
+/** Écrit la partie dans le stockage local avant le premier chargement de la page (une seule fois par onglet). */
+export async function injecterPartie(page, cle, partie) {
+  await page.addInitScript(
+    ([stockage, c, p]) => {
+      // une seule fois par page : un rechargement voulu par le test relit la partie telle que l'application l'a laissée
+      if (sessionStorage.getItem('e2e.partie-injectee')) return;
+      sessionStorage.setItem('e2e.partie-injectee', '1');
+      const parties = JSON.parse(localStorage.getItem(stockage) ?? '{}');
+      localStorage.setItem(stockage, JSON.stringify({ ...parties, [c]: p }));
+    },
+    [CLE_PARTIES, cle, partie],
+  );
+}

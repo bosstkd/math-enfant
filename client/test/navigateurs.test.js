@@ -8,6 +8,8 @@ import config, {
   DELAI_ATTENTE_MS,
   DELAI_TEST_MS,
   NAVIGATEURS,
+  COMMANDE_API,
+  PORT_API,
   cibleE2e,
   commandeServeur,
   facteurDelais,
@@ -91,8 +93,13 @@ describe('playwright.config.js : trois moteurs', () => {
     });
     const locale = cibleE2e(undefined, '1');
     expect(locale.baseURL).toBe('http://127.0.0.1:4173/test/les-maths-en-jouant/');
-    expect(locale.webServer).toMatchObject({ command: commandeServeur('1'), url: locale.baseURL, reuseExistingServer: false });
-    expect(cibleE2e('', undefined).webServer.command).toBe(commandeServeur(undefined));
+    const [api, interfaceServie] = locale.webServer;
+    expect(interfaceServie).toMatchObject({ command: commandeServeur('1'), url: locale.baseURL, reuseExistingServer: false });
+    // « vite preview » relaie <préfixe>api vers l'API réelle (PORT), lancée avant lui et attendue sur /api/sante
+    expect(interfaceServie.env).toEqual({ BASE_HREF: '/test/les-maths-en-jouant/', PORT: String(PORT_API) });
+    expect(api).toMatchObject({ command: COMMANDE_API, url: `http://127.0.0.1:${PORT_API}/api/sante`, reuseExistingServer: false });
+    expect(api.env).toEqual({ E2E_PORT_API: String(PORT_API) });
+    expect(cibleE2e('', undefined).webServer[1].command).toBe(commandeServeur(undefined));
     for (const v of ['127.0.0.1:8090/', 'http://hote/sans-barre', 'ftp://hote/']) expect(() => cibleE2e(v), v).toThrow(/E2E_URL/);
     expect(config.webServer).toBeDefined(); // E2E_URL vide pendant les tests unitaires
   });

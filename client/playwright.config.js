@@ -7,6 +7,9 @@ import { defineConfig, devices } from '@playwright/test';
 // L'interface est construite avec le préfixe de l'environnement de test puis servie par « vite preview ».
 const BASE = '/test/les-maths-en-jouant/';
 const PORT = 4173;
+// API réelle des tests navigateur (server/e2e/apiE2e.js), relayée par « vite preview » sous <préfixe>api.
+export const PORT_API = 4180;
+export const COMMANDE_API = 'node ../server/e2e/apiE2e.js';
 
 export const NAVIGATEURS = {
   chromium: devices['Desktop Chrome'],
@@ -70,7 +73,7 @@ export function commandeServeur(buildFait) {
 
 // E2E_URL : adresse (sous le préfixe, terminée par « / ») d'une interface DÉJÀ démarrée, par exemple les services
 // Docker relayés par scripts/relais-prefixe.mjs (scripts/preuve-wsl2-redeploiement.sh) : aucun serveur n'est lancé.
-// Vide : interface construite puis servie par « vite preview » sur 127.0.0.1:4173.
+// Vide : interface construite puis servie par « vite preview » sur 127.0.0.1:4173, API réelle sur 127.0.0.1:4180.
 export function cibleE2e(url, buildFait) {
   if (url) {
     if (!/^https?:\/\/[^/\s]+\/(\S*\/)?$/.test(url)) throw new Error(`E2E_URL : adresse http(s) terminée par « / » attendue (${url})`);
@@ -79,13 +82,24 @@ export function cibleE2e(url, buildFait) {
   const locale = `http://127.0.0.1:${PORT}${BASE}`;
   return {
     baseURL: locale,
-    webServer: {
-      command: commandeServeur(buildFait),
-      env: { BASE_HREF: BASE },
-      url: locale,
-      reuseExistingServer: false,
-      timeout: 120_000,
-    },
+    webServer: [
+      // API réelle (Express + MongoDB, server/e2e/apiE2e.js) : appelée par e2e/apiReelle.e2e.js à travers le relais
+      // <préfixe>api de « vite preview » (vite.config.js) ; les autres tests interceptent /api/** (page.route).
+      {
+        command: COMMANDE_API,
+        env: { E2E_PORT_API: String(PORT_API) },
+        url: `http://127.0.0.1:${PORT_API}/api/sante`,
+        reuseExistingServer: false,
+        timeout: 180_000, // premier lancement : binaire mongod téléchargé une fois (~/.cache/mongodb-binaries)
+      },
+      {
+        command: commandeServeur(buildFait),
+        env: { BASE_HREF: BASE, PORT: String(PORT_API) },
+        url: locale,
+        reuseExistingServer: false,
+        timeout: 120_000,
+      },
+    ],
   };
 }
 const cible = cibleE2e(process.env.E2E_URL, process.env.E2E_BUILD_FAIT);

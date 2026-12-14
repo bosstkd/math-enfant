@@ -165,6 +165,8 @@ describe('gitleaks : faux positifs des tests ignorés par un marqueur, jamais pa
   });
 
   describe.skipIf(!binaire)('vrai gitleaks avec la configuration du projet', () => {
+    // Vrai binaire lancé (deux fois pour l'historique) : > 5 s quand la suite occupe tous les cœurs.
+    const DELAI_GITLEAKS_MS = 60_000;
     // Valeur non marquée assemblée à l'exécution : jamais écrite telle quelle dans ce fichier.
     const autre = ['k8Jd93hF', 'q0pLz7Xw'].join('');
     const ligne = (valeur) => `      env: { MONGO_INITDB_ROOT_USERNAME: 'compte', MONGO_INITDB_ROOT_PASSWORD: '${valeur}' },\n`;
@@ -201,7 +203,7 @@ describe('gitleaks : faux positifs des tests ignorés par un marqueur, jamais pa
         `server/test/c.test.js x${marquee}`,
         `server/test/d.test.js ${marquee}-ABC`,
       ]);
-    });
+    }, DELAI_GITLEAKS_MS);
 
     // Ancien faux positif (story #182, mot de passe fictif d'un test de script supprimé depuis) : autrefois ignoré
     // par son empreinte de commit, désormais par le marqueur. Sauté si ce commit est absent (clone partiel).
@@ -218,6 +220,6 @@ describe('gitleaks : faux positifs des tests ignorés par un marqueur, jamais pa
       } finally {
         rmSync(d, { recursive: true, force: true });
       }
-    });
+    }, DELAI_GITLEAKS_MS);
   });
 });
