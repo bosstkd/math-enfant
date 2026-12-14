@@ -1,7 +1,7 @@
 // Règle de passage de niveau (logique pure, sans React).
 // Une série compte les calculs réussis du premier coup (« Réessayer » ne change pas le bilan).
 // Seuil et niveaux : source unique partagée avec le serveur (partage/niveaux.js, revérifiée par `niveauRetenu`).
-import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresSerie, serieReussie } from '../../../partage/niveaux.js';
+import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresSerie, niveauxReussis, serieReussie } from '../../../partage/niveaux.js';
 
 export { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE };
 export const SEUIL_REJOUER = 2; // ≤ 2 bonnes réponses sur 5 : on propose de rejouer le même niveau
@@ -120,9 +120,10 @@ export function fusionnerTotaux(local, serveur, enAttente) {
   return tl.exercices > ts.exercices ? tl : ts;
 }
 
-// File d'envois de progression (navigateur) : [{ id, operation, niveau, serie?: { niveau, bonnes, numero?, le?, cumul? } }].
+// File d'envois de progression (navigateur) : [{ id, operation, niveau, serie?: { niveau, bonnes, numero?, le?, cumul?, niveauxReussis? } }].
 // Taille bornée sans rien perdre du cumul : au-delà de `max`, l'envoi le plus ancien qui a un successeur pour la
-// même notion est fusionné dans ce successeur (niveau max, série la plus récente, ancienne série ajoutée à `cumul`).
+// même notion est fusionné dans ce successeur (niveau max, série la plus récente, ancienne série ajoutée à `cumul`, ses niveaux
+// réussis à `niveauxReussis`).
 export const ENVOIS_MAX = 100;
 
 // Cumul porté par un envoi (sa série + les séries regroupées avec elle).
@@ -136,7 +137,11 @@ function fusionnerEnvois(ancien, recent) {
   if (!ancien.serie) return { ...recent, niveau };
   if (!recent.serie) return { ...recent, niveau, serie: ancien.serie };
   const cumul = additionnerTotaux(recent.serie.cumul, totauxEnvoi(ancien));
-  return { ...recent, niveau, serie: { ...recent.serie, cumul } };
+  // Séries réussies de l'envoi absorbé : gardées pour que le serveur rejoue chaque montée (partage/niveaux.js).
+  const reussis = niveauxReussis({ niveauxReussis: [...(recent.serie.niveauxReussis ?? []), ...niveauxReussis(ancien.serie)] });
+  const serie = { ...recent.serie, cumul };
+  if (reussis.length) serie.niveauxReussis = reussis;
+  return { ...recent, niveau, serie };
 }
 
 export function compacterEnvois(envois, max = ENVOIS_MAX) {

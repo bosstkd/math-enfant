@@ -87,7 +87,7 @@ Réponse `200` :
 
 ## PUT /api/profils/{profilId}/progression/{operation}
 
-Enregistre le niveau atteint pour une notion (`addition`, `soustraction`, `multiplication`, `division` ou `dizaines`) et, facultativement, le bilan de la série qui vient d'être jouée. Le serveur **recalcule la règle de passage** : le niveau n'est relevé que si la série fournie compte au moins 4 bonnes réponses sur 5 et a été jouée au niveau déjà enregistré (pas au-dessus) ; il passe alors au niveau suivant (3 au plus), sans dépasser le `niveau` envoyé. Sans série, ou avec une série insuffisante, le niveau enregistré est conservé (réponse `200`, pas d'erreur). Un niveau ne baisse jamais. **Clé du profil obligatoire** (en-tête `X-Cle-Parent`). La série fournie remplace la dernière série enregistrée et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs, + `cumul` éventuel).
+Enregistre le niveau atteint pour une notion (`addition`, `soustraction`, `multiplication`, `division` ou `dizaines`) et, facultativement, le bilan de la série qui vient d'être jouée. Le serveur **recalcule la règle de passage** : le niveau n'est relevé que si la série fournie compte au moins 4 bonnes réponses sur 5 et a été jouée au niveau déjà enregistré (pas au-dessus) ; il passe alors au niveau suivant (3 au plus), sans dépasser le `niveau` envoyé. Sans série, ou avec une série insuffisante, le niveau enregistré est conservé (réponse `200`, pas d'erreur). Un niveau ne baisse jamais. **Clé du profil obligatoire** (en-tête `X-Cle-Parent`). La série fournie remplace la dernière série enregistrée et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs, + `cumul` éventuel). Pour un envoi regroupé (file du navigateur compactée), les séries réussies regroupées (`niveauxReussis`) sont rejouées dans l'ordre croissant avant la série elle-même : chacune justifie sa propre montée (par exemple 1 → 2 puis 2 → 3 en un seul envoi), toujours plafonnée par `niveau`.
 
 Corps — `serie` facultatif :
 
@@ -95,6 +95,7 @@ Corps — `serie` facultatif :
 - `numero` (facultatif) : entier ≥ 1, croissant pour le profil (compteur du navigateur) ;
 - `le` (facultatif) : date ISO où la série a été jouée ; une date dans le futur (plus de 5 minutes d'avance) est remplacée par la date de réception ;
 - `cumul` (facultatif) : `{ bonnes, exercices }` de séries plus anciennes regroupées dans cet envoi quand la file du navigateur est pleine (`exercices` multiple de 5, 500 000 au plus, `bonnes` ≤ `exercices`) ;
+- `niveauxReussis` (facultatif) : niveaux (entiers 1 à 3, 3 valeurs au plus) auxquels une série regroupée dans cet envoi a été réussie (≥ 4/5) ; ordre et doublons sans importance ;
 - `id` (facultatif, anciens navigateurs) : UUID v4.
 
 ```json
@@ -168,7 +169,7 @@ Ajoute un exemplaire de l'autocollant gagné en fin de série (choisi par le nav
 
 | Code | Cas |
 | --- | --- |
-| `400` | identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (`id` qui n'est pas un UUID v4, `numero`, `le` ou `cumul` illisibles), `operationsActives` vide, inconnue ou en double, autocollant inconnu ou `id` d'attribution qui n'est pas un UUID v4, corps JSON illisible |
+| `400` | identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (`id` qui n'est pas un UUID v4, `numero`, `le`, `cumul` ou `niveauxReussis` illisibles), `operationsActives` vide, inconnue ou en double, autocollant inconnu ou `id` d'attribution qui n'est pas un UUID v4, corps JSON illisible |
 | `401` | progression ou réglages sans en-tête `X-Cle-Parent`, ou clé mal formée |
 | `403` | progression ou réglages avec une clé différente de celle qui protège le profil, ou profil libre dont l'identifiant n'est pas dérivé de la clé |
 | `404` | route inconnue sous `/api` |

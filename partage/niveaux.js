@@ -13,3 +13,24 @@ export const serieReussie = (bonnes) => Number.isInteger(bonnes) && bonnes >= SE
 // Niveau atteint après une série jouée au niveau `niveau` : le suivant si la série est réussie (plafonné à
 // NIVEAU_MAX), sinon le même. Jamais de baisse.
 export const niveauApresSerie = (niveau, bonnes) => (serieReussie(bonnes) ? Math.min(niveau + 1, NIVEAU_MAX) : niveau);
+
+// Niveaux des séries réussies portées par un envoi de progression : la série elle-même (si réussie) et les séries
+// plus anciennes regroupées avec elle par la file d'envois compactée (`serie.niveauxReussis`, côté client
+// `compacterEnvois`). Croissants, distincts, limités à ceux qui débloquent un niveau (< NIVEAU_MAX).
+// Le serveur rejoue chacun dans l'ordre : deux séries fusionnées justifient ainsi chacune leur montée.
+export function niveauxReussis(serie) {
+  if (!serie || typeof serie !== 'object') return [];
+  const niveaux = Array.isArray(serie.niveauxReussis) ? [...serie.niveauxReussis] : [];
+  if (serieReussie(serie.bonnes)) niveaux.push(serie.niveau);
+  return [...new Set(niveaux)]
+    .filter((n) => Number.isInteger(n) && n >= NIVEAU_MIN && n < NIVEAU_MAX)
+    .sort((a, b) => a - b);
+}
+
+// Niveau atteint en rejouant les séries réussies `niveaux` (croissants) à partir du niveau `actuel` : une série
+// réussie jouée au niveau atteint (ou en dessous) débloque le suivant, plafonné par `plafond`. Jamais de baisse.
+export function niveauApresReussites(actuel, niveaux, plafond = NIVEAU_MAX) {
+  let atteint = actuel;
+  for (const n of niveaux) if (n <= atteint) atteint = Math.max(atteint, Math.min(n + 1, plafond, NIVEAU_MAX));
+  return atteint;
+}

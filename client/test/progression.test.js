@@ -153,7 +153,12 @@ describe('compacterEnvois : file bornée sans perte', () => {
     ];
     const compacte = compacterEnvois(file, 3);
     expect(compacte.map((e) => e.id)).toEqual(['b', 'c', 'd']);
-    expect(compacte[1]).toEqual({ id: 'c', operation: 'addition', niveau: 2, serie: { niveau: 1, bonnes: 1, numero: 3, cumul: { bonnes: 4, exercices: 5 } } });
+    expect(compacte[1]).toEqual({
+      id: 'c',
+      operation: 'addition',
+      niveau: 2,
+      serie: { niveau: 1, bonnes: 1, numero: 3, cumul: { bonnes: 4, exercices: 5 }, niveauxReussis: [1] },
+    });
     const encore = compacterEnvois(compacte, 2);
     // envoi sans série : il reprend la série de l'envoi fusionné (numéro conservé, ordre croissant préservé)
     expect(encore).toEqual([compacte[1], { id: 'd', operation: 'division', niveau: 2, serie: { niveau: 1, bonnes: 2, numero: 2 } }]);
@@ -166,5 +171,22 @@ describe('compacterEnvois : file bornée sans perte', () => {
     const b = { ...envoi('b', 'addition', 1, 2), serie: { niveau: 1, bonnes: 1, numero: 2, cumul: { bonnes: 1, exercices: 5 } } };
     expect(compacterEnvois([a, b], 1)[0].serie.cumul).toEqual({ bonnes: 6, exercices: 20 });
     expect(totauxEnvoi(null)).toEqual({ bonnes: 0, exercices: 0 });
+    // séries 3/5 : aucune montée à rejouer
+    expect(compacterEnvois([a, b], 1)[0].serie.niveauxReussis).toBeUndefined();
+  });
+
+  it('séries réussies regroupées : chaque montée reste justifiable par le serveur, niveau local inchangé', () => {
+    const serie = (niveau, bonnes, numero, extra = {}) => ({ niveau, bonnes, numero, ...extra });
+    const file = [
+      { id: 'a', operation: 'addition', niveau: 2, serie: serie(1, 5, 1) },
+      { id: 'b', operation: 'addition', niveau: 3, serie: serie(2, 4, 2) },
+      { id: 'c', operation: 'addition', niveau: 3, serie: serie(3, 5, 3) },
+    ];
+    const [seul] = compacterEnvois(file, 1);
+    expect(seul.niveau).toBe(3);
+    expect(seul.serie).toEqual({ niveau: 3, bonnes: 5, numero: 3, cumul: { bonnes: 9, exercices: 10 }, niveauxReussis: [1, 2] });
+    // envoi sans série absorbant une série réussie : il la reprend telle quelle (niveau compris)
+    const sansSerie = compacterEnvois([file[0], { id: 'd', operation: 'addition', niveau: 2 }], 1)[0];
+    expect(sansSerie.serie).toEqual(file[0].serie);
   });
 });

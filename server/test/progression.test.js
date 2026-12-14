@@ -3,7 +3,7 @@ import { profilDepuisCle } from '../../partage/profil.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
 import * as regleCommune from '../../partage/niveaux.js';
-import { bilanSerie as clientBilan } from '../../client/src/logique/progression.js';
+import { bilanSerie as clientBilan, compacterEnvois } from '../../client/src/logique/progression.js';
 import {
   COLLECTION,
   creerDepotMemoire,
@@ -371,7 +371,14 @@ describe('Modèle MongoDB de progression', () => {
   it('règle exprimée pour MongoDB (etapeNiveau) = niveauRetenu, pour tout niveau enregistré, demandé et série', () => {
     for (const stocke of [undefined, 1, 2, 3, 9])
       for (let demande = 1; demande <= 3; demande += 1)
-        for (const serie of [undefined, ...[1, 2, 3].flatMap((niveau) => [0, 3, 4, 5].map((bonnes) => ({ niveau, bonnes })))]) {
+        for (const serie of [
+          undefined,
+          ...[1, 2, 3].flatMap((niveau) =>
+            [0, 3, 4, 5].flatMap((bonnes) =>
+              [undefined, [1], [2], [1, 2], [2, 1, 3]].map((niveauxReussis) => ({ niveau, bonnes, niveauxReussis })),
+            ),
+          ),
+        ]) {
           const doc = stocke === undefined ? {} : { niveau: stocke };
           expect(evaluer(etapeNiveau(demande, serie).$set.niveau, doc), JSON.stringify({ stocke, demande, serie })).toBe(
             niveauRetenu(stocke, demande, serie),
@@ -389,6 +396,31 @@ describe('Modèle MongoDB de progression', () => {
     expect(niveauRetenu(3, 3, { niveau: 3, bonnes: 5 })).toBe(3);
     expect(niveauRetenu(3, 1)).toBe(3);
     expect(niveauRetenu(9, 3, { niveau: 1, bonnes: 5 })).toBe(2); // valeur stockée illisible → 1
+  });
+
+  it('niveauRetenu : envoi compacté (séries réussies regroupées) → chaque montée rejouée dans l’ordre', () => {
+    // séries 5/5 au niveau 1 puis 2, fusionnées dans un envoi dont la série (niveau 2) est la plus récente
+    expect(niveauRetenu(1, 3, { niveau: 2, bonnes: 4, niveauxReussis: [1] })).toBe(3);
+    expect(niveauRetenu(1, 3, { niveau: 3, bonnes: 1, niveauxReussis: [2, 1] })).toBe(3);
+    expect(niveauRetenu(1, 2, { niveau: 3, bonnes: 1, niveauxReussis: [1, 2] })).toBe(2); // plafond = niveau demandé
+    expect(niveauRetenu(1, 3, { niveau: 3, bonnes: 5, niveauxReussis: [2] })).toBe(1); // niveau 1 jamais réussi
+    expect(niveauRetenu(2, 3, { niveau: 2, bonnes: 0, niveauxReussis: [1] })).toBe(2); // jamais de baisse
+  });
+
+  it('client → serveur : une file compactée donne au serveur le même niveau que les envois un par un', async () => {
+    const file = [
+      { id: 'a', operation: 'addition', niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } },
+      { id: 'b', operation: 'addition', niveau: 2, serie: { niveau: 2, bonnes: 2, numero: 2 } },
+      { id: 'c', operation: 'addition', niveau: 3, serie: { niveau: 2, bonnes: 4, numero: 3 } },
+      { id: 'd', operation: 'addition', niveau: 3, serie: { niveau: 3, bonnes: 5, numero: 4 } },
+    ];
+    for (let max = 1; max <= file.length; max += 1) {
+      const depot = creerDepotMemoire();
+      for (const e of compacterEnvois(file, max)) await depot.enregistrer(PROFIL, e.operation, e.niveau, e.serie);
+      const lu = await depot.lire(PROFIL);
+      expect(lu.niveaux.addition, `file de ${max}`).toBe(3);
+      expect(lu.totaux.addition, `file de ${max}`).toEqual({ bonnes: 16, exercices: 20 });
+    }
   });
 
   it('niveauxParOperation : aucune donnée → niveau 1 partout', () => {
@@ -430,6 +462,19 @@ describe('Anti-doublon exact et sans borne (numéro de série)', () => {
     expect(lu.series.division).toMatchObject({ niveau: 1, bonnes: 3 });
     for (const cumul of [{ bonnes: 6, exercices: 4 }, { bonnes: 7, exercices: 5 }, { bonnes: 0, exercices: 500005 }, null, 'x']) {
       expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero: 9, cumul } })).status).toBe(400);
+    }
+  });
+
+  it('API : niveaux réussis regroupés (file compactée) rejoués ; liste illisible refusée (400)', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const route = `${url}/api/profils/${PROFIL}/progression/soustraction`;
+    const serie = { niveau: 2, bonnes: 5, numero: 2, cumul: { bonnes: 5, exercices: 5 }, niveauxReussis: [1] };
+    const rep = await put(route, { niveau: 3, serie });
+    expect(rep.status).toBe(200);
+    expect((await rep.json()).niveau).toBe(3);
+    for (const niveauxReussis of [[0], [4], [1.5], ['1'], [1, 2, 3, 1], {}, null, 'x']) {
+      expect((await put(route, { niveau: 3, serie: { ...serie, numero: 3, niveauxReussis } })).status, JSON.stringify(niveauxReussis)).toBe(400);
     }
   });
 

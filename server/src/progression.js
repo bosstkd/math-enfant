@@ -10,7 +10,7 @@
 // `idsSeries` = ancien anti-doublon par `id` (clients antérieurs, sans `numero`) : 100 derniers identifiants.
 import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
-import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresSerie, serieReussie } from '../../partage/niveaux.js';
+import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresReussites, niveauxReussis } from '../../partage/niveaux.js';
 import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
 // Listes communes au client (source unique : partage/referentiel.js).
@@ -49,7 +49,10 @@ export const cumulValide = (c) =>
     c.bonnes <= c.exercices &&
     c.exercices % TAILLE_SERIE === 0 &&
     c.exercices <= CUMUL_MAX);
-// Bilan d'une série envoyé par le client : { niveau, bonnes, id?, numero?, le?, cumul? }.
+// Niveaux des séries réussies regroupées dans cet envoi (file compactée) : au plus un par niveau.
+export const niveauxReussisValide = (l) =>
+  l === undefined || (Array.isArray(l) && l.length <= NIVEAU_MAX - NIVEAU_MIN + 1 && l.every(niveauValide));
+// Bilan d'une série envoyé par le client : { niveau, bonnes, id?, numero?, le?, cumul?, niveauxReussis? }.
 export const serieValide = (s) =>
   s !== null &&
   typeof s === 'object' &&
@@ -59,7 +62,8 @@ export const serieValide = (s) =>
   idSerieValide(s.id) &&
   numeroSerieValide(s.numero) &&
   dateSerieValide(s.le) &&
-  cumulValide(s.cumul);
+  cumulValide(s.cumul) &&
+  niveauxReussisValide(s.niveauxReussis);
 
 // Date retenue pour la série : celle où elle a été jouée (envoyée par le navigateur, même en retard),
 // jamais dans le futur (horloge en avance → date de réception) ; absente → date de réception.
@@ -78,36 +82,25 @@ const ajoutsTotaux = (serie) => ({
 // Niveau conservé après un envoi : la règle de passage (partage/niveaux.js) est recalculée par le serveur.
 // - `stocke` : niveau déjà enregistré ; `demande` : niveau envoyé par le client (plafond) ; `serie` : bilan joué.
 // - Seule une série d'au moins 4/5 jouée au niveau enregistré (pas au-dessus) débloque le niveau suivant (3 au plus).
+// - Envoi compacté (`serie.niveauxReussis`) : chaque série réussie regroupée est rejouée dans l'ordre croissant,
+//   donc deux séries fusionnées (niveau 1 puis 2) justifient chacune leur montée.
 // - Sans série, ou série insuffisante : le niveau reste celui enregistré. Jamais de baisse.
 export function niveauRetenu(stocke, demande, serie) {
   const actuel = niveauValide(stocke) ? stocke : NIVEAU_MIN;
-  const cible = cibleSerie(demande, serie);
-  return cible !== null && serie.niveau <= actuel ? Math.max(actuel, cible) : actuel;
-}
-
-// Niveau que la série peut débloquer, connu sans lire la base : niveau suivant celui de la série (si elle est
-// réussie), plafonné par le niveau demandé ; null si la série ne débloque rien. Il ne s'applique que si la série
-// a été jouée au niveau enregistré ou en dessous (condition évaluée par la base, voir `etapeNiveau`).
-export function cibleSerie(demande, serie) {
-  if (!serie || !serieReussie(serie.bonnes)) return null;
-  return Math.min(niveauApresSerie(serie.niveau, serie.bonnes), demande);
+  return niveauApresReussites(actuel, niveauxReussis(serie), demande);
 }
 
 // Même règle que `niveauRetenu`, exprimée pour MongoDB (mise à jour par pipeline) : le niveau enregistré est lu
 // et réécrit par une seule opération atomique, donc deux envois simultanés ne peuvent pas s'écraser
-// (le second voit le niveau écrit par le premier).
+// (le second voit le niveau écrit par le premier). Une étape `$let` par série réussie, dans l'ordre croissant.
 export function etapeNiveau(demande, serie) {
   const niveaux = Array.from({ length: NIVEAU_MAX - NIVEAU_MIN + 1 }, (_, i) => NIVEAU_MIN + i);
-  const actuel = { $cond: [{ $in: ['$niveau', niveaux] }, '$niveau', NIVEAU_MIN] };
-  const cible = cibleSerie(demande, serie);
-  return {
-    $set: {
-      niveau:
-        cible === null
-          ? actuel
-          : { $let: { vars: { actuel }, in: { $cond: [{ $lte: [serie.niveau, '$$actuel'] }, { $max: ['$$actuel', cible] }, '$$actuel'] } } },
-    },
-  };
+  let niveau = { $cond: [{ $in: ['$niveau', niveaux] }, '$niveau', NIVEAU_MIN] };
+  for (const n of niveauxReussis(serie)) {
+    const cible = Math.min(n + 1, demande, NIVEAU_MAX);
+    niveau = { $let: { vars: { actuel: niveau }, in: { $cond: [{ $lte: [n, '$$actuel'] }, { $max: ['$$actuel', cible] }, '$$actuel'] } } };
+  }
+  return { $set: { niveau } };
 }
 
 const DOUBLON = 11000; // code MongoDB « clé en double »

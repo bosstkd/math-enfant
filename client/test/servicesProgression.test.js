@@ -355,6 +355,10 @@ describe('Numéro et date de jeu des séries ; file bornée sans perte', () => {
     const corps = fetch.mock.calls.filter(([, o]) => o?.method === 'PUT').map(([, o]) => JSON.parse(o.body));
     const envoye = corps.reduce((t, c) => additionnerTotaux(t, { bonnes: c.serie.bonnes + (c.serie.cumul?.bonnes ?? 0), exercices: 5 + (c.serie.cumul?.exercices ?? 0) }), { bonnes: 0, exercices: 0 });
     expect(envoye.exercices).toBe(5 * (ENVOIS_MAX + 20));
+    // séries réussies (5/5, division) regroupées : leur niveau part dans « niveauxReussis » (montée rejouée par le serveur)
+    const premierDivision = corps.find((_c, k) => fetch.mock.calls.filter(([, o]) => o?.method === 'PUT')[k][0].endsWith('division'));
+    expect(premierDivision.serie.niveauxReussis).toEqual([1]);
+    expect(corps.filter((c) => c.serie.niveauxReussis).every((c) => c.serie.cumul)).toBe(true);
     // numéros toujours croissants par notion (le serveur ignore un numéro déjà reçu)
     for (const op of ['addition', 'division']) {
       const numeros = corps.filter((_c, k) => fetch.mock.calls.filter(([, o]) => o?.method === 'PUT')[k][0].endsWith(op)).map((c) => c.serie.numero);

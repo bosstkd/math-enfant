@@ -111,7 +111,8 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     for (let i = 1; i <= 60; i += 1) {
       const operation = ['addition', 'division', 'dizaines'][hasard(3)];
       const demande = 1 + hasard(3);
-      const serie = hasard(5) === 0 ? undefined : { niveau: 1 + hasard(3), bonnes: hasard(6), numero: i };
+      const reussis = [[], [1], [2], [1, 2]][hasard(4)];
+      const serie = hasard(5) === 0 ? undefined : { niveau: 1 + hasard(3), bonnes: hasard(6), numero: i, ...(reussis.length ? { niveauxReussis: reussis } : {}) };
       expect(await depot.enregistrer(p, operation, demande, serie), `envoi ${i}`).toBe(await memoire.enregistrer(p, operation, demande, serie));
     }
     const [lu, attendu] = [await depot.lire(p), await memoire.lire(p)];
@@ -188,6 +189,14 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(doc.idsSeries).toBeUndefined();
     // nouveau profil (premier envoi) : accepté
     await depot.enregistrer(profil(), 'addition', 1, { niveau: 1, bonnes: 2, numero: 3 });
+  });
+
+  it('envoi compacté : séries réussies regroupées rejouées par la base (niveau 1 → 3 en un envoi)', async () => {
+    const p = profil();
+    const serie = { niveau: 2, bonnes: 4, numero: 2, cumul: { bonnes: 5, exercices: 5 }, niveauxReussis: [1] };
+    expect(await depot.enregistrer(p, 'addition', 3, serie)).toBe(3);
+    expect(await depot.enregistrer(p, 'soustraction', 2, serie)).toBe(2); // plafond = niveau demandé
+    expect(await depot.enregistrer(p, 'division', 3, { ...serie, niveauxReussis: undefined })).toBe(1);
   });
 
   it('date de la série = date de jeu envoyée ; cumul regroupé ajouté', async () => {

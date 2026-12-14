@@ -26,5 +26,5 @@ Le fichier `README.md` à la racine du dépôt résume le projet et son lancemen
 
 - [Guide utilisateur](01-guide-utilisateur.md) : utilisation de l'application pas à pas.
 - [Installation](02-installation.md) : prérequis, configuration, démarrage, dépôt GitHub de référence, déploiement et sauvegarde.
-- [Architecture](03-architecture.md) : composants, données et choix techniques.
+- [Architecture](03-architecture.md) : composants, données, choix techniques et limites connues.
 - [API](04-api.md) : description des points d'accès du serveur.

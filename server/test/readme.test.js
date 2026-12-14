@@ -72,3 +72,25 @@ describe('README.md', () => {
     }
   });
 });
+
+describe('docs/ : limites connues', () => {
+  const architecture = lire('docs/03-architecture.md');
+  const limites = architecture.split(/^## Limites connues$/m)[1]?.split('\n## ')[0] ?? '';
+
+  it.each([
+    ['album ouvert (décision assumée)', /Album ouvert/],
+    ['vérifications Docker réelles en attente', /Vérifications Docker réelles[\s\S]*compose-devpilot/],
+    ['WebKit local contourné', /WebKit local contourné[\s\S]*LD_LIBRARY_PATH/],
+    ['WebKit n’est pas Safari iOS', /WebKit n'est pas Safari iOS[\s\S]*vrai appareil/],
+    ['vocabulaire fermé à maintenir', /Vocabulaire fermé[\s\S]*vocabulaireEnfant\.js/],
+  ])('docs/03-architecture.md signale : %s', (_nom, motif) => {
+    expect(limites).toMatch(motif);
+  });
+
+  it('aucune page ne présente WebKit sous Linux comme Safari iOS', () => {
+    for (const page of ['docs/01-guide-utilisateur.md', 'docs/02-installation.md', 'docs/03-architecture.md']) {
+      expect(lire(page), page).not.toMatch(/moteur de Safari iOS\)/);
+      expect(lire(page), page).not.toMatch(/vérifiée dans les trois familles de navigateurs : Safari/);
+    }
+  });
+});

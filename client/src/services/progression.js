@@ -1,4 +1,5 @@
 import { profilDepuisCle } from '../../../partage/profil.js';
+import { niveauxReussis } from '../../../partage/niveaux.js';
 import { NOTIONS } from '../data/operations.js';
 import {
   ENVOIS_MAX,
@@ -211,13 +212,15 @@ export const progressionLocale = () => ({ niveaux: niveauxLocaux(), series: seri
 
 export const BASE_API_PROFILS = `${BASE_API}/profils`;
 
-// Corps envoyé pour une série : numéro (anti-doublon), date de jeu, cumul des séries regroupées.
+// Corps envoyé pour une série : numéro (anti-doublon), date de jeu, cumul et niveaux réussis des séries regroupées.
 function corpsSerie(envoi) {
   const { niveau, bonnes, numero, le, cumul } = envoi.serie;
+  const reussis = niveauxReussis({ niveauxReussis: envoi.serie.niveauxReussis });
   const serie = { niveau, bonnes, id: envoi.id };
   if (Number.isSafeInteger(numero) && numero > 0) serie.numero = numero;
   if (typeof le === 'string' && !Number.isNaN(Date.parse(le))) serie.le = le;
   if (cumul && totauxValides(cumul).exercices > 0) serie.cumul = totauxValides(cumul);
+  if (reussis.length) serie.niveauxReussis = reussis;
   return serie;
 }
 
