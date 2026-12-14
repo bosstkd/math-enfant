@@ -1,4 +1,5 @@
 // Hygiène du dépôt avant publication : aucun secret en dur, fichiers sensibles exclus, configuration documentée.
+import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -124,5 +125,27 @@ describe('fichiers du projet', () => {
   it('aucun fichier .env réel n’est présent hors .env.example', () => {
     const envs = fichiersDuProjet().map((f) => relative(racine, f)).filter((f) => /(^|\/)\.env(\.|$)/.test(f));
     expect(envs.every((f) => f.endsWith('.env.example'))).toBe(true);
+  });
+});
+
+describe('.gitleaksignore : seulement des valeurs fictives de tests, déjà retirées', () => {
+  const enGit = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout?.trim() === 'true';
+  const empreintes = lireRacine('.gitleaksignore').split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+
+  it('chaque empreinte vise un fichier de test (commit:fichier:règle:ligne)', () => {
+    expect(empreintes.length).toBeGreaterThan(0);
+    for (const e of empreintes) expect(e).toMatch(/^[0-9a-f]{40}:(server|client)\/test\/[^:]+:[a-z0-9-]+:\d+$/);
+  });
+
+  it.skipIf(!enGit)('la ligne ignorée contient une valeur « fictive » et a disparu du fichier actuel', () => {
+    for (const e of empreintes) {
+      const [commit, fichier, , ligne] = e.split(':');
+      const r = spawnSync('git', ['show', `${commit}:${fichier}`], { cwd: racine, encoding: 'utf8' });
+      if (r.status !== 0) continue; // commit absent d'un clone partiel : vérifié par la CI (historique complet)
+      const texte = r.stdout.split('\n')[Number(ligne) - 1];
+      const valeur = /'([^']*fictiv[^']*)'/.exec(texte)?.[1];
+      expect(valeur, e).toBeDefined();
+      expect(lireRacine(fichier), e).not.toContain(valeur);
+    }
   });
 });

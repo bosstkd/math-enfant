@@ -376,22 +376,30 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(liste('SERVICES_DEMARRES')).toEqual(Object.keys(services.tests.depends_on));
   });
 
-  it('job CI « tests » : construction, démarrage, tests, puis nettoyage toujours exécuté', () => {
+  it('job CI « tests » : une seule étape, exactement ./scripts/tests-conteneurs.sh (script du poste local)', () => {
     const ci = parse(lire('.github/workflows/ci.yml'));
     const job = ci.jobs.tests;
     expect(job.strategy).toBeUndefined();
     expect(job.env).toBeUndefined();
     expect(job.services).toBeUndefined();
-    const etapes = job.steps.filter((e) => e.name).map((e) => [e.name, e.run, e.if, e.env]);
-    expect(etapes).toEqual([
-      ['Construction des images', 'npm run test:docker:construire', undefined, undefined],
-      ['Démarrage', 'npm run test:docker:demarrer', undefined, undefined],
-      ['Tests', 'npm run test:docker:tester', undefined, undefined],
-      ['Nettoyage', 'npm run test:docker:nettoyer', 'always()', undefined],
-    ]);
+    expect(job.steps.filter((e) => e.run).map((e) => [e.run, e.if, e.env])).toEqual([['./scripts/tests-conteneurs.sh', undefined, undefined]]);
     // Aucune autre configuration ni secret dans les jobs de tests
     expect(JSON.stringify(job)).not.toMatch(/secrets\./);
     expect(JSON.stringify(ci.jobs.e2e)).not.toMatch(/secrets\./);
+  });
+
+  it('grep dans .github/workflows/ : la ligne du script unique, et aucune autre commande de test Vitest', () => {
+    const dossier = join(racine, '.github/workflows');
+    const lignes = readdirSync(dossier).filter((f) => /\.ya?ml$/.test(f))
+      .flatMap((f) => readFileSync(join(dossier, f), 'utf8').split('\n').map((l) => [f, l]));
+    expect(lignes.filter(([, l]) => l.trim() === 'run: ./scripts/tests-conteneurs.sh').length).toBe(1);
+    const commandes = lignes.filter(([, l]) => !l.trim().startsWith('#'));
+    const vitest = /vitest|npm (run )?test(?!:e2e)\b|npm run test:docker|lancer-tests\.sh/;
+    expect(commandes.filter(([, l]) => vitest.test(l))).toEqual([]);
+    // Playwright dans un job séparé
+    const ci = parse(lire('.github/workflows/ci.yml'));
+    const jobsE2e = Object.entries(ci.jobs).filter(([, j]) => JSON.stringify(j).includes('test:e2e')).map(([n]) => n);
+    expect(jobsE2e).toEqual(['e2e']);
   });
 });
 

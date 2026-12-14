@@ -86,12 +86,16 @@ else
   node scripts/repeter-deploiement.mjs
 fi
 
-echo "=== Recherche de secrets (gitleaks) ==="
-if command -v gitleaks >/dev/null 2>&1; then
-  gitleaks detect --no-git --source . --redact --no-banner
-  gitleaks detect --source . --redact --no-banner
-else
-  echo "gitleaks absent : contrôle ignoré ici (exécuté par la CI ; le test server/test/secrets.test.js couvre les motifs courants)."
+echo "=== Recherche de secrets (gitleaks : fichiers et historique Git complet) ==="
+# Même script que le job CI « secrets » : gitleaks du PATH, sinon version figée téléchargée dans ~/.cache.
+# gitleaks indisponible (hors ligne, code 3) ou historique absent/superficiel (code 4) : avertissement ;
+# GITLEAKS_OBLIGATOIRE=1 → échec. Secret trouvé (code 1) : toujours un échec.
+code_gitleaks=0
+./scripts/gitleaks.sh || code_gitleaks=$?
+if { [ "$code_gitleaks" = 3 ] || [ "$code_gitleaks" = 4 ]; } && [ "${GITLEAKS_OBLIGATOIRE:-0}" != 1 ]; then
+  echo "AVERTISSEMENT : gitleaks incomplet ici (code $code_gitleaks), contrôle exécuté par la CI (job secrets) ; server/test/secrets.test.js couvre les motifs courants." >&2
+elif [ "$code_gitleaks" != 0 ]; then
+  exit 1
 fi
 
 echo "=== Vérification OK ==="

@@ -40,43 +40,58 @@ Les tests Vitest se lancent avec Node.js 22 et npm :
 (cd client && npm ci && npm test)
 ```
 
+Tests Playwright (vrais navigateurs, Chromium, Firefox et WebKit) : `(cd client && npm run test:e2e)`. En CI, ils
+tournent dans le job séparé `e2e` (un par navigateur), distinct du job `tests` (Vitest en conteneurs).
+
 Ou tout vérifier d'un coup (tests + build) : `./devpilot-verify.sh`.
 
 ## Lancer les tests en conteneurs
 
-Toute la suite de tests (Vitest du serveur et du client) tourne dans des conteneurs, contre une vraie base
-MongoDB 8 (image `mongo:8`), sans rien installer d'autre. La CI GitHub Actions lance la même commande
-(`npm run test:docker`, étape par étape : `test:docker:construire`, `test:docker:demarrer`,
-`test:docker:tester`, `test:docker:nettoyer`).
+Toute la suite Vitest (serveur et client) tourne dans des conteneurs, contre une vraie base MongoDB 8
+(image `mongo:8`), sans rien installer d'autre que Docker. La CI GitHub Actions (job `tests`) lance la même
+commande, `./scripts/tests-conteneurs.sh`, et aucune autre commande Vitest. Les tests Playwright (vrais navigateurs)
+tournent à part, dans le job CI séparé `e2e` (hors conteneurs, voir « Tests » ci-dessus).
 
 Prérequis :
 
-- Docker
-- Docker Compose v2 (commande `docker compose`)
-- npm (Node.js 22) pour lancer la commande ; sans npm : `bash scripts/tests-conteneurs.sh`
+- Docker (sous Windows : Docker Desktop avec l'intégration WSL activée pour la distribution utilisée,
+  réglage « Resources > WSL integration »)
+- Docker Compose v2 (commande `docker compose`, pas `docker-compose`)
+- Dépôt cloné dans le système de fichiers Linux (par exemple `~/`), pas sous `/mnt/c`
+- Aucun fichier `.env` requis
 
 Depuis la racine d'un clone neuf, sans fichier `.env` (chaque variable a une valeur de test par défaut ;
 un `.env` copié de `.env.example` donne les mêmes valeurs) :
 
 ```bash
-npm run test:docker
+./scripts/tests-conteneurs.sh
 ```
 
-Code de sortie 0 si tous les tests passent, différent de 0 si un test échoue. La commande se relance autant de
-fois que voulu, sans nettoyage manuel : elle supprime d'abord les restes d'un lancement précédent, puis, à la fin
-(même en cas d'échec), les conteneurs et volumes du projet Compose `lmej-test`. Aucun port n'est publié (réseau
-interne) : un MongoDB local déjà démarré sur le port 27017 ne gêne pas. Le démarrage des conteneurs est limité à 300 secondes (`DELAI_DEMARRAGE=600 npm run test:docker`
-pour une machine lente). Cette procédure est exécutée telle quelle par la CI et par `./devpilot-verify.sh` si
-Docker est disponible (`scripts/verifier-readme-tests-docker.sh`).
+Code de retour attendu : `0` si tous les tests passent (`echo $?` affiche `0`) ; différent de `0` si un test
+échoue ou si un service ne démarre pas. Équivalent : `npm run test:docker`. La commande se relance autant de fois
+que voulu, sans nettoyage manuel : elle supprime d'abord les restes d'un lancement précédent, puis, à la fin (même
+en cas d'échec), les conteneurs et volumes du projet Compose `lmej-test`. Aucun port n'est publié (réseau
+interne) : un MongoDB local déjà démarré sur le port 27017 ne gêne pas. Le démarrage des conteneurs est limité à
+300 secondes (`DELAI_DEMARRAGE=600 ./scripts/tests-conteneurs.sh` pour une machine lente). Cette procédure est
+exécutée telle quelle par la CI et par `./devpilot-verify.sh` si Docker est disponible
+(`scripts/verifier-readme-tests-docker.sh`).
 
-Si un service ne démarre pas ou s'arrête pendant les tests, la commande affiche, avant de tout nettoyer, une
-ligne `ÉCHEC : service <nom>` (état, santé), l'état des conteneurs (`docker compose -p lmej-test ps`) et les 50
-dernières lignes de logs de ce service ; une image qui ne se construit pas est nommée de la même façon. Pour relire
-l'erreur à loisir, lancer les étapes une à une puis lire les logs du service (`mongo`, `api`, `front`) :
+Lire un message d'échec : chercher la ligne qui commence par `ÉCHEC :` (sortie d'erreur) ; en CI, elle apparaît
+aussi en annotation `::error::` du job `tests`.
+
+- `ÉCHEC : service <nom> (état, code, santé)` : le service nommé (`mongo`, `mongo-compat`, `api`, `front`, `tests`)
+  ne démarre pas ou s'est arrêté ; suivent l'état des conteneurs (`docker compose -p lmej-test ps`) et les 50
+  dernières lignes de logs de ce service, affichés avant tout nettoyage.
+- `ÉCHEC : service <nom> (construction de l'image…)` : l'image de ce service ne se construit pas.
+- `Délai de démarrage dépassé (n s)` (code 124) : relancer avec un `DELAI_DEMARRAGE` plus grand.
+- `Docker inutilisable (<état>) : conseil` : Docker absent, arrêté ou sans droits, signalé avant toute construction.
+- Sinon, un test Vitest a échoué : son nom et l'assertion en échec figurent dans la sortie `=== Tests Vitest`.
+
+Pour relire l'erreur à loisir, lancer les étapes une à une puis lire les logs du service (`mongo`, `api`, `front`) :
 
 ```bash
-npm run test:docker:construire
-npm run test:docker:demarrer
+./scripts/tests-conteneurs.sh construire
+./scripts/tests-conteneurs.sh demarrer
 docker compose -p lmej-test -f docker-compose.test.yml logs <service>
 ```
 
@@ -89,9 +104,9 @@ docker compose -p lmej-test -f docker-compose.test.yml down -v
 Toujours garder `-p lmej-test -f docker-compose.test.yml` : sans eux, `docker compose down -v` viserait l'application
 (`docker-compose.yml`) et effacerait ses données.
 
-Sous Windows (WSL2) : cloner dans le système de fichiers Linux (`~`), pas sous `/mnt/c`. Les scripts `.sh`
-gardent des fins de ligne LF (`.gitattributes`). Docker inaccessible (droits, démon arrêté) : la commande le dit
-avant toute construction. MongoDB 8 exige un processeur avec AVX : sans AVX, le diagnostic le signale.
+Sous Windows (WSL2) : les scripts `.sh` gardent des fins de ligne LF et leur droit d'exécution (`.gitattributes`),
+à condition de cloner depuis le terminal WSL. MongoDB 8 exige un processeur avec AVX : sans AVX, le diagnostic le
+signale.
 
 ## Sécurité
 

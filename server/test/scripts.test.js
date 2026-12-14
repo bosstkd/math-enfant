@@ -1,6 +1,6 @@
 // Scripts d'exploitation (scripts/, .githooks/) exécutés avec des commandes simulées (docker, gh, git, curl).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -349,7 +349,7 @@ describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)', () 
 
   it('utilisé par devpilot-verify.sh ; la CI teste sur le MongoDB obligatoire de docker-compose.test.yml', () => {
     expect(lire('devpilot-verify.sh')).toContain('./scripts/preparer-mongodb.sh');
-    expect(lire('.github/workflows/ci.yml')).toContain('npm run test:docker:tester');
+    expect(lire('.github/workflows/ci.yml')).toContain('run: ./scripts/tests-conteneurs.sh');
     const compose = lire('docker-compose.test.yml');
     expect(compose).toMatch(/image: mongo:8/);
     expect(compose).toMatch(/MONGO_OBLIGATOIRE: "1"/);
@@ -1215,6 +1215,7 @@ describe('README « Lancer les tests en conteneurs » suivi à la lettre sur un 
     for (const f of fichiers) {
       mkdirSync(dirname(join(dossier, f)), { recursive: true });
       writeFileSync(join(dossier, f), readFileSync(join(racine, f)));
+      chmodSync(join(dossier, f), statSync(join(racine, f)).mode); // droit d'exécution gardé, comme git clone
     }
     return dossier;
   }
@@ -1224,7 +1225,7 @@ describe('README « Lancer les tests en conteneurs » suivi à la lettre sur un 
     return lignes.map((ligne) => spawnSync('bash', ['-c', ligne], { cwd: dossier, env: base, encoding: 'utf8' }));
   }
 
-  it.skipIf(!enGit)('npm run test:docker sans .env : down -v, construction, up --build --wait, run, down -v, code 0', () => {
+  it.skipIf(!enGit)('./scripts/tests-conteneurs.sh sans .env : down -v, construction, up --build --wait, run, down -v, code 0', () => {
     const dossier = cloneNeuf();
     expect(existsSync(join(dossier, '.env'))).toBe(false);
     const sim = simuler({ docker: dockerTests });
@@ -1288,17 +1289,23 @@ describe('.github/workflows/ci.yml : job « tests » rejoué étape par étape (
     return { etapes, appels: sim.appels(), echoue, dossier };
   }
 
-  it.skipIf(!enGit)('tout va bien : toutes les étapes réussissent, dans l’ordre construire → démarrer → tester → nettoyer', () => {
+  it.skipIf(!enGit)('tout va bien : l’étape unique réussit (nettoyer → construire → démarrer → tester → nettoyer)', () => {
     const { etapes, appels, echoue, dossier } = rejouerJob('tests');
     expect(echoue).toBe(false);
-    expect(etapes.every(([, etat]) => etat === 'ok')).toBe(true);
+    expect(etapes).toEqual([['Tests en conteneurs (script unique)', 'ok']]);
     expect(existsSync(join(dossier, '.env'))).toBe(false); // aucun .env requis
-    expect(etapesDocker(appels)).toEqual(ETAPES_TOUT.slice(3));
+    expect(etapesDocker(appels)).toEqual(ETAPES_TOUT);
   });
 
-  it.skipIf(!enGit)('démarrage bloqué : étape « Démarrage » en échec par délai, « Tests » sautée, « Nettoyage » exécuté', () => {
+  it.skipIf(!enGit)('démarrage bloqué : étape en échec (délai, service nommé), conteneurs supprimés quand même (trap)', () => {
     const { etapes, appels } = rejouerJob('tests', { DELAI_DEMARRAGE: '1', UP_DUREE: '60', ETAT_MONGO: 'running starting' });
-    expect(Object.fromEntries(etapes)).toMatchObject({ Démarrage: 'échec', Tests: 'sautée', Nettoyage: 'ok' });
+    expect(etapes).toEqual([['Tests en conteneurs (script unique)', 'échec']]);
+    expect(appels.slice(-3)).toEqual(['docker compose -p lmej-test -f docker-compose.test.yml down -v --remove-orphans', ...CONTROLE]);
+  });
+
+  it.skipIf(!enGit)('un test en échec : étape en échec, conteneurs supprimés quand même (trap)', () => {
+    const { etapes, appels } = rejouerJob('tests', { RUN_CODE: '1' });
+    expect(etapes).toEqual([['Tests en conteneurs (script unique)', 'échec']]);
     expect(appels.slice(-3)).toEqual(['docker compose -p lmej-test -f docker-compose.test.yml down -v --remove-orphans', ...CONTROLE]);
   });
 
@@ -1340,7 +1347,7 @@ describe('scripts/verifier-readme-tests-docker.sh (procédure du README à la le
     const { r, appels, tmp } = lancer([]);
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(r.stdout).not.toContain('$ cp .env.example .env');
-    expect(r.stdout).toContain('$ npm run test:docker');
+    expect(r.stdout).toContain('$ ./scripts/tests-conteneurs.sh');
     expect(r.stdout).toMatch(/^OK : procédure du README suivie sur une copie neuve \(1 commandes\)/m);
     expect(etapesDocker(appels.slice(0, ETAPES_TOUT.length))).toEqual(ETAPES_TOUT);
     expect(appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
@@ -1351,7 +1358,7 @@ describe('scripts/verifier-readme-tests-docker.sh (procédure du README à la le
   it.skipIf(!enGit)('un test en échec : commande du README nommée, code 1, conteneurs supprimés', () => {
     const { r, appels } = lancer([], { RUN_CODE: '1', GITHUB_ACTIONS: 'true' });
     expect(r.status).toBe(1);
-    expect(r.stderr).toMatch(/ÉCHEC : « npm run test:docker » a échoué \(code 1\)/);
+    expect(r.stderr).toMatch(/ÉCHEC : « \.\/scripts\/tests-conteneurs\.sh » a échoué \(code 1\)/);
     expect(r.stdout).toContain('::error title=Procédure README::');
     expect(appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
   });
@@ -1370,5 +1377,93 @@ describe('scripts/verifier-readme-tests-docker.sh (procédure du README à la le
     const { r } = lancer([dossierTemporaire()]);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain("n'est pas un dépôt Git");
+  });
+});
+
+describe('scripts/gitleaks.sh (fichiers + historique Git complet, même script en local et en CI)', () => {
+  /** Dépôt Git temporaire d'un commit ; `superficiel` → clone --depth 1 de ce dépôt. */
+  function depot({ superficiel = false } = {}) {
+    const d = dossierTemporaire();
+    execFileSync('bash', ['-c', 'git init -q && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m a && git -c user.name=t -c user.email=t@t commit -q --allow-empty -m b'], { cwd: d });
+    if (!superficiel) return d;
+    const c = join(dossierTemporaire(), 'clone');
+    execFileSync('git', ['clone', '-q', '--depth', '1', `file://${d}`, c]);
+    return c;
+  }
+  const gitleaks = 'case "$*" in *--no-git*) exit ${CODE_FICHIERS:-0} ;; *) exit ${CODE_HISTORIQUE:-0} ;; esac';
+  function lancer(dossier, commandes, env = {}) {
+    const sim = simuler(commandes);
+    const r = executer('scripts/gitleaks.sh', [dossier], { bin: sim.bin, cwd: dossier, env: { XDG_CACHE_HOME: dossierTemporaire(), ...env } });
+    return { r, appels: sim.appels().map((a) => a.replace(dossier, '<dépôt>')) };
+  }
+
+  it('fichiers puis historique complet (sans --no-git) : code 0', () => {
+    const { r, appels } = lancer(depot(), { gitleaks });
+    expect(r.status, r.stderr).toBe(0);
+    expect(appels).toEqual([
+      'gitleaks detect --no-git --source <dépôt> --redact --no-banner',
+      'gitleaks detect --source <dépôt> --redact --no-banner',
+    ]);
+    expect(r.stdout).toContain('historique Git complet (2 commits)');
+  });
+
+  it('secret dans l’historique : code 1, message nommé (annotation en CI)', () => {
+    const { r } = lancer(depot(), { gitleaks }, { CODE_HISTORIQUE: '1', GITHUB_ACTIONS: 'true' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("ÉCHEC : secret trouvé dans l'historique Git");
+    expect(r.stdout).toContain('::error title=gitleaks::');
+  });
+
+  it('secret dans les fichiers : code 1, historique non analysé', () => {
+    const { r, appels } = lancer(depot(), { gitleaks }, { CODE_FICHIERS: '1' });
+    expect(r.status).toBe(1);
+    expect(appels).toHaveLength(1);
+  });
+
+  it('clone superficiel (historique tronqué) ou hors Git : code 4 après l’analyse des fichiers', () => {
+    const superficiel = lancer(depot({ superficiel: true }), { gitleaks });
+    expect(superficiel.r.status).toBe(4);
+    expect(superficiel.r.stderr).toContain('clone superficiel');
+    expect(superficiel.appels).toHaveLength(1);
+    const horsGit = lancer(dossierTemporaire(), { gitleaks });
+    expect(horsGit.r.status).toBe(4);
+  });
+
+  it('gitleaks absent du PATH : version figée téléchargée en cache, puis réutilisée', () => {
+    // PATH réduit : ni gitleaks réel ni autre, seulement les outils simulés + système.
+    const curl = `while [ $# -gt 0 ]; do [ "$1" = -o ] && { shift; sortie="$1"; }; shift; done
+t=$(mktemp -d); printf '#!/usr/bin/env bash\\necho "gitleaks $*" >> "${'$'}{JOURNAL_GL}"\\n' > "$t/gitleaks"; tar -czf "$sortie" -C "$t" gitleaks`;
+    const d = depot();
+    const sim = simuler({ curl });
+    const cache = dossierTemporaire();
+    const journal = join(cache, 'gl.log');
+    const env = { PATH: `${sim.bin}:/usr/bin:/bin`, HOME: process.env.HOME, XDG_CACHE_HOME: cache, JOURNAL_GL: journal };
+    for (let i = 0; i < 2; i++) {
+      const r = spawnSync('bash', [join(racine, 'scripts/gitleaks.sh'), d], { cwd: d, env, encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+    }
+    expect(sim.appels().filter((a) => a.startsWith('curl'))).toHaveLength(1);
+    expect(sim.appels()[0]).toMatch(/releases\/download\/v8\.30\.1\/gitleaks_8\.30\.1_linux_/);
+    expect(existsSync(join(cache, 'maths-en-jouant/gitleaks-8.30.1/gitleaks'))).toBe(true);
+    expect(readFileSync(journal, 'utf8').trim().split('\n')).toHaveLength(4);
+  });
+
+  it('téléchargement impossible : code 3 (indisponible), aucune analyse', () => {
+    const d = depot();
+    const sim = simuler({ curl: 'exit 22' });
+    const r = spawnSync('bash', [join(racine, 'scripts/gitleaks.sh'), d], {
+      cwd: d, env: { PATH: `${sim.bin}:/usr/bin:/bin`, HOME: process.env.HOME, XDG_CACHE_HOME: dossierTemporaire() }, encoding: 'utf8',
+    });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('gitleaks 8.30.1 indisponible');
+  });
+
+  it('CI (job « secrets », historique complet) et devpilot-verify.sh lancent ce même script', () => {
+    const job = parse(lire('.github/workflows/ci.yml')).jobs.secrets;
+    expect(job.steps[0].with).toEqual({ 'fetch-depth': 0 });
+    expect(job.steps.map((e) => e.run).filter(Boolean)).toEqual(['bash scripts/gitleaks.sh']);
+    const verif = lire('devpilot-verify.sh');
+    expect(verif).toContain('./scripts/gitleaks.sh || code_gitleaks=$?');
+    expect(verif).toMatch(/GITLEAKS_OBLIGATOIRE/);
   });
 });

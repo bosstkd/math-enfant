@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Suite de tests conteneurisée (docker-compose.test.yml) : SEUL script de la commande de test, même commande en local
-# et en CI, rejouable à volonté sans nettoyage manuel.
+# et en CI (job « tests » : « ./scripts/tests-conteneurs.sh », sans argument), rejouable à volonté sans nettoyage manuel.
+# Alias npm : npm run test:docker[:étape] = ./scripts/tests-conteneurs.sh [étape].
 #   npm run test:docker              → nettoyer (down -v) avant, construire, up --build --wait, run du service tests ;
 #                                      nettoyage final par trap EXIT, qui conserve le code de sortie d'origine
 #   npm run test:docker:construire   → images construites une à une : « Échec de construction de l'image <service> »

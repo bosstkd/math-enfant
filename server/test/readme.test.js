@@ -1,4 +1,4 @@
-// README racine : contenu attendu et cohérence avec docker-compose.yml et les scripts npm.
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -84,16 +84,43 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
     expect(section.trim()).not.toBe('');
   });
 
-  it('liste les prérequis Docker et Docker Compose v2', () => {
-    expect(section).toMatch(/^- Docker$/m);
-    expect(section).toMatch(/^- Docker Compose v2\b/m);
+  it('liste les prérequis : Docker Desktop + intégration WSL, Compose v2, clone sous ~/ (pas /mnt/c), aucun .env', () => {
+    const prerequis = section.split(/^Prérequis :$/m)[1]?.split('\n\n')[1] ?? '';
+    expect(prerequis).toMatch(/^- Docker\b.*Docker Desktop avec l'intégration WSL activée/m);
+    expect(prerequis).toMatch(/^- Docker Compose v2 \(commande `docker compose`/m);
+    expect(prerequis).toMatch(/^- Dépôt cloné dans le système de fichiers Linux \(par exemple `~\/`\), pas sous `\/mnt\/c`$/m);
+    expect(prerequis).toMatch(/^- Aucun fichier `\.env` requis$/m);
   });
 
-  it('donne exactement la commande unique, sans .env à créer', () => {
-    expect(blocs[0]).toEqual(['npm run test:docker']);
+  it('donne exactement la commande unique (le script de la CI), sans .env à créer', () => {
+    expect(blocs[0]).toEqual(['./scripts/tests-conteneurs.sh']);
     expect(section).toMatch(/sans fichier `\.env`/);
     expect(scripts['test:docker']).toBe('bash scripts/tests-conteneurs.sh');
-    expect(existsSync(join(racine, 'scripts/tests-conteneurs.sh'))).toBe(true);
+    expect(statSync(join(racine, 'scripts/tests-conteneurs.sh')).mode & 0o111).not.toBe(0);
+  });
+
+  it('donne le code de retour attendu et la manière de lire un message d’échec (messages réels du script)', () => {
+    expect(section).toMatch(/Code de retour attendu : `0` si tous les tests passent/);
+    expect(section).toMatch(/différent de `0` si un test\s+échoue/);
+    expect(section).toMatch(/Lire un message d'échec/);
+    const script = lire('scripts/tests-conteneurs.sh') + lire('scripts/diagnostic-conteneurs.sh');
+    for (const [texte, source] of [
+      ['`ÉCHEC : service <nom> (état, code, santé)`', 'ÉCHEC : service'],
+      ["`ÉCHEC : service <nom> (construction de l'image…)`", "(construction de l'image"],
+      ['`Délai de démarrage dépassé (n s)`', 'Délai de démarrage dépassé ('],
+      ['`Docker inutilisable (<état>) : conseil`', 'Docker inutilisable ('],
+      ['`=== Tests Vitest`', '=== Tests Vitest'],
+    ]) {
+      expect(section, texte).toContain(texte);
+      expect(script, source).toContain(source);
+    }
+  });
+
+  it('indique que les tests Playwright tournent dans un job CI séparé (e2e)', () => {
+    const ci = parse(lire('.github/workflows/ci.yml'));
+    expect(section).toMatch(/Playwright[\s\S]*job CI séparé `e2e`/);
+    expect(JSON.stringify(ci.jobs.e2e.steps)).toContain('npm run test:e2e');
+    expect(JSON.stringify(ci.jobs.tests.steps)).not.toContain('test:e2e');
   });
 
   it('précise MongoDB 8, la version de docker-compose.test.yml', () => {
@@ -102,13 +129,12 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
     expect(section).toContain(`mongo:${majeure}`);
   });
 
-  it('indique que la CI lance la même commande, et ses étapes existent dans ci.yml et package.json', () => {
-    expect(section).toMatch(/CI[\s\S]*même commande/);
-    const ci = lire('.github/workflows/ci.yml');
+  it('indique que la CI lance la même commande (job « tests »), et les étapes existent', () => {
+    expect(section).toMatch(/CI[\s\S]*même\s+commande, `\.\/scripts\/tests-conteneurs\.sh`/);
+    expect(parse(lire('.github/workflows/ci.yml')).jobs.tests.steps.at(-1).run).toBe(blocs[0][0]);
+    expect(blocs[1].slice(0, 2)).toEqual(['./scripts/tests-conteneurs.sh construire', './scripts/tests-conteneurs.sh demarrer']);
     for (const etape of ['construire', 'demarrer', 'tester', 'nettoyer']) {
-      expect(section).toContain(`test:docker:${etape}`);
       expect(scripts[`test:docker:${etape}`]).toBe(`bash scripts/tests-conteneurs.sh ${etape}`);
-      expect(ci).toContain(`run: npm run test:docker:${etape}`);
     }
   });
 
@@ -119,7 +145,7 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
   });
 
   it('indique la limite de démarrage et l’exécution réelle de la procédure (CI, devpilot-verify.sh)', () => {
-    expect(section).toMatch(/DELAI_DEMARRAGE=\d+ npm run test:docker/);
+    expect(section).toMatch(/DELAI_DEMARRAGE=\d+ \.\/scripts\/tests-conteneurs\.sh/);
     expect(section).toContain('scripts/verifier-readme-tests-docker.sh');
     expect(lire('scripts/tests-conteneurs.sh')).toMatch(/DELAI_DEMARRAGE:-300\}/);
     expect(section).toContain('300 secondes');

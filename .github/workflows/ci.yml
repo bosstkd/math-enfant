@@ -5,27 +5,19 @@ on:
   pull_request:
 
 jobs:
-  # Suite Vitest (serveur + client) dans les conteneurs de docker-compose.test.yml (mongo:8 → api → front → tests),
-  # avec exactement les commandes du poste local (npm run test:docker:*) et le seul .env.example copié en .env.
-  # Chaque étape échoue avec un message clair ; les conteneurs sont toujours supprimés à la fin.
-  # Garde-fou : scripts/tests-conteneurs.sh limite déjà le démarrage (DELAI_DEMARRAGE, 300 s) ; timeout-minutes borne
-  # le reste (construction, tests) bien en deçà des 6 h par défaut de GitHub.
+  # Suite Vitest (serveur + client) dans les conteneurs de docker-compose.test.yml (mongo:8 → api → front → tests) :
+  # exactement le script du poste local, sans .env. Il nettoie d'abord les restes, puis toujours à la fin (trap),
+  # et nomme le service en panne (« ÉCHEC : service <nom> ») avant de nettoyer. Seule commande Vitest de la CI.
+  # Garde-fou : le script limite déjà le démarrage (DELAI_DEMARRAGE, 300 s) ; timeout-minutes borne le reste.
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Construction des images
-        run: npm run test:docker:construire
-      - name: Démarrage
-        run: npm run test:docker:demarrer
-      - name: Tests
-        run: npm run test:docker:tester
-      - name: Nettoyage
-        if: always()
-        run: npm run test:docker:nettoyer
+      - name: Tests en conteneurs (script unique)
+        run: ./scripts/tests-conteneurs.sh
 
-  # Tests dans de vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS) :
+  # Tests Playwright, job séparé du job « tests » (Vitest) : vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS),
   # tailles mesurées à 360 et 768 px, parcours complet, sur les trois moteurs (API simulée, sans base).
   # Un job par navigateur, en parallèle : la durée totale est celle du plus lent, pas la somme des trois.
   e2e:
@@ -56,7 +48,7 @@ jobs:
           E2E_BUILD_FAIT: "1"
 
   # Section « Lancer les tests en conteneurs » du README exécutée à la lettre (sans .env :
-  # npm run test:docker) sur une copie neuve du dépôt : preuve réelle de la procédure documentée.
+  # ./scripts/tests-conteneurs.sh) sur une copie neuve du dépôt : preuve réelle de la procédure documentée.
   readme-tests-docker:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -102,22 +94,17 @@ jobs:
       - name: Construction et démarrage de docker-compose.devpilot.yml
         run: bash scripts/verifier-compose-devpilot.sh
 
+  # gitleaks sur les fichiers puis sur l'historique Git complet (sans --no-git), même script qu'en local
+  # (devpilot-verify.sh) ; faux positifs fictifs de l'historique listés dans .gitleaksignore.
   secrets:
     runs-on: ubuntu-latest
-    env:
-      GITLEAKS_VERSION: 8.30.1
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Installer gitleaks
-        run: |
-          curl -sSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | tar xz gitleaks
-          sudo mv gitleaks /usr/local/bin/
-      - name: Fichiers du projet
-        run: gitleaks detect --no-git --source . --redact
-      - name: Historique Git
-        run: gitleaks detect --source . --redact
+      - name: gitleaks (fichiers et historique complet)
+        run: bash scripts/gitleaks.sh
 
   # Garde de l'historique de main sans aucun secret : chaque envoi sur main est contrôlé (l'ancien sommet doit
   # rester dans l'historique). Réécriture (push --force) ou suppression → échec rouge et ancien sommet sauvegardé
