@@ -33,7 +33,7 @@ function simuler(commandes) {
     chmodSync(chemin, 0o755);
   }
   // Sondes de disponibilité (scripts/etat-docker.sh : « docker info », « docker compose version ») non journalisées :
-  // seules les commandes qui agissent sont comparées. Elles sont testées à part (etat-docker.sh, tests-docker.sh).
+  // seules les commandes qui agissent sont comparées. Elles sont testées à part (etat-docker.sh, tests-conteneurs.sh).
   const appels = () => readFileSync(journal, 'utf8').trim().split('\n').filter((a) => a && !/^docker (info|compose version)$/.test(a));
   return { bin, journal, appels };
 }
@@ -794,6 +794,13 @@ describe('scripts/etat-docker.sh (diagnostic de Docker sur la machine)', () => {
 
 // Docker simulé pour les tests conteneurisés : chaque sous-commande Compose répond selon des variables d'environnement.
 const dockerTests = `etape=""
+# Contrôle des restes (docker ps -a / docker volume ls, hors Compose) : RESTES = identifiants encore présents.
+# Après le 2e « down » (nettoyage final de « tout ») : RESTES_FINAL / DOWN_CODE_FINAL.
+downs=$(grep -c ' down ' "$(dirname "$0")/journal.log")
+if [ "$1" = ps ] || [ "$1" = volume ]; then
+  restes="\${RESTES:-}"; [ "$downs" -ge 2 ] && restes="\${RESTES_FINAL:-$restes}"
+  [ -z "$restes" ] || echo "$restes"; exit 0
+fi
 for a in "$@"; do case "$a" in pull|build|up|run|down|ps|logs|config) etape=$a; break ;; esac; done
 service="\${@: -1}"
 [ "$1" = info ] && [ -n "\${INFO_ERREUR:-}" ] && { echo "$INFO_ERREUR" >&2; exit 1; }
@@ -802,7 +809,7 @@ case "$etape" in
   build) [ "$service" = "\${BUILD_ECHEC:-}" ] && { echo "erreur de build $service" >&2; exit 1; }; exit 0 ;;
   up) [ -n "\${UP_DUREE:-}" ] && exec sleep "\$UP_DUREE"; exit \${UP_CODE:-0} ;;
   run) echo "sortie vitest"; exit \${RUN_CODE:-0} ;;
-  down) exit 0 ;;
+  down) [ "$downs" -ge 2 ] && exit \${DOWN_CODE_FINAL:-\${DOWN_CODE:-0}}; exit \${DOWN_CODE:-0} ;;
   config) printf 'mongo\\nmongo-compat\\napi\\nfront\\ntests\\n' ;;
   ps)
     case "$*" in
@@ -814,13 +821,22 @@ case "$etape" in
   logs) echo "journal de $service"; if [ -n "\${LOGS_TEXTE:-}" ]; then echo "$LOGS_TEXTE"; fi ;;
 esac`;
 
-describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes commandes en local et en CI)', () => {
+// Contrôle « rien ne reste » après chaque nettoyage (critère d'acceptation de la story #204).
+const CONTROLE = [
+  'docker ps -a -q --filter label=com.docker.compose.project=lmej-test',
+  'docker volume ls -q --filter label=com.docker.compose.project=lmej-test',
+];
+/** Sous-commande de chaque appel : « docker compose -p P -f F <étape> … » → étape ; « docker ps|volume … » → ps|volume. */
+const etapesDocker = (appels) => appels.map((a) => (a.startsWith('docker compose ') ? a.split(' ')[6] : a.split(' ')[1]));
+const ETAPES_TOUT = ['down', 'ps', 'volume', 'pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down', 'ps', 'volume'];
+
+describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, mêmes commandes en local et en CI)', () => {
   function lancer(args, env = {}) {
     const sim = simuler({ docker: dockerTests });
-    const r = executer('scripts/tests-docker.sh', args, { bin: sim.bin, cwd: dossierTemporaire(), env });
+    const r = executer('scripts/tests-conteneurs.sh', args, { bin: sim.bin, cwd: dossierTemporaire(), env });
     return { r, appels: sim.appels() };
   }
-  const F = 'docker compose -f docker-compose.test.yml';
+  const F = 'docker compose -p lmej-test -f docker-compose.test.yml';
 
   it('construire : mongo téléchargé puis chaque image construite séparément', () => {
     const { r, appels } = lancer(['construire']);
@@ -847,10 +863,10 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
     expect(r.stdout).toContain("::error title=Tests Docker::Échec de construction de l'image api");
   });
 
-  it('demarrer : attend la santé de mongo, api et front (--wait)', () => {
+  it('demarrer : up --build --wait (santé de mongo, mongo-compat, api et front)', () => {
     const { r, appels } = lancer(['demarrer']);
     expect(r.status, r.stderr).toBe(0);
-    expect(appels).toEqual([`${F} up --detach --wait mongo mongo-compat api front`]);
+    expect(appels).toEqual([`${F} up --detach --build --wait mongo mongo-compat api front`]);
   });
 
   it('demarrer en échec : conteneur en cause nommé avec ses 50 dernières lignes de logs', () => {
@@ -877,7 +893,7 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
   });
 
   it('demarrer : délai par défaut de 300 s, sans --wait-timeout (absent des anciennes versions de Compose)', () => {
-    const script = lire('scripts/tests-docker.sh');
+    const script = lire('scripts/tests-conteneurs.sh');
     expect(script).toMatch(/^DELAI_DEMARRAGE=\$\{DELAI_DEMARRAGE:-300\}$/m);
     expect(script).not.toContain('--wait-timeout');
     const { r } = lancer(['demarrer'], { UP_DUREE: '0.2' }); // « up » un peu lent mais dans les temps
@@ -901,21 +917,75 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
     expect(ko.r.stderr).toContain('Échec des tests Vitest (code 3)');
   });
 
-  it('nettoyer : docker compose down -v', () => {
+  it('nettoyer : down -v --remove-orphans du projet lmej-test, puis contrôle qu’il ne reste ni conteneur ni volume', () => {
     const { r, appels } = lancer(['nettoyer']);
-    expect(r.status).toBe(0);
-    expect(appels).toEqual([`${F} down -v --remove-orphans`]);
+    expect(r.status, r.stderr).toBe(0);
+    expect(appels).toEqual([`${F} down -v --remove-orphans`, ...CONTROLE]);
+    expect(r.stdout).toContain('Aucun conteneur ni volume du projet lmej-test.');
   });
 
-  it('tout (npm run test:docker) : les quatre étapes, nettoyage même après un échec', () => {
+  it('nettoyer : restes du projet signalés, code 1', () => {
+    const { r } = lancer(['nettoyer'], { RESTES: 'abc123' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Nettoyage incomplet : conteneurs ou volumes du projet lmej-test encore présents : abc123');
+  });
+
+  it('tout (npm run test:docker) : down -v avant, construction, up --build --wait, run, puis down -v (trap)', () => {
     const ok = lancer([]);
     expect(ok.r.status, ok.r.stderr).toBe(0);
-    expect(ok.appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
-    for (const env of [{ BUILD_ECHEC: 'front' }, { UP_CODE: '1', ETAT_MONGO: 'exited' }, { DELAI_DEMARRAGE: '1', UP_DUREE: '60' }, { RUN_CODE: '1' }]) {
-      const ko = lancer([], env);
-      expect(ko.r.status, JSON.stringify(env)).toBe(1);
-      expect(ko.appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
+    expect(etapesDocker(ok.appels)).toEqual(ETAPES_TOUT);
+    expect(ok.appels[0]).toBe(`${F} down -v --remove-orphans`);
+    expect(ok.appels.at(-3)).toBe(`${F} down -v --remove-orphans`);
+  });
+
+  it('tout : rejouable, deux lancements consécutifs sans intervention → code 0 les deux fois', () => {
+    for (let i = 0; i < 2; i++) {
+      const { r, appels } = lancer([]);
+      expect(r.status, r.stderr).toBe(0);
+      expect(appels.slice(-2)).toEqual(CONTROLE);
     }
+  });
+
+  it.each([
+    [{ BUILD_ECHEC: 'front' }, 1],
+    [{ UP_CODE: '1', ETAT_MONGO: 'exited' }, 1],
+    [{ DELAI_DEMARRAGE: '1', UP_DUREE: '60' }, 1],
+    [{ RUN_CODE: '1' }, 1], // test rouge volontaire
+  ])('tout en échec (%j) : code ≠ 0 conservé par le trap, nettoyage exécuté', (env, code) => {
+    const ko = lancer([], env);
+    expect(ko.r.status).toBe(code);
+    expect(ko.appels.slice(-3)).toEqual([`${F} down -v --remove-orphans`, ...CONTROLE]);
+    expect(ko.r.stdout).toContain('Aucun conteneur ni volume du projet lmej-test.');
+  });
+
+  it('tout : le nettoyage final ne masque pas le code d’un test rouge, même s’il échoue lui-même', () => {
+    const ko = lancer([], { RUN_CODE: '1', DOWN_CODE_FINAL: '1' });
+    expect(ko.r.status).toBe(1);
+    expect(ko.r.stderr).toContain('Échec des tests Vitest (code 1)');
+    expect(ko.r.stderr).toContain('Échec du nettoyage');
+  });
+
+  it('tout : tests verts mais restes après nettoyage → code 1 (rien ne doit survivre au lancement)', () => {
+    const ko = lancer([], { RESTES_FINAL: 'vol1' });
+    expect(ko.r.status).toBe(1);
+    expect(ko.r.stdout).toContain('Tous les tests Vitest passent.');
+    expect(ko.r.stderr).toContain('Nettoyage incomplet');
+  });
+
+  it('tout : restes du lancement précédent supprimés avant de commencer ; échec de ce nettoyage = arrêt', () => {
+    const ko = lancer([], { DOWN_CODE: '1' });
+    expect(ko.r.status).toBe(1);
+    expect(ko.appels).toEqual([`${F} down -v --remove-orphans`]);
+  });
+
+  it('script : set -euo pipefail, projet -p lmej-test, trap EXIT qui conserve le code d’origine', () => {
+    const script = lire('scripts/tests-conteneurs.sh');
+    expect(script).toMatch(/^set -euo pipefail$/m);
+    expect(script).toMatch(/^PROJET=lmej-test$/m);
+    expect(script).toContain('COMPOSE=(docker compose -p "$PROJET" -f "$FICHIER")');
+    expect(script).toContain('trap nettoyer_a_la_sortie EXIT');
+    expect(script).toMatch(/nettoyer_a_la_sortie\(\) \{\n {2}local code=\$\?/);
+    expect(existsSync(join(racine, 'scripts/tests-docker.sh'))).toBe(false); // un seul script porte la commande
   });
 
   it('refuse une étape inconnue', () => {
@@ -1029,14 +1099,21 @@ describe('README « Lancer les tests en conteneurs » suivi à la lettre sur un 
     return lignes.map((ligne) => spawnSync('bash', ['-c', ligne], { cwd: dossier, env: base, encoding: 'utf8' }));
   }
 
-  it.skipIf(!enGit)('npm run test:docker sans .env : les quatre étapes, code 0', () => {
+  it.skipIf(!enGit)('npm run test:docker sans .env : down -v, construction, up --build --wait, run, down -v, code 0', () => {
     const dossier = cloneNeuf();
     expect(existsSync(join(dossier, '.env'))).toBe(false);
     const sim = simuler({ docker: dockerTests });
     const resultats = suivre(blocs[0], dossier, sim);
     resultats.forEach((r, i) => expect(r.status, `${blocs[0][i]}\n${r.stderr}`).toBe(0));
     expect(existsSync(join(dossier, '.env'))).toBe(false);
-    expect(sim.appels().map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    expect(etapesDocker(sim.appels())).toEqual(ETAPES_TOUT);
+  });
+
+  it.skipIf(!enGit)('relancée aussitôt sur le même clone, sans intervention : code 0 les deux fois', () => {
+    const dossier = cloneNeuf();
+    const sim = simuler({ docker: dockerTests });
+    for (let i = 0; i < 2; i++) suivre(blocs[0], dossier, sim).forEach((r) => expect(r.status, r.stderr).toBe(0));
+    expect(etapesDocker(sim.appels())).toEqual([...ETAPES_TOUT, ...ETAPES_TOUT]);
   });
 
   it.skipIf(!enGit)('un test en échec : code non nul, conteneurs supprimés quand même', () => {
@@ -1044,18 +1121,18 @@ describe('README « Lancer les tests en conteneurs » suivi à la lettre sur un 
     const sim = simuler({ docker: dockerTests });
     const [lancement] = suivre(blocs[0], dossier, sim, { RUN_CODE: '1' });
     expect(lancement.status).not.toBe(0);
-    expect(sim.appels().at(-1)).toBe('docker compose -f docker-compose.test.yml down -v --remove-orphans');
+    expect(sim.appels().slice(-3)).toEqual(['docker compose -p lmej-test -f docker-compose.test.yml down -v --remove-orphans', ...CONTROLE]);
   });
 
-  it.skipIf(!enGit)('lecture des logs et arrêt : commandes du README visant docker-compose.test.yml', () => {
+  it.skipIf(!enGit)('lecture des logs et arrêt : commandes du README visant le projet lmej-test (docker-compose.test.yml)', () => {
     const dossier = cloneNeuf();
     const sim = simuler({ docker: dockerTests });
     const lignes = [...blocs[1], ...blocs[2]].map((l) => l.replace('<service>', 'api'));
     suivre(lignes, dossier, sim).forEach((r, i) => expect(r.status, `${lignes[i]}\n${r.stderr}`).toBe(0));
     const appels = sim.appels();
-    expect(appels).toContain('docker compose -f docker-compose.test.yml logs api');
-    expect(appels.at(-1)).toBe('docker compose -f docker-compose.test.yml down -v');
-    expect(appels.every((a) => a.startsWith('docker compose -f docker-compose.test.yml '))).toBe(true);
+    expect(appels).toContain('docker compose -p lmej-test -f docker-compose.test.yml logs api');
+    expect(appels.at(-1)).toBe('docker compose -p lmej-test -f docker-compose.test.yml down -v');
+    expect(appels.filter((a) => a.startsWith('docker compose ')).every((a) => a.startsWith('docker compose -p lmej-test -f docker-compose.test.yml '))).toBe(true);
   });
 });
 
@@ -1091,13 +1168,13 @@ describe('.github/workflows/ci.yml : job « tests » rejoué étape par étape (
     expect(echoue).toBe(false);
     expect(etapes.every(([, etat]) => etat === 'ok')).toBe(true);
     expect(existsSync(join(dossier, '.env'))).toBe(false); // aucun .env requis
-    expect(appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    expect(etapesDocker(appels)).toEqual(ETAPES_TOUT.slice(3));
   });
 
   it.skipIf(!enGit)('démarrage bloqué : étape « Démarrage » en échec par délai, « Tests » sautée, « Nettoyage » exécuté', () => {
     const { etapes, appels } = rejouerJob('tests', { DELAI_DEMARRAGE: '1', UP_DUREE: '60', ETAT_MONGO: 'running starting' });
     expect(Object.fromEntries(etapes)).toMatchObject({ Démarrage: 'échec', Tests: 'sautée', Nettoyage: 'ok' });
-    expect(appels.at(-1)).toBe('docker compose -f docker-compose.test.yml down -v --remove-orphans');
+    expect(appels.slice(-3)).toEqual(['docker compose -p lmej-test -f docker-compose.test.yml down -v --remove-orphans', ...CONTROLE]);
   });
 
   it('chaque job Docker a une limite de durée (timeout-minutes) bien inférieure aux 6 h par défaut', () => {
@@ -1122,7 +1199,7 @@ describe('scripts/verifier-readme-tests-docker.sh (procédure du README à la le
     const r = executer('scripts/verifier-readme-tests-docker.sh', args, { bin: sim.bin, cwd: dossierTemporaire(), env: { TMPDIR: tmp, ...env } });
     return { r, appels: sim.appels(), tmp };
   }
-  const F = 'docker compose -f docker-compose.test.yml';
+  const F = 'docker compose -p lmej-test -f docker-compose.test.yml';
 
   it.skipIf(!enGit)('exécute les commandes du README dans la copie, sans toucher au dépôt, puis supprime la copie', () => {
     const envAvant = existsSync(join(racine, '.env'));
@@ -1131,7 +1208,7 @@ describe('scripts/verifier-readme-tests-docker.sh (procédure du README à la le
     expect(r.stdout).not.toContain('$ cp .env.example .env');
     expect(r.stdout).toContain('$ npm run test:docker');
     expect(r.stdout).toMatch(/^OK : procédure du README suivie sur une copie neuve \(1 commandes\)/m);
-    expect(appels.slice(0, 8).map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    expect(etapesDocker(appels.slice(0, ETAPES_TOUT.length))).toEqual(ETAPES_TOUT);
     expect(appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
     expect(existsSync(join(racine, '.env'))).toBe(envAvant);
     expect(readdirSync(tmp).filter((n) => n.startsWith('tmp.'))).toEqual([]); // copie (mktemp -d) supprimée

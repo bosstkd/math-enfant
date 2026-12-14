@@ -37,7 +37,7 @@ describe('.gitattributes : scripts shell toujours en LF', () => {
 
   it('aucun script shell ne contient de CRLF', () => {
     const scripts = scriptsShell();
-    expect(scripts).toEqual(expect.arrayContaining(['scripts/tests-docker.sh', 'tests/lancer-tests.sh', 'mongo/demarrer-mongo.sh', '.githooks/pre-push']));
+    expect(scripts).toEqual(expect.arrayContaining(['scripts/tests-conteneurs.sh', 'tests/lancer-tests.sh', 'mongo/demarrer-mongo.sh', '.githooks/pre-push']));
     for (const f of scripts) expect(lire(f).includes('\r'), f).toBe(false);
   });
 
@@ -91,7 +91,7 @@ describe('docker-compose.test.yml : fonctionne sans fichier .env', () => {
   });
 
   it('lanceurs invoqués par bash (droit d’exécution perdu sans effet)', () => {
-    expect(JSON.parse(lire('package.json')).scripts['test:docker']).toBe('bash scripts/tests-docker.sh');
+    expect(JSON.parse(lire('package.json')).scripts['test:docker']).toBe('bash scripts/tests-conteneurs.sh');
     expect(lire('tests/Dockerfile')).toMatch(/^CMD \["bash", "tests\/lancer-tests\.sh"\]$/m);
   });
 });

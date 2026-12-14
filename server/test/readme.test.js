@@ -92,8 +92,8 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
   it('donne exactement la commande unique, sans .env à créer', () => {
     expect(blocs[0]).toEqual(['npm run test:docker']);
     expect(section).toMatch(/sans fichier `\.env`/);
-    expect(scripts['test:docker']).toBe('bash scripts/tests-docker.sh');
-    expect(existsSync(join(racine, 'scripts/tests-docker.sh'))).toBe(true);
+    expect(scripts['test:docker']).toBe('bash scripts/tests-conteneurs.sh');
+    expect(existsSync(join(racine, 'scripts/tests-conteneurs.sh'))).toBe(true);
   });
 
   it('précise MongoDB 8, la version de docker-compose.test.yml', () => {
@@ -107,13 +107,13 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
     const ci = lire('.github/workflows/ci.yml');
     for (const etape of ['construire', 'demarrer', 'tester', 'nettoyer']) {
       expect(section).toContain(`test:docker:${etape}`);
-      expect(scripts[`test:docker:${etape}`]).toBe(`bash scripts/tests-docker.sh ${etape}`);
+      expect(scripts[`test:docker:${etape}`]).toBe(`bash scripts/tests-conteneurs.sh ${etape}`);
       expect(ci).toContain(`run: npm run test:docker:${etape}`);
     }
   });
 
   it('explique comment lire les logs d’un conteneur en échec (services réels)', () => {
-    expect(blocs[1]).toContain('docker compose -f docker-compose.test.yml logs <service>');
+    expect(blocs[1]).toContain('docker compose -p lmej-test -f docker-compose.test.yml logs <service>');
     expect(section).toMatch(/\(`mongo`, `api`, `front`\)/);
     for (const service of ['mongo', 'api', 'front']) expect(compose.services[service], service).toBeDefined();
   });
@@ -121,12 +121,12 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
   it('indique la limite de démarrage et l’exécution réelle de la procédure (CI, devpilot-verify.sh)', () => {
     expect(section).toMatch(/DELAI_DEMARRAGE=\d+ npm run test:docker/);
     expect(section).toContain('scripts/verifier-readme-tests-docker.sh');
-    expect(lire('scripts/tests-docker.sh')).toMatch(/DELAI_DEMARRAGE:-300\}/);
+    expect(lire('scripts/tests-conteneurs.sh')).toMatch(/DELAI_DEMARRAGE:-300\}/);
     expect(section).toContain('300 secondes');
   });
 
   it('explique comment tout arrêter (docker compose down -v sur le fichier de test)', () => {
-    expect(blocs[2]).toEqual(['docker compose -f docker-compose.test.yml down -v']);
+    expect(blocs[2]).toEqual(['docker compose -p lmej-test -f docker-compose.test.yml down -v']);
   });
 });
 

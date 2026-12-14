@@ -15,7 +15,7 @@ copie="$racine_temp/maths-readme-$$"
 
 nettoyer() {
   if [ -f "$copie/docker-compose.test.yml" ]; then
-    (cd "$copie" && docker compose -f docker-compose.test.yml down -v --remove-orphans >/dev/null 2>&1) || true
+    (cd "$copie" && docker compose -p lmej-test -f docker-compose.test.yml down -v --remove-orphans >/dev/null 2>&1) || true
   fi
   rm -rf "$racine_temp"
 }

@@ -330,6 +330,21 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(lire('.env.example')).toMatch(/^PORT=3000$/m);
   });
 
+  it('réseau interne seulement (aucun port publié, ni accès à l’hôte) : un MongoDB local sur 27017 ne gêne pas', () => {
+    const fichier = parse(contenu);
+    expect(fichier.networks).toEqual({ interne: { internal: true } });
+    for (const [nom, s] of Object.entries(services)) {
+      expect(s.networks, nom).toEqual(['interne']);
+      expect(s.ports, nom).toBeUndefined();
+    }
+    expect(contenu).not.toMatch(/^\s*ports:/m);
+  });
+
+  it('nom de projet fixe lmej-test, identique au -p du script (commandes manuelles -f sur le même projet)', () => {
+    expect(parse(contenu).name).toBe('lmej-test');
+    expect(lire('scripts/tests-conteneurs.sh')).toMatch(/^PROJET=lmej-test$/m);
+  });
+
   it('aucun dossier hôte monté, ni privileged, ni network_mode host, ni volume', () => {
     expect(volumes).toBeUndefined();
     for (const [nom, s] of Object.entries(services)) {
@@ -339,18 +354,18 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     }
   });
 
-  it('scripts npm à la racine : une commande par étape, toutes via scripts/tests-docker.sh', () => {
+  it('scripts npm à la racine : une commande par étape, toutes via scripts/tests-conteneurs.sh', () => {
     const paquet = JSON.parse(lire('package.json'));
     expect(paquet.dependencies).toBeUndefined();
-    expect(paquet.scripts['test:docker']).toBe('bash scripts/tests-docker.sh');
+    expect(paquet.scripts['test:docker']).toBe('bash scripts/tests-conteneurs.sh');
     for (const etape of ['construire', 'demarrer', 'tester', 'nettoyer']) {
-      expect(paquet.scripts[`test:docker:${etape}`]).toBe(`bash scripts/tests-docker.sh ${etape}`);
+      expect(paquet.scripts[`test:docker:${etape}`]).toBe(`bash scripts/tests-conteneurs.sh ${etape}`);
     }
     expect(contenu).toContain('npm run test:docker');
   });
 
-  it('scripts/tests-docker.sh : listes d’images et de services conformes au fichier', () => {
-    const script = lire('scripts/tests-docker.sh');
+  it('scripts/tests-conteneurs.sh : listes d’images et de services conformes au fichier', () => {
+    const script = lire('scripts/tests-conteneurs.sh');
     const liste = (nom) => new RegExp(`^${nom}=\\(([^)]*)\\)$`, 'm').exec(script)[1].split(' ');
     expect(script).toContain('FICHIER=docker-compose.test.yml');
     const telechargees = Object.keys(services).filter((n) => services[n].image && !services[n].build);

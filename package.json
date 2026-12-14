@@ -3,10 +3,10 @@
   "private": true,
   "description": "Racine du dépôt : commandes globales (aucune dépendance ici ; client/ et server/ ont les leurs).",
   "scripts": {
-    "test:docker": "bash scripts/tests-docker.sh",
-    "test:docker:construire": "bash scripts/tests-docker.sh construire",
-    "test:docker:demarrer": "bash scripts/tests-docker.sh demarrer",
-    "test:docker:tester": "bash scripts/tests-docker.sh tester",
-    "test:docker:nettoyer": "bash scripts/tests-docker.sh nettoyer"
+    "test:docker": "bash scripts/tests-conteneurs.sh",
+    "test:docker:construire": "bash scripts/tests-conteneurs.sh construire",
+    "test:docker:demarrer": "bash scripts/tests-conteneurs.sh demarrer",
+    "test:docker:tester": "bash scripts/tests-conteneurs.sh tester",
+    "test:docker:nettoyer": "bash scripts/tests-conteneurs.sh nettoyer"
   }
 }

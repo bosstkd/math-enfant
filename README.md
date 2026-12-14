@@ -53,7 +53,7 @@ Prérequis :
 
 - Docker
 - Docker Compose v2 (commande `docker compose`)
-- npm (Node.js 22) pour lancer la commande ; sans npm : `bash scripts/tests-docker.sh`
+- npm (Node.js 22) pour lancer la commande ; sans npm : `bash scripts/tests-conteneurs.sh`
 
 Depuis la racine d'un clone neuf, sans fichier `.env` (chaque variable a une valeur de test par défaut ;
 un `.env` copié de `.env.example` donne les mêmes valeurs) :
@@ -62,8 +62,10 @@ un `.env` copié de `.env.example` donne les mêmes valeurs) :
 npm run test:docker
 ```
 
-Code de sortie 0 si tous les tests passent. Les conteneurs et leurs volumes sont supprimés à la fin, même en
-cas d'échec. Le démarrage des conteneurs est limité à 300 secondes (`DELAI_DEMARRAGE=600 npm run test:docker`
+Code de sortie 0 si tous les tests passent, différent de 0 si un test échoue. La commande se relance autant de
+fois que voulu, sans nettoyage manuel : elle supprime d'abord les restes d'un lancement précédent, puis, à la fin
+(même en cas d'échec), les conteneurs et volumes du projet Compose `lmej-test`. Aucun port n'est publié (réseau
+interne) : un MongoDB local déjà démarré sur le port 27017 ne gêne pas. Le démarrage des conteneurs est limité à 300 secondes (`DELAI_DEMARRAGE=600 npm run test:docker`
 pour une machine lente). Cette procédure est exécutée telle quelle par la CI et par `./devpilot-verify.sh` si
 Docker est disponible (`scripts/verifier-readme-tests-docker.sh`).
 
@@ -73,16 +75,16 @@ l'erreur à loisir, lancer les étapes une à une puis lire les logs du service 
 ```bash
 npm run test:docker:construire
 npm run test:docker:demarrer
-docker compose -f docker-compose.test.yml logs <service>
+docker compose -p lmej-test -f docker-compose.test.yml logs <service>
 ```
 
 Tout arrêter et supprimer (conteneurs, réseau, volumes de test) :
 
 ```bash
-docker compose -f docker-compose.test.yml down -v
+docker compose -p lmej-test -f docker-compose.test.yml down -v
 ```
 
-Toujours garder `-f docker-compose.test.yml` : sans lui, `docker compose down -v` viserait l'application
+Toujours garder `-p lmej-test -f docker-compose.test.yml` : sans eux, `docker compose down -v` viserait l'application
 (`docker-compose.yml`) et effacerait ses données.
 
 Sous Windows (WSL2) : cloner dans le système de fichiers Linux (`~`), pas sous `/mnt/c`. Les scripts `.sh`

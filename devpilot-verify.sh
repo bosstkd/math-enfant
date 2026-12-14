@@ -75,7 +75,7 @@ if [ "${DOCKER_VERIFICATION:-1}" = 0 ]; then
 elif etat_docker=$(./scripts/etat-docker.sh); then
   ./scripts/verifier-compose-devpilot.sh
   # Procédure du README « Lancer les tests en conteneurs » à la lettre sur une copie neuve : vrais conteneurs,
-  # scripts/tests-docker.sh et diagnostic-conteneurs.sh réellement exécutés (comme le job CI « tests »).
+  # scripts/tests-conteneurs.sh et diagnostic-conteneurs.sh réellement exécutés (comme le job CI « tests »).
   ./scripts/verifier-readme-tests-docker.sh
 elif [ "${DOCKER_OBLIGATOIRE:-0}" = 1 ]; then
   echo "ÉCHEC : Docker inutilisable ici ($etat_docker) et DOCKER_OBLIGATOIRE=1" >&2

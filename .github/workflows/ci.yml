@@ -8,7 +8,7 @@ jobs:
   # Suite Vitest (serveur + client) dans les conteneurs de docker-compose.test.yml (mongo:8 → api → front → tests),
   # avec exactement les commandes du poste local (npm run test:docker:*) et le seul .env.example copié en .env.
   # Chaque étape échoue avec un message clair ; les conteneurs sont toujours supprimés à la fin.
-  # Garde-fou : scripts/tests-docker.sh limite déjà le démarrage (DELAI_DEMARRAGE, 300 s) ; timeout-minutes borne
+  # Garde-fou : scripts/tests-conteneurs.sh limite déjà le démarrage (DELAI_DEMARRAGE, 300 s) ; timeout-minutes borne
   # le reste (construction, tests) bien en deçà des 6 h par défaut de GitHub.
   tests:
     runs-on: ubuntu-latest

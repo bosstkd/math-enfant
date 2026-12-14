@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
-# Suite de tests conteneurisée (docker-compose.test.yml), même commande en local et en CI :
-#   npm run test:docker              → construire, démarrer, tester, puis nettoyer (toujours)
+# Suite de tests conteneurisée (docker-compose.test.yml) : SEUL script de la commande de test, même commande en local
+# et en CI, rejouable à volonté sans nettoyage manuel.
+#   npm run test:docker              → nettoyer (down -v) avant, construire, up --build --wait, run du service tests ;
+#                                      nettoyage final par trap EXIT, qui conserve le code de sortie d'origine
 #   npm run test:docker:construire   → images construites une à une : « Échec de construction de l'image <service> »
-#   npm run test:docker:demarrer     → mongo, api, front démarrés et sains (--wait) en DELAI_DEMARRAGE secondes au plus
-#                                      (défaut 300) ; sinon diagnostic (service + logs)
-#   npm run test:docker:tester       → toute la suite Vitest (service « tests ») ; code ≠ 0 si un test échoue
-#   npm run test:docker:nettoyer     → docker compose down -v (conteneurs, réseau et volumes supprimés)
+#   npm run test:docker:demarrer     → up --build --wait de mongo, mongo-compat, api, front (sains) en
+#                                      DELAI_DEMARRAGE secondes au plus (défaut 300) ; sinon diagnostic (service + logs)
+#   npm run test:docker:tester       → toute la suite Vitest (run du service « tests ») ; code ≠ 0 si un test échoue
+#   npm run test:docker:nettoyer     → down -v --remove-orphans, puis contrôle : aucun conteneur ni volume du projet
+# Projet Compose fixe « lmej-test » (-p) : chaque lancement retrouve et supprime les restes du précédent (même
+# interrompu), sans toucher aux autres projets. Aucun port publié (réseau interne) : un MongoDB local sur 27017
+# ne gêne pas.
 # Aucune configuration propre à la CI ni fichier .env requis : chaque variable du fichier a sa valeur de test par
 # défaut (un .env copié de .env.example donne les mêmes valeurs).
 # Docker inutilisable (absent, socket refusé, démon arrêté, Compose v2 absent) : cause nommée avant toute étape.
-set -uo pipefail
+set -euo pipefail
 cd "$(dirname "$0")/.."
 
 FICHIER=docker-compose.test.yml
-COMPOSE=(docker compose -f "$FICHIER")
+PROJET=lmej-test
+COMPOSE=(docker compose -p "$PROJET" -f "$FICHIER")
 # Images téléchargées (image:) puis construites (build:) ; testé contre docker-compose.test.yml.
 IMAGES_TELECHARGEES=(mongo mongo-compat)
 IMAGES_CONSTRUITES=(api front tests)
@@ -35,7 +41,7 @@ echec() {
 # « échec de construction ».
 verifier_docker() {
   local etat conseil
-  conseil=$(bash scripts/etat-docker.sh 2>&1 >/dev/null)
+  conseil=$(bash scripts/etat-docker.sh 2>&1 >/dev/null) || true
   etat=$(bash scripts/etat-docker.sh 2>/dev/null) && return 0
   echec "Docker inutilisable ($etat) : $conseil"
 }
@@ -50,7 +56,7 @@ avertir_avx() {
 }
 
 construire() {
-  echo "=== Construction des images ($FICHIER) ==="
+  echo "=== Construction des images ($FICHIER, projet $PROJET) ==="
   for service in "${IMAGES_TELECHARGEES[@]}"; do
     "${COMPOSE[@]}" pull "$service" || echec "Échec de construction de l'image $service (téléchargement impossible)"
   done
@@ -70,8 +76,8 @@ avec_delai() {
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     if [ "$ecoule" -ge "$delai" ]; then
-      kill "$pid" 2>/dev/null
-      wait "$pid" 2>/dev/null
+      kill "$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
       return "$CODE_DELAI_DEPASSE"
     fi
     sleep 1
@@ -84,10 +90,10 @@ demarrer() {
   [[ "$DELAI_DEMARRAGE" =~ ^[1-9][0-9]*$ ]] || echec "DELAI_DEMARRAGE invalide ($DELAI_DEMARRAGE) : nombre de secondes attendu"
   avertir_avx
   echo "=== Démarrage : ${SERVICES_DEMARRES[*]} (attente des contrôles de santé, $DELAI_DEMARRAGE s au plus) ==="
-  avec_delai "$DELAI_DEMARRAGE" "${COMPOSE[@]}" up --detach --wait "${SERVICES_DEMARRES[@]}"
-  local code=$?
+  local code=0
+  avec_delai "$DELAI_DEMARRAGE" "${COMPOSE[@]}" up --detach --build --wait "${SERVICES_DEMARRES[@]}" || code=$?
   if [ "$code" != 0 ]; then
-    bash scripts/diagnostic-conteneurs.sh "$FICHIER" "${SERVICES_DEMARRES[@]}"
+    bash scripts/diagnostic-conteneurs.sh -p "$PROJET" "$FICHIER" "${SERVICES_DEMARRES[@]}" || true
     if [ "$code" = "$CODE_DELAI_DEPASSE" ]; then
       echec "Délai de démarrage dépassé ($DELAI_DEMARRAGE s) : conteneurs encore en démarrage (voir le diagnostic ci-dessus)"
     fi
@@ -98,15 +104,35 @@ demarrer() {
 
 tester() {
   echo "=== Tests Vitest (service tests) ==="
-  "${COMPOSE[@]}" run --rm -T tests
-  local code=$?
+  local code=0
+  "${COMPOSE[@]}" run --rm -T tests || code=$?
   [ "$code" = 0 ] || echec "Échec des tests Vitest (code $code) : voir la sortie ci-dessus"
   echo "Tous les tests Vitest passent."
 }
 
+# Restes du projet (conteneurs, volumes) : rien ne doit survivre à un nettoyage.
+restes() {
+  docker ps -a -q --filter "label=com.docker.compose.project=$PROJET"
+  docker volume ls -q --filter "label=com.docker.compose.project=$PROJET"
+}
+
 nettoyer() {
-  echo "=== Nettoyage (docker compose down -v) ==="
-  "${COMPOSE[@]}" down -v --remove-orphans
+  echo "=== Nettoyage (docker compose -p $PROJET down -v) ==="
+  "${COMPOSE[@]}" down -v --remove-orphans || echec "Échec du nettoyage (docker compose -p $PROJET down -v)"
+  local reste
+  reste=$(restes) || echec "Contrôle du nettoyage impossible (docker ps / docker volume ls)"
+  [ -z "$reste" ] || echec "Nettoyage incomplet : conteneurs ou volumes du projet $PROJET encore présents : $(echo $reste)"
+  echo "Aucun conteneur ni volume du projet $PROJET."
+}
+
+# Nettoyage final (trap EXIT) : toujours exécuté, sans jamais masquer le code d'origine ; un échec du nettoyage
+# lui-même fait échouer une exécution qui avait réussi.
+nettoyer_a_la_sortie() {
+  local code=$? code_nettoyage=0
+  trap - EXIT
+  (nettoyer) || code_nettoyage=$?
+  if [ "$code" = 0 ]; then code=$code_nettoyage; fi
+  exit "$code"
 }
 
 case "${1:-tout}" in
@@ -119,11 +145,14 @@ case "${1:-tout}" in
   tester) tester ;;
   nettoyer) nettoyer ;;
   tout)
-    # Sous-shell : un échec (exit) d'une étape n'empêche jamais le nettoyage ; son code est conservé.
-    (construire && demarrer && tester)
-    code=$?
+    # Restes d'un lancement précédent (interrompu, autre copie du dépôt) supprimés avant de commencer.
     nettoyer
-    exit "$code"
+    trap nettoyer_a_la_sortie EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    construire
+    demarrer
+    tester
     ;;
   *)
     echo "Usage : $0 [construire|demarrer|tester|nettoyer|tout]" >&2

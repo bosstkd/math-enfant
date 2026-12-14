@@ -91,17 +91,19 @@ Sur un clone neuf, avec Docker, Docker Compose v2 et bash (même procédure que 
 
 ```bash
 npm run test:docker
-# sans npm : bash scripts/tests-docker.sh
+# sans npm : bash scripts/tests-conteneurs.sh
 ```
 
-La commande enchaîne quatre étapes, aussi lançables séparément (ce sont exactement celles de la CI) :
+La commande est portée par un seul script, `scripts/tests-conteneurs.sh` (`set -euo pipefail`), qui travaille toujours sur le projet Compose `lmej-test` (`docker compose -p lmej-test -f docker-compose.test.yml …`). Elle est **rejouable** : elle commence par `down -v --remove-orphans` (restes d'un lancement précédent, même interrompu), puis enchaîne construction, `up --build --wait` et `run` du service `tests` ; à la sortie, un `trap` refait `down -v --remove-orphans` en conservant le code de sortie d'origine (un test rouge donne toujours un code non nul). Après chaque nettoyage, le script vérifie que `docker ps -a --filter label=com.docker.compose.project=lmej-test` et `docker volume ls --filter label=com.docker.compose.project=lmej-test` sont vides (sinon « Nettoyage incomplet », code 1). Aucun port n'est publié et tous les services sont sur un réseau Compose interne (`internal: true`) : un MongoDB local sur 27017 ne crée aucun conflit.
+
+Étapes, aussi lançables séparément (ce sont exactement celles de la CI) :
 
 | Étape | Commande | En cas d'échec |
 | --- | --- | --- |
 | Construction des images | `npm run test:docker:construire` (`mongo` téléchargée, puis `api`, `front`, `tests` construites une à une) | « Échec de construction de l'image <service> » |
-| Démarrage | `npm run test:docker:demarrer` (`docker compose up --detach --wait mongo api front` : attend leurs contrôles de santé, `DELAI_DEMARRAGE` secondes au plus, défaut 300) | délai dépassé : « Délai de démarrage dépassé (n s) » ; dans tous les cas `scripts/diagnostic-conteneurs.sh` affiche `docker compose ps`, puis pour chaque conteneur en cause « Conteneur en échec : <service> (état, santé) » et ses 50 dernières lignes de logs |
-| Tests | `npm run test:docker:tester` (`docker compose run --rm -T tests` : suite Vitest) | « Échec des tests Vitest (code n) », code de sortie non nul |
-| Nettoyage | `npm run test:docker:nettoyer` (`docker compose down -v --remove-orphans`) | toujours exécuté par `npm run test:docker`, même après un échec |
+| Démarrage | `npm run test:docker:demarrer` (`docker compose -p lmej-test … up --detach --build --wait mongo mongo-compat api front` : attend leurs contrôles de santé, `DELAI_DEMARRAGE` secondes au plus, défaut 300) | délai dépassé : « Délai de démarrage dépassé (n s) » ; dans tous les cas `scripts/diagnostic-conteneurs.sh` affiche `docker compose ps`, puis pour chaque conteneur en cause « Conteneur en échec : <service> (état, santé) » et ses 50 dernières lignes de logs |
+| Tests | `npm run test:docker:tester` (`docker compose -p lmej-test … run --rm -T tests` : suite Vitest) | « Échec des tests Vitest (code n) », code de sortie non nul |
+| Nettoyage | `npm run test:docker:nettoyer` (`docker compose -p lmej-test … down -v --remove-orphans`, puis contrôle : aucun conteneur ni volume du projet) | exécuté avant le lancement et à la sortie (`trap`) par `npm run test:docker`, même après un échec ; restes → « Nettoyage incomplet » |
 
 Sous GitHub Actions, ces messages apparaissent aussi en annotation d'erreur dans le résumé du job.
 
@@ -118,7 +120,7 @@ Poste Windows (WSL2) :
 - Docker Desktop (intégration WSL activée) ou Docker Engine dans la distribution, utilisateur dans le groupe `docker` ;
 - le healthcheck de `mongo` (MongoDB 8) utilise `mongosh --quiet --eval "db.adminCommand('ping')"` (le shell `mongo` n'existe plus depuis MongoDB 6 ; `mongo-compat`, en 4.4, garde `mongo`).
 
-Pour relire l'erreur d'un conteneur, lancer `npm run test:docker:construire` puis `npm run test:docker:demarrer`, puis `docker compose -f docker-compose.test.yml logs <service>` ; tout arrêter : `docker compose -f docker-compose.test.yml down -v`. Garder `-f docker-compose.test.yml` : sans lui, la commande viserait l'application (`docker-compose.yml`) et `down -v` effacerait ses données.
+Pour relire l'erreur d'un conteneur, lancer `npm run test:docker:construire` puis `npm run test:docker:demarrer`, puis `docker compose -p lmej-test -f docker-compose.test.yml logs <service>` ; tout arrêter : `docker compose -p lmej-test -f docker-compose.test.yml down -v`. Garder `-p lmej-test -f docker-compose.test.yml` (le fichier fixe aussi `name: lmej-test`) : sans eux, la commande viserait l'application (`docker-compose.yml`) et `down -v` effacerait ses données.
 
 `docker-compose.test.yml` construit et démarre, dans cet ordre :
 

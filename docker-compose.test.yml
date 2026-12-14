@@ -1,15 +1,25 @@
 # Suite de tests conteneurisée, en une seule commande (sur un clone neuf, sans .env : chaque variable a sa valeur
 # de test par défaut, écrite « VAR:-valeur_test » dans chaque substitution ; un .env copié de .env.example donne les mêmes valeurs) :
-#   npm run test:docker   (scripts/tests-docker.sh : construction, démarrage avec attente de santé, tests, nettoyage)
+#   npm run test:docker   (scripts/tests-conteneurs.sh, projet « lmej-test » : down -v, construction, up --build --wait,
+#                          run du service tests, puis down -v par trap, code de sortie des tests conservé)
 #   Étapes séparées, mêmes commandes en CI : npm run test:docker:construire|demarrer|tester|nettoyer
 # Démarrage ordonné : mongo (mongo:8) et mongo-compat (mongo:4.4) prêts (ping) → api prête (/api/sante, base
 # connectée) → front construit et servi → tests (toute la suite Vitest, server/ puis client/, contre ce MongoDB 8 et
 # cette API ; les opérateurs MongoDB admis sont en plus exécutés sur mongo-compat : vérifiés en 4.4 ET en 8).
 # Code de sortie = celui du service « tests » : 0 si tous les tests passent, différent de 0 sinon.
-# Base jetable sans authentification, jamais publiée : aucun port publié, aucun secret. Aucun volume (données
-# perdues avec les conteneurs : « npm run test:docker:nettoyer » = docker compose … down -v).
+# Base jetable sans authentification, jamais publiée : aucun port publié, un seul réseau interne (sans accès à
+# l'hôte ni à Internet) ; un MongoDB local sur 27017 ne gêne donc pas. Aucun secret. Aucun volume déclaré (données
+# perdues avec les conteneurs : « npm run test:docker:nettoyer » = docker compose -p lmej-test … down -v).
+# Nom de projet fixe (= -p lmej-test du script) : « docker compose -f docker-compose.test.yml … » vise le même projet.
+name: lmej-test
+
+networks:
+  interne:
+    internal: true
+
 services:
   mongo:
+    networks: [interne]
     image: mongo:8
     healthcheck:
       # mongosh (le shell « mongo » n'existe plus depuis MongoDB 6).
@@ -21,6 +31,7 @@ services:
   # Base de compatibilité : chaque opérateur MongoDB admis dans le code (server/test/operateursMongo.js) y est
   # exécuté, pour qu'il soit vérifié sur MongoDB 4.4 (tests locaux sans AVX) comme sur MongoDB 8 (production).
   mongo-compat:
+    networks: [interne]
     image: mongo:4.4
     healthcheck:
       test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping')"]
@@ -29,6 +40,7 @@ services:
       retries: 12
       start_period: 20s
   api:
+    networks: [interne]
     build:
       context: .
       dockerfile: server/Dockerfile
@@ -47,6 +59,7 @@ services:
       retries: 12
       start_period: 15s
   front:
+    networks: [interne]
     build:
       context: .
       dockerfile: client/Dockerfile
@@ -64,6 +77,7 @@ services:
       retries: 12
       start_period: 10s
   tests:
+    networks: [interne]
     build:
       context: .
       dockerfile: tests/Dockerfile

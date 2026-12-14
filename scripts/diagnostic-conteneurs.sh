@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Diagnostic d'un démarrage Compose en échec : état des conteneurs (docker compose ps), puis, pour chaque service
 # en échec (arrêté, en redémarrage, « unhealthy » ou jamais prêt), son nom et ses 50 dernières lignes de logs.
-# Usage : scripts/diagnostic-conteneurs.sh <fichier compose> [service...]  (défaut : tous les services)
+# Usage : scripts/diagnostic-conteneurs.sh [-p <projet>] <fichier compose> [service...]  (défaut : tous les services)
 # Code de sortie : 1 si au moins un service est en échec, 0 sinon.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
-FICHIER=${1:?Usage : $0 <fichier compose> [service...]}
+PROJET=()
+if [ "${1:-}" = -p ]; then
+  PROJET=(-p "${2:?Usage : $0 [-p <projet>] <fichier compose> [service...]}")
+  shift 2
+fi
+FICHIER=${1:?Usage : $0 [-p <projet>] <fichier compose> [service...]}
 shift
-COMPOSE=(docker compose -f "$FICHIER")
+COMPOSE=(docker compose ${PROJET[@]+"${PROJET[@]}"} -f "$FICHIER")
 LIGNES_LOGS=50
 
 if [ $# -gt 0 ]; then
