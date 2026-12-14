@@ -89,6 +89,9 @@ services:
       # Opérateurs MongoDB exécutés aussi sur MongoDB 4.4 (service mongo-compat) : obligatoire.
       MONGODB_URI_TEST_COMPAT: ${MONGODB_URI_TEST_COMPAT:-mongodb://mongo-compat:27017/maths-en-jouant-compat}
       MONGO_COMPAT_OBLIGATOIRE: "1"
+      # Réseau interne vérifié par une exécution réelle (server/test/reseauInterne.integration.test.js) : services
+      # internes joignables, Internet injoignable ; la suite entière tourne donc sans Internet.
+      RESEAU_INTERNE_OBLIGATOIRE: "1"
       # Services démarrés vérifiés par server/test/conteneurs.integration.test.js (santé API, front, relais /api/).
       URL_API_TEST: http://api:${PORT:-3000}
       URL_FRONT_TEST: http://front:8080

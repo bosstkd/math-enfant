@@ -794,6 +794,19 @@ describe('scripts/etat-docker.sh (diagnostic de Docker sur la machine)', () => {
 
 // Docker simulé pour les tests conteneurisés : chaque sous-commande Compose répond selon des variables d'environnement.
 const dockerTests = `etape=""
+# Version du démon (« docker version --format … ») : VERSION_DOCKER (vide = démon muet).
+[ "$1" = version ] && { echo "\${VERSION_DOCKER-27.5.1}"; exit 0; }
+# MongoDB local de scripts/preuves-docker.sh (« docker run -d … mongo:4.4 », « docker rm -f ») : MONGO_LOCAL_SIMULE=1
+# ouvre réellement PORT_MONGO_LOCAL (petit serveur TCP Node) jusqu'au « rm -f ».
+pid_mongo="$(dirname "$0")/mongo-local.pid"
+if [ "$1" = run ] && [ "$2" = -d ]; then
+  if [ -n "\${MONGO_LOCAL_SIMULE:-}" ]; then
+    node -e "require('net').createServer((s) => s.end()).listen(Number(process.argv[1]), '127.0.0.1')" "$PORT_MONGO_LOCAL" >/dev/null 2>&1 &
+    echo $! >"$pid_mongo"
+  fi
+  echo id-mongo-local; exit 0
+fi
+if [ "$1" = rm ]; then [ -f "$pid_mongo" ] && kill "$(cat "$pid_mongo")" 2>/dev/null; rm -f "$pid_mongo"; exit 0; fi
 # Contrôle des restes (docker ps -a / docker volume ls, hors Compose) : RESTES = identifiants encore présents.
 # Après le 2e « down » (nettoyage final de « tout ») : RESTES_FINAL / DOWN_CODE_FINAL.
 downs=$(grep -c ' down ' "$(dirname "$0")/journal.log")
@@ -1153,6 +1166,68 @@ describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', 
   });
 });
 
+describe('scripts/etats-compose.awk (vrai analyseur JSON de « docker compose ps --format json »)', () => {
+  // Chaque awk présent sur la machine (mawk, nawk, gawk, busybox) : le script n'emploie que de l'awk POSIX.
+  const awks = ['awk', 'mawk', 'nawk', 'gawk']
+    .filter((a) => spawnSync('bash', ['-c', `command -v ${a}`]).status === 0)
+    .map((a) => [a]);
+  if (spawnSync('bash', ['-c', 'command -v busybox']).status === 0) awks.push(['busybox', 'awk']);
+  const lireEtats = (awk, json) => {
+    const r = spawnSync(awk[0], [...awk.slice(1), '-f', join(racine, 'scripts/etats-compose.awk')], { input: json, encoding: 'utf8' });
+    expect(r.status, r.stderr).toBe(0);
+    return r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t'));
+  };
+
+  describe.each(awks)('%s', (...awk) => {
+    it('NDJSON et tableau : service, état, code, santé ; valeur absente, vide ou null → « - »', () => {
+      const a = { Service: 'mongo', State: 'running', Health: 'healthy', ExitCode: 0 };
+      const b = { Service: 'api', State: 'exited', Health: '', ExitCode: 137, Labels: null };
+      const attendu = [['mongo', 'running', '0', 'healthy'], ['api', 'exited', '137', '-']];
+      expect(lireEtats(awk, `${JSON.stringify(a)}\n${JSON.stringify(b)}\n`)).toEqual(attendu);
+      expect(lireEtats(awk, JSON.stringify([a, b]))).toEqual(attendu);
+      expect(lireEtats(awk, JSON.stringify([a, b], null, 2))).toEqual(attendu); // retours à la ligne et indentation
+      expect(lireEtats(awk, '{"Service":"front"}')).toEqual([['front', '-', '-', '-']]);
+      expect(lireEtats(awk, '[]')).toEqual([]);
+      expect(lireEtats(awk, '')).toEqual([]);
+    });
+
+    it('chaînes imitant « "State":"…" » (guillemets échappés) et clés homonymes imbriquées : jamais confondues', () => {
+      const piege = {
+        Command: 'echo "State":"running" "Health":"healthy" {"Service":"faux"}',
+        Labels: 'a=\\"State\\":\\"running\\",b=}{',
+        Name: 'x\\',
+        Publishers: [{ Service: 'autre', State: 'faux', Health: 'healthy', ExitCode: 9 }],
+        Mounts: { State: 'faux', liste: [[{ Service: 'z' }], 1, true, false, null, -1.5e3] },
+        Service: 'mongo',
+        State: 'exited',
+        ExitCode: 1,
+        Health: 'unhealthy',
+        Status: 'Exited (1) "State":"running"',
+      };
+      expect(lireEtats(awk, JSON.stringify(piege))).toEqual([['mongo', 'exited', '1', 'unhealthy']]);
+      // Même piège placé AVANT les vraies clés, puis clé « State » d'abord dans une chaîne seule.
+      expect(lireEtats(awk, '{"Note":"\\"State\\":\\"running\\"","State":"restarting","Service":"api"}')).toEqual([['api', 'restarting', '-', '-']]);
+    });
+
+    it('échappements déchiffrés (\\" \\\\ \\/ \\n \\t \\u) ; tabulations et retours à la ligne neutralisés', () => {
+      expect(lireEtats(awk, '{"Service":"a\\/b\\"c\\\\","State":"x\\ty\\nz","Health":"\\u0068"}')).toEqual([['a/b"c\\', 'x y z', '-', '\\u0068']]);
+    });
+
+    it('JSON invalide : objets complets gardés, lecture arrêtée sans erreur', () => {
+      expect(lireEtats(awk, 'permission denied')).toEqual([]);
+      expect(lireEtats(awk, '{"Service":"mongo","State":"running"}\n{"Service":"api","State":"run')).toEqual([['mongo', 'running', '-', '-']]);
+      expect(lireEtats(awk, '{"Service":"api","State":"x\\q"}')).toEqual([]);
+      expect(lireEtats(awk, '{"Service":"api","ExitCode":01}')).toEqual([]);
+    });
+  });
+
+  it('diagnostic-conteneurs.sh l’emploie (plus aucune lecture par expression régulière)', () => {
+    const diag = lire('scripts/diagnostic-conteneurs.sh');
+    expect(diag).toMatch(/awk -f scripts\/etats-compose\.awk/);
+    expect(diag).not.toMatch(/match\(/);
+  });
+});
+
 describe('scripts/forcer-echecs-conteneurs.sh (échecs forcés rejoués sur une copie neuve, docker simulé)', () => {
   const enGit = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout.trim() === 'true';
   function forcer(args, env = {}) {
@@ -1198,6 +1273,154 @@ describe('scripts/forcer-echecs-conteneurs.sh (échecs forcés rejoués sur une 
 
   it('cas inconnu refusé', () => {
     expect(forcer(['autre']).r.status).toBe(2);
+  });
+});
+
+describe('scripts/forcer-echecs-conteneurs.sh --verifier (relecture d’un dossier de preuves, ex. artefact CI)', () => {
+  const PREUVES_VALIDES = {
+    'arret-mongo': "Docker (serveur) : 27.5.1\n--- docker compose stop mongo (échec forcé) ---\nÉCHEC : service mongo (état : exited, code 1)\ncode de sortie : 1\n",
+    'sante-mongo': 'Docker (serveur) : 27.5.1\nÉCHEC : service mongo (état : running, santé : unhealthy)\ncode de sortie : 1\n',
+    'build-api': "Docker (serveur) : 27.5.1\nÉCHEC : service api (construction de l'image)\nÉchec de construction de l'image api\ncode de sortie : 1\n",
+  };
+  function verifier(modifier = {}) {
+    const dossier = dossierTemporaire();
+    for (const [cas, texte] of Object.entries({ ...PREUVES_VALIDES, ...modifier })) {
+      if (texte !== null) writeFileSync(join(dossier, `${cas}.log`), texte);
+    }
+    return executer('scripts/forcer-echecs-conteneurs.sh', ['--verifier', dossier], { bin: simuler({}).bin, env: { GITHUB_ACTIONS: 'true' } });
+  }
+
+  it('trois preuves complètes : OK par cas, code 0', () => {
+    const r = verifier();
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('Preuve OK arret-mongo : Docker (serveur) : 27.5.1, code de sortie : 1, ÉCHEC : service mongo');
+    expect(r.stdout).toContain('Preuve OK build-api');
+  });
+
+  it.each([
+    ['sortie du docker simulé (démon muet, version inconnue)', 'sante-mongo', PREUVES_VALIDES['sante-mongo'].replace('27.5.1', 'inconnu'), 'version du démon Docker absente'],
+    ['code 0', 'build-api', PREUVES_VALIDES['build-api'].replace('code de sortie : 1', 'code de sortie : 0'), 'code ≠ 0 absent'],
+    ['autre service nommé', 'arret-mongo', PREUVES_VALIDES['arret-mongo'].replace('service mongo', 'service api'), '« ÉCHEC : service mongo » absent'],
+    ['cause forcée absente', 'arret-mongo', PREUVES_VALIDES['arret-mongo'].replace(/^---.*\n/m, ''), '« stop mongo (échec forcé) » absent'],
+    ['fichier manquant', 'sante-mongo', null, 'sortie absente'],
+  ])('%s → KO nommé, annotation CI, code 1', (_, cas, texte, motif) => {
+    const r = verifier({ [cas]: texte });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`Preuve KO ${cas} : ${motif}`);
+    expect(r.stdout).toContain(`::error title=Preuve ${cas}::`);
+  });
+
+  it.skipIf(spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout.trim() !== 'true')(
+    'chaque sortie produite commence par la version du démon ; démon muet → preuves refusées (code 1)', () => {
+      const preuves = dossierTemporaire();
+      const sim = simuler({ docker: dockerTests });
+      const ok = executer('scripts/forcer-echecs-conteneurs.sh', [], { bin: sim.bin, cwd: dossierTemporaire(), env: { DOSSIER_PREUVES: preuves, RUN_ATTEND_ARRET: '1' } });
+      expect(ok.status, ok.stderr).toBe(0);
+      expect(readFileSync(join(preuves, 'build-api.log'), 'utf8')).toMatch(/^Docker \(serveur\) : 27\.5\.1\n/);
+      expect(ok.stdout).toContain('Preuve OK sante-mongo');
+      const muet = executer('scripts/forcer-echecs-conteneurs.sh', [], {
+        bin: simuler({ docker: dockerTests }).bin, cwd: dossierTemporaire(), env: { DOSSIER_PREUVES: dossierTemporaire(), RUN_ATTEND_ARRET: '1', VERSION_DOCKER: '' },
+      });
+      expect(muet.status).toBe(1);
+      expect(muet.stderr).toContain('Preuve KO build-api : version du démon Docker absente');
+    }, 120_000);
+});
+
+describe('scripts/preuves-docker.sh (clone neuf sous ~, deux lancements, MongoDB local sur 27017 ; docker simulé)', () => {
+  const enGit = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout.trim() === 'true';
+  const portLibre = () => Number(execFileSync('node', ['-e', "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"], { encoding: 'utf8' }).trim());
+
+  function prouver(env = {}) {
+    const sim = simuler({ docker: dockerTests });
+    const maison = dossierTemporaire();
+    const preuves = dossierTemporaire();
+    const r = executer('scripts/preuves-docker.sh', [], {
+      bin: sim.bin, cwd: dossierTemporaire(), env: { HOME: maison, DOSSIER_PREUVES: preuves, PORT_MONGO_LOCAL: String(portLibre()), ...env },
+    });
+    const preuve = (f) => readFileSync(join(preuves, f), 'utf8');
+    return { r, appels: sim.appels(), preuve, preuves, maison };
+  }
+  const F = 'docker compose -p lmej-test -f docker-compose.test.yml';
+
+  it.skipIf(!enGit)('tout va bien : clone sous ~ sans .env, trois lancements au code 0, aucun reste, MongoDB local démarré puis supprimé', () => {
+    const { r, appels, preuve, preuves, maison } = prouver({ MONGO_LOCAL_SIMULE: '1' });
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(readdirSync(preuves).sort()).toEqual([
+      'environnement.txt', 'etat-docker.txt', 'lancement-1.log', 'lancement-2.log', 'lancement-3.log',
+      'restes-1.txt', 'restes-2.txt', 'restes-3.txt', 'resume.md',
+    ]);
+    const env = preuve('environnement.txt');
+    expect(env).toMatch(/^Docker \(serveur\) : 27\.5\.1$/m);
+    expect(env).toMatch(/^WSL2 : (oui|non)$/m);
+    expect(env).toContain(`Clone : ${maison}/lmej-preuve-`);
+    expect(env).toContain('(sous $HOME : oui)');
+    expect(env).toMatch(/MongoDB local : conteneur lmej-preuve-mongo publié sur 127\.0\.0\.1:\d+/);
+    for (const n of [1, 2, 3]) {
+      expect(preuve(`lancement-${n}.log`)).toMatch(/code de sortie : 0\n$/);
+      expect(preuve(`restes-${n}.txt`)).toBe(
+        '$ docker ps -a -q --filter label=com.docker.compose.project=lmej-test\n$ docker volume ls -q --filter label=com.docker.compose.project=lmej-test\n',
+      );
+    }
+    expect(preuve('resume.md')).toContain('| 3 | MongoDB local sur');
+    expect(preuve('resume.md').match(/\| OK \|/g)).toHaveLength(3);
+    // Trois commandes complètes (run des tests), MongoDB local lancé avant la 3e seulement, puis supprimé.
+    const runs = appels.map((a, i) => [a, i]).filter(([a]) => a === `${F} run --rm -T tests`).map(([, i]) => i);
+    expect(runs).toHaveLength(3);
+    const lancement = appels.findIndex((a) => a.startsWith('docker run -d --name lmej-preuve-mongo -p 127.0.0.1:'));
+    expect(lancement).toBeGreaterThan(runs[1]);
+    expect(lancement).toBeLessThan(runs[2]);
+    expect(appels.at(-1)).toBe('docker rm -f lmej-preuve-mongo');
+    expect(readdirSync(maison)).toEqual([]); // clone supprimé
+  }, 60_000);
+
+  it.skipIf(!enGit)('port 27017 déjà occupé sur l’hôte : gardé tel quel, aucun conteneur MongoDB lancé', async () => {
+    const { createServer } = await import('node:net');
+    const serveur = createServer((s) => s.end());
+    await new Promise((ok) => serveur.listen(0, '127.0.0.1', ok));
+    try {
+      const sim = simuler({ docker: dockerTests });
+      const preuves = dossierTemporaire();
+      const { spawn } = await import('node:child_process');
+      const r = await new Promise((ok) => {
+        const p = spawn('bash', [join(racine, 'scripts/preuves-docker.sh')], {
+          env: { PATH: `${sim.bin}:${process.env.PATH}`, HOME: dossierTemporaire(), DOSSIER_PREUVES: preuves, PORT_MONGO_LOCAL: String(serveur.address().port) },
+        });
+        p.on('close', (code) => ok(code));
+      });
+      expect(r).toBe(0);
+      expect(readFileSync(join(preuves, 'environnement.txt'), 'utf8')).toContain('déjà ouvert sur l\'hôte, gardé tel quel');
+      expect(sim.appels().some((a) => a.startsWith('docker run -d') || a.startsWith('docker rm'))).toBe(false);
+    } finally {
+      serveur.close();
+    }
+  }, 60_000);
+
+  it.skipIf(!enGit)('lancement en échec ou restes : KO dans le résumé, annotation CI, code 1', () => {
+    const { r, preuve } = prouver({ MONGO_LOCAL_SIMULE: '1', RUN_CODE: '1', GITHUB_ACTIONS: 'true' });
+    expect(r.status).toBe(1);
+    expect(preuve('resume.md')).toMatch(/\| 1 \| clone neuf, sans \.env \| 1 \| 0 \| KO \|/);
+    expect(r.stdout).toContain('::error title=Preuves Docker::lancement 1');
+    const restes = prouver({ MONGO_LOCAL_SIMULE: '1', RESTES: 'abc123' });
+    expect(restes.r.status).toBe(1);
+    expect(restes.preuve('restes-2.txt')).toContain('abc123');
+  }, 120_000);
+
+  it.skipIf(!enGit)('MongoDB local jamais prêt : 3e lancement impossible, KO, code 1', () => {
+    const { r, preuve, appels } = prouver({ ATTENTE_MONGO_LOCAL: '1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('3e lancement impossible');
+    expect(preuve('resume.md')).toContain('KO (port jamais ouvert)');
+    expect(appels.filter((a) => a === `${F} run --rm -T tests`)).toHaveLength(2);
+  }, 60_000);
+
+  it('Docker inutilisable : cause nommée, code 3, aucune commande Compose', () => {
+    const sim = simuler({ docker: dockerTests });
+    const r = executer('scripts/preuves-docker.sh', [], {
+      bin: sim.bin, env: { DOSSIER_PREUVES: dossierTemporaire(), INFO_ERREUR: 'permission denied while trying to connect to the docker API at unix:///var/run/docker.sock' },
+    });
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('Docker inutilisable (permission)');
+    expect(sim.appels()).toEqual([]);
   });
 });
 
@@ -1310,7 +1533,7 @@ describe('.github/workflows/ci.yml : job « tests » rejoué étape par étape (
   });
 
   it('chaque job Docker a une limite de durée (timeout-minutes) bien inférieure aux 6 h par défaut', () => {
-    for (const nom of ['tests', 'readme-tests-docker', 'echecs-forces', 'clone-docker', 'compose-devpilot']) {
+    for (const nom of ['tests', 'readme-tests-docker', 'echecs-forces', 'preuves-docker', 'clone-docker', 'compose-devpilot']) {
       expect(ci.jobs[nom]['timeout-minutes'], nom).toBeGreaterThan(0);
       expect(ci.jobs[nom]['timeout-minutes'], nom).toBeLessThanOrEqual(60);
     }
@@ -1319,10 +1542,24 @@ describe('.github/workflows/ci.yml : job « tests » rejoué étape par étape (
   it('job « echecs-forces » : les trois échecs forcés rejoués, sorties gardées en artefact même en échec', () => {
     const job = ci.jobs['echecs-forces'];
     expect(job.services).toBeUndefined();
-    expect(job.steps.map((e) => e.run).filter(Boolean)).toEqual(['DOSSIER_PREUVES="$RUNNER_TEMP/preuves-echecs" bash scripts/forcer-echecs-conteneurs.sh']);
+    expect(job.steps.map((e) => e.run).filter(Boolean)).toEqual([
+      'DOSSIER_PREUVES="$RUNNER_TEMP/preuves-echecs" bash scripts/forcer-echecs-conteneurs.sh',
+      'bash scripts/forcer-echecs-conteneurs.sh --verifier "$RUNNER_TEMP/preuves-echecs"',
+    ]);
+    expect(job.steps.find((e) => e.run?.includes('--verifier')).if).toBe('always()');
     const artefact = job.steps.find((e) => e.uses?.startsWith('actions/upload-artifact'));
     expect(artefact.if).toBe('always()');
     expect(artefact.with.path).toContain('preuves-echecs');
+  });
+
+  it('job « preuves-docker » : clone neuf, trois lancements, artefact gardé même en échec, durée bornée', () => {
+    const job = ci.jobs['preuves-docker'];
+    expect(job.services).toBeUndefined();
+    expect(job['timeout-minutes']).toBeLessThanOrEqual(60);
+    expect(job.steps.map((e) => e.run).filter(Boolean)).toEqual(['DOSSIER_PREUVES="$RUNNER_TEMP/preuves-docker" bash scripts/preuves-docker.sh']);
+    const artefact = job.steps.find((e) => e.uses?.startsWith('actions/upload-artifact'));
+    expect(artefact.if).toBe('always()');
+    expect(artefact.with).toEqual({ name: 'preuves-docker', path: '${{ runner.temp }}/preuves-docker' });
   });
 
   it('job « readme-tests-docker » : procédure du README exécutée à la lettre sur une copie neuve', () => {

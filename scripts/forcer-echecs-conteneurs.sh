@@ -6,6 +6,10 @@
 #   build-api     → étape « RUN exit 1 » ajoutée à server/Dockerfile (image du service api) → service api
 # Chaque cas tourne sur une copie neuve du dépôt (git ls-files, sans .env), jamais sur le dépôt lui-même.
 # Sorties complètes gardées en preuve dans DOSSIER_PREUVES (défaut : dossier temporaire affiché), <cas>.log.
+# Chaque sortie commence par « Docker (serveur) : <version> » (démon réel interrogé) ; à la fin, les preuves sont
+# relues par le mode --verifier, utilisable seul sur un artefact téléchargé (« preuves-echecs-forces » de la CI) :
+#   ./scripts/forcer-echecs-conteneurs.sh --verifier <dossier>   → OK/KO par cas, code 0 si les trois sont prouvés
+#   (version réelle du démon, code ≠ 0, « ÉCHEC : service <nom> » et marque propre au cas).
 # Usage : ./scripts/forcer-echecs-conteneurs.sh [cas...]   (défaut : les trois)
 # Code : 0 si chaque cas échoue comme attendu, 1 sinon. Projet Compose lmej-test : à ne pas lancer pendant un
 # « npm run test:docker ».
@@ -14,10 +18,6 @@ racine=$(cd "$(dirname "$0")/.." && pwd)
 CAS_CONNUS=(arret-mongo sante-mongo build-api)
 # Attente de l'étape des tests avant d'arrêter mongo (construction + démarrage compris), en secondes.
 ATTENTE_TESTS=${ATTENTE_TESTS:-1200}
-preuves=${DOSSIER_PREUVES:-$(mktemp -d)}
-mkdir -p "$preuves"
-travail=$(mktemp -d)
-trap 'rm -rf "$travail"' EXIT
 
 service_attendu() {
   case "$1" in
@@ -35,6 +35,51 @@ copier() {
   done < <(git -C "$racine" ls-files --cached --others --exclude-standard -z) |
     tar -C "$racine" --null -T - -cf - | tar -C "$copie" -xf -
 }
+
+# Marque propre à chaque cas dans sa sortie (preuve que l'échec vient bien de la cause forcée).
+marque_attendue() {
+  case "$1" in
+    arret-mongo) echo 'stop mongo (échec forcé)' ;;
+    sante-mongo) echo 'santé : unhealthy' ;;
+    build-api) echo "Échec de construction de l'image api" ;;
+  esac
+}
+
+# Relit les preuves d'un dossier (<cas>.log) ; code 0 si chacun des cas connus est prouvé par le vrai Docker.
+verifier_preuves() {
+  local dossier=$1 cas fichier attendu manque code=0
+  for cas in "${CAS_CONNUS[@]}"; do
+    fichier="$dossier/$cas.log"
+    attendu=$(service_attendu "$cas")
+    manque=""
+    if [ ! -s "$fichier" ]; then
+      manque="sortie absente"
+    else
+      grep -qE '^Docker \(serveur\) : [0-9]' "$fichier" || manque+="version du démon Docker absente ; "
+      grep -qE '^code de sortie : [1-9]' "$fichier" || manque+="code ≠ 0 absent ; "
+      grep -qF "ÉCHEC : service $attendu" "$fichier" || manque+="« ÉCHEC : service $attendu » absent ; "
+      grep -qF "$(marque_attendue "$cas")" "$fichier" || manque+="« $(marque_attendue "$cas") » absent ; "
+    fi
+    if [ -z "$manque" ]; then
+      echo "Preuve OK $cas : $(grep -m1 '^Docker (serveur)' "$fichier"), $(grep -m1 '^code de sortie' "$fichier"), $(grep -m1 -F "ÉCHEC : service $attendu" "$fichier")"
+    else
+      echo "Preuve KO $cas : ${manque% ; }" >&2
+      if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=Preuve $cas::${manque% ; }"; fi
+      code=1
+    fi
+  done
+  return "$code"
+}
+
+if [ "${1:-}" = --verifier ]; then
+  verifier_preuves "${2:?Usage : $0 --verifier <dossier de preuves>}"
+  exit $?
+fi
+
+preuves=${DOSSIER_PREUVES:-$(mktemp -d)}
+mkdir -p "$preuves"
+travail=$(mktemp -d)
+trap 'rm -rf "$travail"' EXIT
 
 # Modification volontaire de la copie ; échoue si le fichier visé n'a plus la forme attendue.
 casser() {
@@ -57,6 +102,9 @@ lancer() {
   local cas=$1 copie=$2 sortie=$3 pid ecoule=0
   # Ajout (>>) : les lignes écrites ici pendant l'exécution ne sont pas écrasées par celles de la commande.
   : >"$sortie"
+  local version
+  version=$(docker version --format '{{.Server.Version}}' 2>/dev/null) || version=""
+  echo "Docker (serveur) : ${version:-inconnu}" >>"$sortie"
   (cd "$copie" && exec bash scripts/tests-conteneurs.sh) >>"$sortie" 2>&1 &
   pid=$!
   if [ "$cas" = arret-mongo ]; then
@@ -101,4 +149,8 @@ for cas in "${cas_choisis[@]}"; do
   fi
 done
 echo "Sorties (preuves) : $preuves"
+# Relecture des preuves (tous les cas joués ici) : mêmes contrôles que sur un artefact téléchargé.
+if [ "$resultat" = 0 ] && [ ${#cas_choisis[@]} -eq ${#CAS_CONNUS[@]} ]; then
+  verifier_preuves "$preuves" || resultat=1
+fi
 exit "$resultat"

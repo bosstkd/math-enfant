@@ -3,3 +3,5 @@
 *.sh eol=lf
 # Crochets Git (scripts bash sans extension).
 .githooks/* eol=lf
+# Programmes awk lus par les scripts (scripts/etats-compose.awk) : un « \r » fausserait la lecture.
+*.awk eol=lf

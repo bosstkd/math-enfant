@@ -108,6 +108,11 @@ Sous Windows (WSL2) : les scripts `.sh` gardent des fins de ligne LF et leur dro
 à condition de cloner depuis le terminal WSL. MongoDB 8 exige un processeur avec AVX : sans AVX, le diagnostic le
 signale.
 
+Preuves à joindre (poste WSL2 ou Linux dont Docker est utilisable) : `./scripts/preuves-docker.sh` clone le dépôt
+sous `~`, lance la commande deux fois de suite puis une troisième fois avec un MongoDB local sur 27017, et range
+dans un dossier les sorties, les codes et les restes `docker ps -a` / `docker volume ls` (vides attendus). La CI
+produit le même dossier à chaque envoi (artefact `preuves-docker`).
+
 ## Sécurité
 
 Ne jamais publier le fichier `.env` : il est ignoré par Git et peut contenir des mots de passe.

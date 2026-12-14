@@ -340,6 +340,13 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(contenu).not.toMatch(/^\s*ports:/m);
   });
 
+  it('coupure d’Internet éprouvée à l’exécution dans le conteneur tests (RESEAU_INTERNE_OBLIGATOIRE=1)', () => {
+    expect(services.tests.environment.RESEAU_INTERNE_OBLIGATOIRE).toBe('1');
+    const test = lire('server/test/reseauInterne.integration.test.js');
+    expect(test).toMatch(/process\.env\.RESEAU_INTERNE_OBLIGATOIRE === '1'/);
+    expect(test).toMatch(/toBe\('injoignable'\)/);
+  });
+
   it('nom de projet fixe lmej-test, identique au -p du script (commandes manuelles -f sur le même projet)', () => {
     expect(parse(contenu).name).toBe('lmej-test');
     expect(lire('scripts/tests-conteneurs.sh')).toMatch(/^PROJET=lmej-test$/m);

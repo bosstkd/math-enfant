@@ -26,35 +26,11 @@ else
 fi
 
 # JSON de « ps --format json » → une ligne « service<TAB>état<TAB>code<TAB>santé » par conteneur (« - » = absent :
-# les tabulations consécutives seraient fusionnées par « read »).
-# Seules les clés du premier niveau de chaque objet sont lues (objets imbriqués, ex. Publishers, ignorés) ;
-# accepte un objet par ligne (Compose ≥ 2.21) comme un tableau sur une seule ligne (versions antérieures).
+# les tabulations consécutives seraient fusionnées par « read »). Vrai analyseur JSON en awk POSIX
+# (scripts/etats-compose.awk) : clés du premier niveau seulement, chaînes déséchappées, objets imbriqués ignorés ;
+# accepte un objet par ligne (Compose ≥ 2.21) comme un tableau JSON (versions antérieures).
 etats_json() {
-  tr '\n' ' ' | awk '
-    function champ(o, cle,   r) {
-      if (match(o, "\"" cle "\" *: *\"[^\"]*\"")) { r = substr(o, RSTART, RLENGTH); sub(/^"[^"]*" *: *"/, "", r); sub(/"$/, "", r); return r == "" ? "-" : r }
-      if (match(o, "\"" cle "\" *: *-?[0-9]+")) { r = substr(o, RSTART, RLENGTH); sub(/^"[^"]*" *: */, "", r); return r }
-      return "-"
-    }
-    {
-      n = length($0); prof = 0; chaine = 0; echap = 0; obj = ""
-      for (i = 1; i <= n; i++) {
-        c = substr($0, i, 1)
-        if (chaine) {
-          if (echap) echap = 0; else if (c == "\\") echap = 1; else if (c == "\"") chaine = 0
-          if (prof == 1) obj = obj c
-          continue
-        }
-        if (c == "\"") { chaine = 1; if (prof == 1) obj = obj c; continue }
-        if (c == "{") { prof++; continue }
-        if (c == "}") {
-          prof--
-          if (prof == 0) { printf "%s\t%s\t%s\t%s\n", champ(obj, "Service"), champ(obj, "State"), champ(obj, "ExitCode"), champ(obj, "Health"); obj = "" }
-          continue
-        }
-        if (prof == 1) obj = obj c
-      }
-    }'
+  awk -f scripts/etats-compose.awk
 }
 
 json=$("${COMPOSE[@]}" ps --all --format json 2>/dev/null) || json=""

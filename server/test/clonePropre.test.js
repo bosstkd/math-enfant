@@ -33,6 +33,9 @@ describe('.gitattributes : scripts shell toujours en LF', () => {
   it('contient « *.sh eol=lf » (et les crochets .githooks/)', () => {
     expect(regles).toContain('*.sh eol=lf');
     expect(regles).toContain('.githooks/* eol=lf');
+    expect(regles).toContain('*.awk eol=lf');
+    expect(git('check-attr', 'eol', '--', 'scripts/etats-compose.awk').stdout.trim()).toBe('scripts/etats-compose.awk: eol: lf');
+    expect(lire('scripts/etats-compose.awk').includes('\r')).toBe(false);
   });
 
   it('aucun script shell ne contient de CRLF', () => {

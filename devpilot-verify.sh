@@ -41,11 +41,6 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
     if exports=$(./scripts/preparer-navigateur.sh "$navigateur"); then
       eval "$exports"
       retenus+=("$navigateur")
-      # WebKit local contourné (bibliothèques extraites, contrôle d'hôte sauté) : une reprise d'un test qui
-      # s'interrompt (fermeture du navigateur sous charge) ; signalée « flaky ». La CI n'en fait aucune.
-      if [ "$navigateur" = webkit ] && grep -q PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS <<<"$exports"; then
-        export E2E_REPRISES_WEBKIT="${E2E_REPRISES_WEBKIT:-1}"
-      fi
     elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
       echo "ÉCHEC : $navigateur indisponible et E2E_OBLIGATOIRE=1" >&2
       exit 1
@@ -57,7 +52,8 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
     echo "Navigateurs testés : ${retenus[*]}"
     # client/dist vient d'être construit avec le même préfixe : servi tel quel (E2E_BUILD_FAIT=1) ;
     # un worker Playwright par cœur (E2E_WORKERS pour moins ; jamais plus), délais allongés sous 4 cœurs ;
-    # E2E_PARTIE=i/n pour répartir la suite sur plusieurs machines.
+    # E2E_PARTIE=i/n pour répartir la suite sur plusieurs machines. Aucune reprise d'un test en échec (WebKit local
+    # contourné compris, comme en CI) : playwright.config.js fixe retries 0 et failOnFlakyTests.
     cd client && E2E_BUILD_FAIT=1 E2E_NAVIGATEURS=$(IFS=,; echo "${retenus[*]}") npm run test:e2e
   fi
 )
