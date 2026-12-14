@@ -87,10 +87,9 @@ Ce script prépare MongoDB pour les tests d'intégration, installe les dépendan
 
 ### Tests dans des conteneurs (une seule commande)
 
-Sur un clone neuf, avec Docker, Docker Compose v2 et bash (même procédure que la section « Lancer les tests en conteneurs » du `README.md` racine) :
+Sur un clone neuf, avec Docker, Docker Compose v2 et bash (même procédure que la section « Lancer les tests en conteneurs » du `README.md` racine), **sans fichier `.env`** : chaque variable de `docker-compose.test.yml` a sa valeur de test par défaut (forme `VAR:-valeur_test`), et `.env.example` liste ces mêmes valeurs fictives (un `.env` copié de ce modèle ne change donc rien) :
 
 ```bash
-cp .env.example .env
 npm run test:docker
 # sans npm : bash scripts/tests-docker.sh
 ```
@@ -109,6 +108,15 @@ Sous GitHub Actions, ces messages apparaissent aussi en annotation d'erreur dans
 La limite de démarrage est appliquée par le script lui-même (l'option `--wait-timeout` de Compose est absente des anciennes versions) : un service resté « starting » est interrompu, nommé et ses logs affichés. Pour une machine lente : `DELAI_DEMARRAGE=600 npm run test:docker` (variable d'environnement du shell, non lue depuis `.env`). Les jobs CI Docker ont en plus une limite de durée (`timeout-minutes`).
 
 Vérification de la procédure elle-même : `./scripts/verifier-readme-tests-docker.sh` copie le dépôt (fichiers suivis et nouveaux non ignorés, sans `.env` ni dépendances) dans un dossier temporaire, y exécute à la lettre les commandes de la section « Lancer les tests en conteneurs » du `README.md` avec le vrai Docker, puis supprime conteneurs, volumes et copie. `./devpilot-verify.sh` le lance dès que le démon Docker répond, et la CI à chaque envoi (job `readme-tests-docker`).
+
+Avant toute étape, la commande vérifie que Docker est utilisable (`scripts/etat-docker.sh`) ; sinon elle s'arrête sur « Docker inutilisable (<cause>) » avec la marche à suivre : `permission` (accès au socket refusé : ajouter l'utilisateur au groupe `docker`), `injoignable` (démon arrêté), `compose-absent`, `absent`. Au démarrage, un processeur sans AVX (lu dans `/proc/cpuinfo`, démon Docker local) donne un avertissement, et si `mongo` s'arrête pour cette raison (« requires a CPU with AVX », « Illegal instruction ») le diagnostic l'indique : MongoDB 8 ne peut pas tourner sur ce processeur.
+
+Poste Windows (WSL2) :
+
+- cloner dans le système de fichiers Linux (`cd ~ && git clone …`), pas sous `/mnt/c` ;
+- `.gitattributes` impose des fins de ligne LF aux scripts `*.sh` et `.githooks/*`, même avec `core.autocrlf=true` (un CRLF casse bash : « $'\r': command not found ») ; les lanceurs sont invoqués par `bash` (droit d'exécution perdu sans effet) ;
+- Docker Desktop (intégration WSL activée) ou Docker Engine dans la distribution, utilisateur dans le groupe `docker` ;
+- le healthcheck de `mongo` (MongoDB 8) utilise `mongosh --quiet --eval "db.adminCommand('ping')"` (le shell `mongo` n'existe plus depuis MongoDB 6 ; `mongo-compat`, en 4.4, garde `mongo`).
 
 Pour relire l'erreur d'un conteneur, lancer `npm run test:docker:construire` puis `npm run test:docker:demarrer`, puis `docker compose -f docker-compose.test.yml logs <service>` ; tout arrêter : `docker compose -f docker-compose.test.yml down -v`. Garder `-f docker-compose.test.yml` : sans lui, la commande viserait l'application (`docker-compose.yml`) et `down -v` effacerait ses données.
 
@@ -150,6 +158,7 @@ Il affiche des lignes `export` à évaluer (`eval "$(./scripts/preparer-navigate
 | `E2E_WORKERS` | nombre de workers Playwright (défaut : un par cœur du processeur ; une valeur plus grande est ramenée au nombre de cœurs, avec un avertissement) |
 | `E2E_PARTIE` | `i/n` : n'exécute que la i-ème des n parties de la suite (ex. `1/2` sur une machine, `2/2` sur une autre) ; vide : toute la suite |
 | `E2E_BUILD_FAIT` | `1` : `client/dist` est déjà construit avec le préfixe de test, `vite preview` le sert sans second build (fixé par `devpilot-verify.sh`) |
+| `E2E_REPRISES_WEBKIT` | Reprises (0–2) d'un test WebKit en échec ; vide = 0 (CI). `devpilot-verify.sh` met `1` pour le WebKit local préparé sans sudo ; le test repris est signalé « flaky » |
 | `E2E_OBLIGATOIRE` | `1` : `devpilot-verify.sh` échoue si un navigateur ne peut pas être lancé (sinon il est sauté avec un avertissement ; la CI teste toujours les trois) |
 | `MIROIR_PAQUETS` | miroir Debian/Ubuntu à utiliser (réseau d'entreprise, miroir local) |
 | `MATHS_CACHE_LIBS` | dossier du cache des bibliothèques extraites |

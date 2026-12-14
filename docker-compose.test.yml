@@ -1,4 +1,5 @@
-# Suite de tests conteneurisée, en une seule commande (sur un clone neuf, après « cp .env.example .env ») :
+# Suite de tests conteneurisée, en une seule commande (sur un clone neuf, sans .env : chaque variable a sa valeur
+# de test par défaut, écrite « VAR:-valeur_test » dans chaque substitution ; un .env copié de .env.example donne les mêmes valeurs) :
 #   npm run test:docker   (scripts/tests-docker.sh : construction, démarrage avec attente de santé, tests, nettoyage)
 #   Étapes séparées, mêmes commandes en CI : npm run test:docker:construire|demarrer|tester|nettoyer
 # Démarrage ordonné : mongo (mongo:8) et mongo-compat (mongo:4.4) prêts (ping) → api prête (/api/sante, base
@@ -11,7 +12,8 @@ services:
   mongo:
     image: mongo:8
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      # mongosh (le shell « mongo » n'existe plus depuis MongoDB 6).
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 5s
       timeout: 5s
       retries: 12

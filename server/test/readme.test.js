@@ -89,8 +89,9 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
     expect(section).toMatch(/^- Docker Compose v2\b/m);
   });
 
-  it('donne exactement les deux commandes, dans l’ordre', () => {
-    expect(blocs[0]).toEqual(['cp .env.example .env', 'npm run test:docker']);
+  it('donne exactement la commande unique, sans .env à créer', () => {
+    expect(blocs[0]).toEqual(['npm run test:docker']);
+    expect(section).toMatch(/sans fichier `\.env`/);
     expect(scripts['test:docker']).toBe('bash scripts/tests-docker.sh');
     expect(existsSync(join(racine, 'scripts/tests-docker.sh'))).toBe(true);
   });

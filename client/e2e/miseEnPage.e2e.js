@@ -23,7 +23,10 @@ for (const { nom, viewport } of ECRANS) {
   test.describe(nom, () => {
     test.use({ viewport, hasTouch: true });
 
-    test.beforeEach(async ({ page }) => {
+    test.beforeEach(async ({ page }, testInfo) => {
+      // Série complète jouée (5 calculs, correction, fin de série) : ~10 s seule, mais près de 30 s sous WebKit
+      // quand tous les cœurs sont occupés par la suite complète → délai triplé (test.slow) pour ces seuls tests.
+      if (/fin de série/.test(testInfo.title)) test.slow();
       await simulerApi(page);
     });
 

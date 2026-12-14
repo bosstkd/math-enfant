@@ -55,10 +55,10 @@ Prérequis :
 - Docker Compose v2 (commande `docker compose`)
 - npm (Node.js 22) pour lancer la commande ; sans npm : `bash scripts/tests-docker.sh`
 
-Depuis la racine d'un clone neuf :
+Depuis la racine d'un clone neuf, sans fichier `.env` (chaque variable a une valeur de test par défaut ;
+un `.env` copié de `.env.example` donne les mêmes valeurs) :
 
 ```bash
-cp .env.example .env
 npm run test:docker
 ```
 
@@ -84,6 +84,10 @@ docker compose -f docker-compose.test.yml down -v
 
 Toujours garder `-f docker-compose.test.yml` : sans lui, `docker compose down -v` viserait l'application
 (`docker-compose.yml`) et effacerait ses données.
+
+Sous Windows (WSL2) : cloner dans le système de fichiers Linux (`~`), pas sous `/mnt/c`. Les scripts `.sh`
+gardent des fins de ligne LF (`.gitattributes`). Docker inaccessible (droits, démon arrêté) : la commande le dit
+avant toute construction. MongoDB 8 exige un processeur avec AVX : sans AVX, le diagnostic le signale.
 
 ## Sécurité
 

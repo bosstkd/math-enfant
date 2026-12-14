@@ -15,8 +15,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Configuration (.env.example copié en .env)
-        run: cp .env.example .env
       - name: Construction des images
         run: npm run test:docker:construire
       - name: Démarrage
@@ -57,7 +55,7 @@ jobs:
           E2E_NAVIGATEURS: ${{ matrix.navigateur }}
           E2E_BUILD_FAIT: "1"
 
-  # Section « Lancer les tests en conteneurs » du README exécutée à la lettre (cp .env.example .env →
+  # Section « Lancer les tests en conteneurs » du README exécutée à la lettre (sans .env :
   # npm run test:docker) sur une copie neuve du dépôt : preuve réelle de la procédure documentée.
   readme-tests-docker:
     runs-on: ubuntu-latest

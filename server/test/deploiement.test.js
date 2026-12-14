@@ -271,7 +271,7 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(services.mongo.image).toBe('mongo:8');
     expect(majeureImage(services.mongo.image)).toBe(majeureMongoProduction());
     expect(contenu).not.toMatch(/:latest\b/);
-    expect(services.mongo.healthcheck.test).toEqual(['CMD', 'mongosh', '--eval', "db.adminCommand('ping')"]);
+    expect(services.mongo.healthcheck.test).toEqual(['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping')"]);
   });
 
   it.each([
@@ -369,7 +369,6 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(job.services).toBeUndefined();
     const etapes = job.steps.filter((e) => e.name).map((e) => [e.name, e.run, e.if, e.env]);
     expect(etapes).toEqual([
-      ['Configuration (.env.example copié en .env)', 'cp .env.example .env', undefined, undefined],
       ['Construction des images', 'npm run test:docker:construire', undefined, undefined],
       ['Démarrage', 'npm run test:docker:demarrer', undefined, undefined],
       ['Tests', 'npm run test:docker:tester', undefined, undefined],

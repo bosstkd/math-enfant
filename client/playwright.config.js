@@ -55,6 +55,18 @@ export function partieChoisie(valeur) {
   return { current, total };
 }
 
+// E2E_REPRISES_WEBKIT (entier 0–2, défaut 0) : reprises d'un test WebKit en échec. devpilot-verify.sh la fixe à 1
+// seulement quand WebKit tourne avec les bibliothèques extraites sans sudo (contrôle d'hôte sauté) : ce WebKit
+// local peut se fermer en cours de test sous charge (« Target page… has been closed »). Le test repris est
+// signalé « flaky » ; un échec réel échoue deux fois. CI (WebKit installé normalement) : aucune reprise.
+export const REPRISES_MAX = 2;
+export function reprisesWebkit(valeur) {
+  if (valeur === undefined || valeur === '') return 0;
+  const n = Number(valeur);
+  if (!Number.isInteger(n) || n < 0 || n > REPRISES_MAX) throw new Error(`E2E_REPRISES_WEBKIT : entier de 0 à ${REPRISES_MAX} attendu (${valeur})`);
+  return n;
+}
+
 const coeurs = availableParallelism();
 if (Number(process.env.E2E_WORKERS) > coeurs) {
   console.warn(`E2E_WORKERS=${process.env.E2E_WORKERS} plafonné à ${coeurs} (un worker par cœur au plus).`);
@@ -81,7 +93,11 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${PORT}${BASE}`,
   },
-  projects: navigateursChoisis(process.env.E2E_NAVIGATEURS).map((nom) => ({ name: nom, use: { ...NAVIGATEURS[nom] } })),
+  projects: navigateursChoisis(process.env.E2E_NAVIGATEURS).map((nom) => ({
+    name: nom,
+    use: { ...NAVIGATEURS[nom] },
+    retries: nom === 'webkit' ? reprisesWebkit(process.env.E2E_REPRISES_WEBKIT) : 0,
+  })),
   webServer: {
     command: commandeServeur(process.env.E2E_BUILD_FAIT),
     env: { BASE_HREF: BASE },

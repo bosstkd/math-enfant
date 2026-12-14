@@ -41,6 +41,11 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
     if exports=$(./scripts/preparer-navigateur.sh "$navigateur"); then
       eval "$exports"
       retenus+=("$navigateur")
+      # WebKit local contourné (bibliothèques extraites, contrôle d'hôte sauté) : une reprise d'un test qui
+      # s'interrompt (fermeture du navigateur sous charge) ; signalée « flaky ». La CI n'en fait aucune.
+      if [ "$navigateur" = webkit ] && grep -q PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS <<<"$exports"; then
+        export E2E_REPRISES_WEBKIT="${E2E_REPRISES_WEBKIT:-1}"
+      fi
     elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
       echo "ÉCHEC : $navigateur indisponible et E2E_OBLIGATOIRE=1" >&2
       exit 1

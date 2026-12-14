@@ -32,7 +32,9 @@ function simuler(commandes) {
     writeFileSync(chemin, `#!/usr/bin/env bash\nnl=$'\\n'; a="$*"; echo "${nom} \${a//$nl/ }" >> "${journal}"\n${corps}\n`);
     chmodSync(chemin, 0o755);
   }
-  const appels = () => readFileSync(journal, 'utf8').trim().split('\n').filter(Boolean);
+  // Sondes de disponibilité (scripts/etat-docker.sh : « docker info », « docker compose version ») non journalisées :
+  // seules les commandes qui agissent sont comparées. Elles sont testées à part (etat-docker.sh, tests-docker.sh).
+  const appels = () => readFileSync(journal, 'utf8').trim().split('\n').filter((a) => a && !/^docker (info|compose version)$/.test(a));
   return { bin, journal, appels };
 }
 
@@ -794,6 +796,7 @@ describe('scripts/etat-docker.sh (diagnostic de Docker sur la machine)', () => {
 const dockerTests = `etape=""
 for a in "$@"; do case "$a" in pull|build|up|run|down|ps|logs|config) etape=$a; break ;; esac; done
 service="\${@: -1}"
+[ "$1" = info ] && [ -n "\${INFO_ERREUR:-}" ] && { echo "$INFO_ERREUR" >&2; exit 1; }
 case "$etape" in
   pull) exit \${PULL_CODE:-0} ;;
   build) [ "$service" = "\${BUILD_ECHEC:-}" ] && { echo "erreur de build $service" >&2; exit 1; }; exit 0 ;;
@@ -808,7 +811,7 @@ case "$etape" in
         [ "$etat" = absent ] || echo "$etat" ;;
       *) echo "NAME STATUS" ;;
     esac ;;
-  logs) echo "journal de $service" ;;
+  logs) echo "journal de $service"; if [ -n "\${LOGS_TEXTE:-}" ]; then echo "$LOGS_TEXTE"; fi ;;
 esac`;
 
 describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes commandes en local et en CI)', () => {
@@ -918,6 +921,37 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
   it('refuse une étape inconnue', () => {
     expect(lancer(['deployer']).r.status).toBe(2);
   });
+
+  it.each(['construire', 'demarrer', 'tester', 'nettoyer', undefined])(
+    'Docker inaccessible (socket refusé, cas reproduit sous WSL2) : cause exacte nommée, aucune commande Compose (%s)',
+    (etape) => {
+      const env = { INFO_ERREUR: 'permission denied while trying to connect to the docker API at unix:///var/run/docker.sock', GITHUB_ACTIONS: 'true' };
+      const { r, appels } = lancer(etape ? [etape] : [], env);
+      expect(r.status).toBe(1);
+      expect(r.stderr).toContain('Docker inutilisable (permission) : Accès au démon Docker refusé');
+      expect(r.stderr).not.toContain('Échec de construction');
+      expect(r.stdout).toContain('::error title=Tests Docker::Docker inutilisable (permission)');
+      expect(appels).toEqual([]);
+    },
+  );
+
+  it('démon arrêté : cause « injoignable » nommée', () => {
+    const { r } = lancer([], { INFO_ERREUR: 'Cannot connect to the Docker daemon. Is the docker daemon running?' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Docker inutilisable (injoignable)');
+  });
+
+  it('demarrer : avertit si le processeur n’a pas AVX (exigé par MongoDB 8), sans bloquer', () => {
+    const cpu = join(dossierTemporaire(), 'cpuinfo');
+    writeFileSync(cpu, 'flags\t\t: fpu sse sse2 sse4_2\n');
+    const sans = lancer(['demarrer'], { FICHIER_CPU: cpu });
+    expect(sans.r.status, sans.r.stderr).toBe(0);
+    expect(sans.r.stderr).toContain('processeur sans AVX');
+    writeFileSync(cpu, 'flags\t\t: fpu sse avx avx2\n');
+    expect(lancer(['demarrer'], { FICHIER_CPU: cpu }).r.stderr).not.toContain('AVX');
+    writeFileSync(cpu, 'flags\t\t: fpu sse\n');
+    expect(lancer(['demarrer'], { FICHIER_CPU: cpu, DOCKER_HOST: 'tcp://autre:2375' }).r.stderr).not.toContain('AVX'); // démon distant
+  });
 });
 
 describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', () => {
@@ -956,6 +990,16 @@ describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', 
     expect(r.stderr).toContain('Services en échec : front');
   });
 
+  it('mongo arrêté faute d’AVX : cause nommée sous les logs', () => {
+    const { r } = diagnostiquer(['docker-compose.test.yml', 'mongo'], {
+      ETAT_MONGO: 'exited', LOGS_TEXTE: 'WARNING: MongoDB 5.0+ requires a CPU with AVX support, and your current system does not appear to have that!',
+    });
+    expect(r.status).toBe(1);
+    expect(r.stdout).toContain('requires a CPU with AVX');
+    expect(r.stderr).toContain('Cause : processeur sans AVX, exigé par MongoDB 8 (service mongo)');
+    expect(diagnostiquer(['docker-compose.test.yml', 'mongo'], { ETAT_MONGO: 'exited' }).r.stderr).not.toContain('AVX');
+  });
+
   it('annotation GitHub Actions du conteneur en cause', () => {
     const { r } = diagnostiquer(['docker-compose.test.yml', 'api'], { ETAT_API: 'exited', GITHUB_ACTIONS: 'true' });
     expect(r.stdout).toContain('::error title=Démarrage::Conteneur en échec : api (état : exited)');
@@ -985,21 +1029,20 @@ describe('README « Lancer les tests en conteneurs » suivi à la lettre sur un 
     return lignes.map((ligne) => spawnSync('bash', ['-c', ligne], { cwd: dossier, env: base, encoding: 'utf8' }));
   }
 
-  it.skipIf(!enGit)('cp .env.example .env puis npm run test:docker : .env créé, les quatre étapes, code 0', () => {
+  it.skipIf(!enGit)('npm run test:docker sans .env : les quatre étapes, code 0', () => {
     const dossier = cloneNeuf();
     expect(existsSync(join(dossier, '.env'))).toBe(false);
     const sim = simuler({ docker: dockerTests });
     const resultats = suivre(blocs[0], dossier, sim);
     resultats.forEach((r, i) => expect(r.status, `${blocs[0][i]}\n${r.stderr}`).toBe(0));
-    expect(readFileSync(join(dossier, '.env'), 'utf8')).toBe(lire('.env.example'));
+    expect(existsSync(join(dossier, '.env'))).toBe(false);
     expect(sim.appels().map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
   });
 
   it.skipIf(!enGit)('un test en échec : code non nul, conteneurs supprimés quand même', () => {
     const dossier = cloneNeuf();
     const sim = simuler({ docker: dockerTests });
-    const [copie, lancement] = suivre(blocs[0], dossier, sim, { RUN_CODE: '1' });
-    expect(copie.status).toBe(0);
+    const [lancement] = suivre(blocs[0], dossier, sim, { RUN_CODE: '1' });
     expect(lancement.status).not.toBe(0);
     expect(sim.appels().at(-1)).toBe('docker compose -f docker-compose.test.yml down -v --remove-orphans');
   });
@@ -1047,7 +1090,7 @@ describe('.github/workflows/ci.yml : job « tests » rejoué étape par étape (
     const { etapes, appels, echoue, dossier } = rejouerJob('tests');
     expect(echoue).toBe(false);
     expect(etapes.every(([, etat]) => etat === 'ok')).toBe(true);
-    expect(readFileSync(join(dossier, '.env'), 'utf8')).toBe(lire('.env.example'));
+    expect(existsSync(join(dossier, '.env'))).toBe(false); // aucun .env requis
     expect(appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
   });
 
@@ -1085,9 +1128,9 @@ describe('scripts/verifier-readme-tests-docker.sh (procédure du README à la le
     const envAvant = existsSync(join(racine, '.env'));
     const { r, appels, tmp } = lancer([]);
     expect(r.status, r.stderr + r.stdout).toBe(0);
-    expect(r.stdout).toContain('$ cp .env.example .env');
+    expect(r.stdout).not.toContain('$ cp .env.example .env');
     expect(r.stdout).toContain('$ npm run test:docker');
-    expect(r.stdout).toMatch(/^OK : procédure du README suivie sur une copie neuve \(2 commandes\)/m);
+    expect(r.stdout).toMatch(/^OK : procédure du README suivie sur une copie neuve \(1 commandes\)/m);
     expect(appels.slice(0, 8).map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
     expect(appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
     expect(existsSync(join(racine, '.env'))).toBe(envAvant);

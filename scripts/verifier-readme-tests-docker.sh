@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Exécute À LA LETTRE la procédure « Lancer les tests en conteneurs » du README (premier bloc bash de la section :
-# « cp .env.example .env » puis « npm run test:docker ») sur une copie neuve du dépôt, avec le vrai Docker.
+# « npm run test:docker », sans .env) sur une copie neuve du dépôt, avec le vrai Docker.
 # Copie neuve = fichiers suivis et nouveaux non ignorés (git ls-files), sans .env, dépendances ni build :
 # le travail en cours est donc vérifié aussi (devpilot-verify.sh), pas seulement le dernier commit.
 # Usage : ./scripts/verifier-readme-tests-docker.sh [dépôt local]   (défaut : ce dépôt)

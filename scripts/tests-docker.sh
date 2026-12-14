@@ -6,7 +6,9 @@
 #                                      (défaut 300) ; sinon diagnostic (service + logs)
 #   npm run test:docker:tester       → toute la suite Vitest (service « tests ») ; code ≠ 0 si un test échoue
 #   npm run test:docker:nettoyer     → docker compose down -v (conteneurs, réseau et volumes supprimés)
-# Aucune configuration propre à la CI : seules les valeurs de .env (copié de .env.example) et les défauts du fichier.
+# Aucune configuration propre à la CI ni fichier .env requis : chaque variable du fichier a sa valeur de test par
+# défaut (un .env copié de .env.example donne les mêmes valeurs).
+# Docker inutilisable (absent, socket refusé, démon arrêté, Compose v2 absent) : cause nommée avant toute étape.
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
@@ -27,6 +29,24 @@ echec() {
   # Annotation visible dans le résumé GitHub Actions (simple ligne de texte ailleurs).
   if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=Tests Docker::$1"; fi
   exit 1
+}
+
+# Docker utilisable ? (scripts/etat-docker.sh) Sinon : cause exacte et marche à suivre, au lieu d'un faux
+# « échec de construction ».
+verifier_docker() {
+  local etat conseil
+  conseil=$(bash scripts/etat-docker.sh 2>&1 >/dev/null)
+  etat=$(bash scripts/etat-docker.sh 2>/dev/null) && return 0
+  echec "Docker inutilisable ($etat) : $conseil"
+}
+
+# MongoDB 5+ (donc mongo:8) exige un processeur avec AVX : sans AVX, le conteneur « mongo » s'arrête aussitôt
+# (« Illegal instruction », code 132). Simple avertissement : le démon Docker peut tourner sur une autre machine.
+avertir_avx() {
+  local cpu=${FICHIER_CPU:-/proc/cpuinfo}
+  [ -z "${DOCKER_HOST:-}" ] && [ -r "$cpu" ] || return 0
+  grep -qw avx "$cpu" && return 0
+  echo "Attention : processeur sans AVX (WSL2 : AVX masqué par l'hyperviseur ?) : MongoDB 8 ne pourra pas démarrer." >&2
 }
 
 construire() {
@@ -62,6 +82,7 @@ avec_delai() {
 
 demarrer() {
   [[ "$DELAI_DEMARRAGE" =~ ^[1-9][0-9]*$ ]] || echec "DELAI_DEMARRAGE invalide ($DELAI_DEMARRAGE) : nombre de secondes attendu"
+  avertir_avx
   echo "=== Démarrage : ${SERVICES_DEMARRES[*]} (attente des contrôles de santé, $DELAI_DEMARRAGE s au plus) ==="
   avec_delai "$DELAI_DEMARRAGE" "${COMPOSE[@]}" up --detach --wait "${SERVICES_DEMARRES[@]}"
   local code=$?
@@ -87,6 +108,10 @@ nettoyer() {
   echo "=== Nettoyage (docker compose down -v) ==="
   "${COMPOSE[@]}" down -v --remove-orphans
 }
+
+case "${1:-tout}" in
+  construire | demarrer | tester | nettoyer | tout) verifier_docker ;;
+esac
 
 case "${1:-tout}" in
   construire) construire ;;

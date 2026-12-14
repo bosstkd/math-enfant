@@ -13,11 +13,29 @@ import config, {
   navigateursChoisis,
   nombreWorkers,
   partieChoisie,
+  reprisesWebkit,
 } from '../playwright.config.js';
 import { COMPLEMENTS, bibliotheque, lireIndex, paquetsManquants, paquetsPlaywright } from '../../scripts/paquets-navigateur.mjs';
 
 const client = join(dirname(fileURLToPath(import.meta.url)), '..');
 const racine = join(client, '..');
+
+describe('playwright.config.js : reprises WebKit', () => {
+  it('aucune par défaut (CI) ; E2E_REPRISES_WEBKIT 0–2 ; valeur illisible refusée', () => {
+    expect(reprisesWebkit(undefined)).toBe(0);
+    expect(reprisesWebkit('')).toBe(0);
+    expect(reprisesWebkit('1')).toBe(1);
+    expect(() => reprisesWebkit('3')).toThrow(/E2E_REPRISES_WEBKIT/);
+    expect(() => reprisesWebkit('x')).toThrow(/E2E_REPRISES_WEBKIT/);
+  });
+
+  it('seul le projet WebKit peut être repris ; devpilot-verify.sh ne le fait que pour le WebKit contourné', () => {
+    for (const projet of config.projects) if (projet.name !== 'webkit') expect(projet.retries).toBe(0);
+    const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
+    expect(verif).toMatch(/webkit \] && grep -q PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS/);
+    expect(readFileSync(join(racine, '.github/workflows/ci.yml'), 'utf8')).not.toMatch(/E2E_REPRISES_WEBKIT/);
+  });
+});
 
 describe('playwright.config.js : trois moteurs', () => {
   it('Chromium, Firefox et WebKit (Safari iOS/iPadOS) par défaut', () => {
