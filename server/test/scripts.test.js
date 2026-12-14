@@ -1,5 +1,6 @@
 // Scripts d'exploitation (scripts/, .githooks/) exécutés avec des commandes simulées (docker, gh, git, curl).
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -173,8 +174,17 @@ esac`;
 describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Docker)', () => {
   const html = '<!doctype html><title>Les Maths en Jouant</title><script type="module" src="/test/les-maths-en-jouant/assets/index-abc.js"></script><div id="root"></div>';
   const conf = 'location /api/ {\\n    proxy_pass http://api:3000;\\n    proxy_set_header Host \\$host;\\n  }';
+  // Santé lue par « docker inspect » sur l'id renvoyé par « compose ps -a -q <service> » (ETAT_MONGO|API|WEB,
+  // défaut « healthy running » ; ABSENTS = services sans conteneur). « up » dure UP_DUREE s puis sort avec UP_CODE.
   const docker = `case "$*" in
-  *" up "*) exit \${UP_CODE:-0} ;;
+  *" build") echo "sortie de construction"; [ -z "\${BUILD_CODE:-}" ] || { echo "failed to solve: process exited with code 1"; exit \${BUILD_CODE}; } ;;
+  *" up -d --build") echo "sortie de up"; [ -z "\${UP_DUREE:-}" ] || /bin/sleep "\${UP_DUREE}"; exit \${UP_CODE:-0} ;;
+  *" ps -a -q mongo"|*" ps -a -q api"|*" ps -a -q web") s="\${a##* }"; case " \${ABSENTS:-} " in *" $s "*) ;; *) echo "id-$s" ;; esac ;;
+  "inspect --format {{.State.Health.Status}} {{.State.Status}} id-mongo") echo "\${ETAT_MONGO:-healthy running}" ;;
+  "inspect --format {{.State.Health.Status}} {{.State.Status}} id-api") echo "\${ETAT_API:-healthy running}" ;;
+  "inspect --format {{.State.Health.Status}} {{.State.Status}} id-web") echo "\${ETAT_WEB:-healthy running}" ;;
+  "ps -a -q --filter label=com.docker.compose.project=les-maths-en-jouant") echo "\${RESTES:-}" ;;
+  *" logs --tail 50 "*) echo "journal du service \${a##* }" ;;
   *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf "\${CONF:-${conf}}\\n" ;;
   *" logs api"*) [ "\${SANS_REESSAI:-0}" = 1 ] || printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
   *"exec -T mongo mongosh --quiet --eval db.getSiblingDB"*) exit \${SANS_AUTH:-1} ;;
@@ -185,21 +195,37 @@ describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Dock
   *"exec -T"*" api node"*) exit \${NODE_CODE:-0} ;;
   *) exit 0 ;;
 esac`;
+  const DC = /^docker compose -p les-maths-en-jouant -f docker-compose\.devpilot\.yml /;
+  const sansDc = (appels) => appels.map((a) => a.replace(DC, ''));
+  // Pause de la boucle d'attente raccourcie (sleep simulé) ; l'horloge du script (SECONDS) reste réelle.
   const lancer = (env = {}) => {
-    const sim = simuler({ docker });
+    const sim = simuler({ docker, sleep: '/bin/sleep 0.05' });
+    const debut = Date.now();
     const r = executer('scripts/verifier-compose-devpilot.sh', [], { bin: sim.bin, cwd: dossierTemporaire(), env });
-    return { r, appels: sim.appels() };
+    return { r, appels: sim.appels(), duree: (Date.now() - debut) / 1000 };
   };
+  const composeSeul = (appels) => appels.filter((a) => a.startsWith('docker compose'));
+  // Processus encore vivants lancés depuis les commandes simulées (lecture de /proc, sans pgrep).
+  const processusDe = (bin) =>
+    readdirSync('/proc')
+      .filter((p) => /^\d+$/.test(p))
+      .map((p) => {
+        try {
+          return readFileSync(`/proc/${p}/cmdline`, 'utf8').replaceAll('\0', ' ');
+        } catch {
+          return '';
+        }
+      })
+      .filter((c) => c.includes(bin) || /^\/bin\/sleep 60/.test(c));
 
   it('valide, construit, attend les healthchecks, puis vérifie accueil, préfixe, API et MongoDB', () => {
     const { r, appels } = lancer();
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(r.stdout).toMatch(/^OK : environnement DevPilot/m);
-    const dc = /^docker compose -p maths-devpilot-\d+ -f docker-compose\.devpilot\.yml /;
-    expect(appels.every((a) => dc.test(a))).toBe(true);
-    const sans = appels.map((a) => a.replace(dc, ''));
-    expect(sans[0]).toBe('config --quiet');
-    expect(sans[1]).toBe('up --build -d --wait --wait-timeout 300');
+    expect(composeSeul(appels).every((a) => DC.test(a))).toBe(true);
+    const sans = sansDc(composeSeul(appels));
+    expect(sans.slice(0, 4)).toEqual(['config --quiet', 'down -v --remove-orphans', 'build', 'up -d --build']);
+    expect(r.stdout).toMatch(/^Services sains : mongo api web\. Application disponible sur le service web : http:\/\/web:8080\/ .*\/test\/les-maths-en-jouant\//m);
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/');
     // Le script référencé sous le préfixe est demandé sans le préfixe (retiré par le proxy DevPilot).
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/assets/index-abc.js');
@@ -225,7 +251,7 @@ esac`;
   it('API démarrée sans base : réessaie puis devient prête quand la base revient, sans redémarrage manuel', () => {
     const { r, appels } = lancer();
     expect(r.status, r.stderr).toBe(0);
-    const sans = appels.map((a) => a.replace(/^docker compose -p maths-devpilot-\d+ -f docker-compose\.devpilot\.yml /, ''));
+    const sans = sansDc(appels);
     const i = sans.indexOf('stop mongo');
     expect(i).toBeGreaterThan(0);
     expect(sans.slice(i, i + 2)).toEqual(['stop mongo', 'restart api']);
@@ -238,7 +264,7 @@ esac`;
   it('authentification active par défaut, puis base existante sans compte convertie au redémarrage de mongo', () => {
     const { r, appels } = lancer();
     expect(r.status, r.stderr).toBe(0);
-    const sans = appels.map((a) => a.replace(/^docker compose -p maths-devpilot-\d+ -f docker-compose\.devpilot\.yml /, ''));
+    const sans = sansDc(appels);
     const refus = sans.findIndex((a) => /^exec -T mongo mongosh --quiet --eval db\.getSiblingDB/.test(a));
     expect(refus).toBeGreaterThan(sans.indexOf('start mongo'));
     expect(sans).toContain('exec -T api test -s /secrets/mongo-motdepasse');
@@ -254,12 +280,121 @@ esac`;
     expect(ouvert.stderr).toMatch(/sans identifiants/);
   });
 
-  it('échoue (et nettoie) si un service ne devient pas sain', () => {
-    const { r, appels } = lancer({ UP_CODE: '1' });
-    expect(r.status).toBe(1);
-    expect(r.stderr).toMatch(/ÉCHEC : services non sains/);
-    expect(appels.at(-1)).toMatch(/down -v --remove-orphans$/);
+  it('aucune option d’attente de Compose : up -d --build puis docker inspect toutes les 2 s, DELAI_SANTE (120 s par défaut)', () => {
+    const script = lire('scripts/verifier-compose-devpilot.sh');
+    expect(script).not.toContain('--wait'); // = grep -rn -- '--wait' verifier-compose-devpilot.sh vide
+    expect(script).toMatch(/^projet=les-maths-en-jouant$/m);
+    expect(script).toMatch(/^DELAI_SANTE=\$\{DELAI_SANTE:-120\}$/m);
+    expect(script).toMatch(/^PAUSE_SANTE=2$/m);
+    expect(script).toMatch(/^SERVICES=\(mongo api web\)$/m);
+    expect(script).toContain(`docker inspect --format '{{.State.Health.Status}} {{.State.Status}}'`);
+    expect(script).toMatch(/^trap a_la_sortie EXIT$/m);
+    expect(script).toMatch(/^trap 'interrompre INT 130' INT$/m);
+    expect(script).toMatch(/^trap 'interrompre TERM 143' TERM$/m);
+    // Services du fichier = services attendus (ordre de démarrage depends_on : mongo → api → web).
+    expect(Object.keys(parse(lire('docker-compose.devpilot.yml')).services).sort()).toEqual(['api', 'mongo', 'web']);
   });
+
+  it('attend que chaque service soit healthy (inspect par service), sans relancer up', () => {
+    const { r, appels } = lancer({ DELAI_SANTE: '2', ETAT_WEB: 'starting running', UP_DUREE: '0.3' });
+    // web reste « starting » : délai dépassé, mais mongo et api ont bien été interrogés à chaque tour.
+    expect(r.status).toBe(1);
+    expect(appels.filter((a) => a.endsWith('id-mongo')).length).toBeGreaterThan(1);
+    expect(appels.filter((a) => /up -d --build$/.test(a))).toHaveLength(1);
+    expect(appels.filter((a) => a === 'sleep 2').length).toBeGreaterThan(1);
+  }, 20000);
+
+  it.each([
+    ['unhealthy', { ETAT_MONGO: 'unhealthy running', UP_DUREE: '30' }, 'mongo', /unhealthy running/],
+    ['arrêté', { ETAT_API: 'healthy exited', UP_DUREE: '30' }, 'api', /exited/],
+    ['en redémarrage', { ETAT_API: 'starting restarting', UP_DUREE: '30' }, 'api', /restarting/],
+  ])('service %s : signalé sans attendre le délai, nommé, 50 lignes de journaux puis down', (_, env, service, etat) => {
+    const { r, appels, duree } = lancer({ DELAI_SANTE: '60', ...env });
+    expect(r.status).toBe(1);
+    expect(duree).toBeLessThan(10); // up (30 s) interrompu, délai (60 s) non attendu
+    expect(r.stderr).toContain(`ÉCHEC : Le service ${service} n'est pas en bonne santé`);
+    expect(r.stderr).toMatch(etat);
+    expect(r.stderr).toContain(`journal du service ${service}`);
+    const sans = sansDc(composeSeul(appels));
+    const journaux = sans.indexOf(`logs --tail 50 ${service}`);
+    expect(journaux).toBeGreaterThan(sans.indexOf('up -d --build'));
+    expect(sans.slice(journaux + 1)).toEqual(['down -v --remove-orphans']);
+    expect(appels.at(-1)).toBe('docker ps -a -q --filter label=com.docker.compose.project=les-maths-en-jouant');
+    expect(sans.some((a) => /logs --tail 80/.test(a))).toBe(false);
+  });
+
+  it('premier service non sain nommé (ordre mongo → api → web)', () => {
+    const { r } = lancer({ ETAT_API: 'unhealthy running', ETAT_WEB: 'unhealthy running' });
+    expect(r.stderr).toContain("Le service api n'est pas en bonne santé");
+    expect(r.stderr).not.toContain("Le service web n'est pas");
+  });
+
+  it('délai DELAI_SANTE dépassé (service resté « starting ») : échec en DELAI_SANTE s, service nommé, nettoyage', () => {
+    const { r, appels, duree } = lancer({ DELAI_SANTE: '2', UP_DUREE: '30', ETAT_MONGO: 'starting running' });
+    expect(r.status).toBe(1);
+    expect(duree).toBeGreaterThanOrEqual(1);
+    expect(duree).toBeLessThan(2 + 10);
+    expect(r.stderr).toMatch(/Le service mongo n'est pas en bonne santé \(toujours « starting running » après 2 s\)/);
+    expect(r.stderr).toContain('journal du service mongo');
+    expect(sansDc(composeSeul(appels)).at(-1)).toBe('down -v --remove-orphans');
+  }, 20000);
+
+  it.each(['0', 'abc', '-5'])('DELAI_SANTE=%s refusé avant tout démarrage', (delai) => {
+    const { r, appels } = lancer({ DELAI_SANTE: delai });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('DELAI_SANTE invalide');
+    expect(appels).toEqual([]);
+  });
+
+  it('up en échec : sa sortie affichée, premier service non sain nommé', () => {
+    const { r } = lancer({ UP_CODE: '1', ETAT_WEB: 'inconnu created' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/docker compose up a échoué \(code 1\)/);
+    expect(r.stderr).toContain('sortie de up');
+    expect(r.stderr).toContain("Le service web n'est pas en bonne santé");
+  });
+
+  it('échec de construction : message clair et sortie de la construction, aucun démarrage, nettoyage', () => {
+    const { r, appels } = lancer({ BUILD_CODE: '1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('ÉCHEC : la construction des images a échoué. Sortie de la construction :');
+    expect(r.stderr).toContain('failed to solve: process exited with code 1');
+    const sans = sansDc(composeSeul(appels));
+    expect(sans.some((a) => / up /.test(` ${a}`))).toBe(false);
+    expect(sans.at(-1)).toBe('down -v --remove-orphans');
+  });
+
+  it('conteneurs restants après down : « nettoyage incomplet », code 1 même si tout allait bien', () => {
+    const { r } = lancer({ RESTES: 'abc123' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('nettoyage incomplet');
+  });
+
+  it.each([
+    ['SIGINT', 130, 'INT'],
+    ['SIGTERM', 143, 'TERM'],
+  ])('%s pendant l’attente : journaux du service attendu, puis down, up arrêté', async (signal, code, nom) => {
+    const sim = simuler({ docker, sleep: '/bin/sleep 0.05' });
+    const enfant = spawn('bash', [join(racine, 'scripts/verifier-compose-devpilot.sh')], {
+      cwd: dossierTemporaire(),
+      env: { PATH: `${sim.bin}:${process.env.PATH}`, HOME: process.env.HOME, ETAT_API: 'starting running', UP_DUREE: '60' },
+    });
+    let stderr = '';
+    let stdout = '';
+    enfant.stderr.on('data', (d) => (stderr += d));
+    enfant.stdout.on('data', (d) => {
+      stdout += d;
+      if (stdout.includes('3/8')) setTimeout(() => enfant.kill(signal), 300);
+    });
+    const [sortie] = await once(enfant, 'close');
+    expect(sortie).toBe(code);
+    expect(stderr).toContain(`ÉCHEC : interruption (${nom}) pendant l'attente du service api.`);
+    expect(stderr).toContain('journal du service api');
+    const sans = sansDc(composeSeul(sim.appels()));
+    expect(sans.slice(-2)).toEqual(['logs --tail 50 api', 'down -v --remove-orphans']);
+    // Le « up » en arrière-plan (sleep 60 simulé) a été arrêté avec son groupe de processus.
+    expect(processusDe(sim.bin)).toEqual([]);
+  }, 20000);
 
   it('progression écrite puis relue avec la clé du profil (en-tête X-Cle-Parent exigé par l’API)', () => {
     const script = lire('scripts/verifier-compose-devpilot.sh');
@@ -284,7 +419,88 @@ esac`;
   });
 });
 
-describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)', () => {
+describe('scripts/forcer-panne-mongo-devpilot.sh (panne de mongo forcée, D543)', () => {
+  // docker simulé : la santé de mongo dépend du fichier de surcharge reçu (FICHIER_SURCHARGE, copié pour relecture).
+  const docker = `case "$*" in
+  info) exit \${INFO_CODE:-0} ;;
+  *" up -d --build") cp "$FICHIER_SURCHARGE" "$(dirname "$0")/surcharge-vue.yml"; /bin/sleep 30 ;;
+  *" ps -a -q mongo"|*" ps -a -q api"|*" ps -a -q web") echo "id-\${a##* }" ;;
+  *" id-mongo")
+    if grep -q 'sleep 1; false' "$FICHIER_SURCHARGE"; then echo "starting running"
+    elif [ "\${PANNE_IGNOREE:-0}" = 1 ]; then echo "healthy running"
+    else echo "unhealthy running"; fi ;;
+  *" id-api"|*" id-web") echo "\${ETAT_AUTRES:-starting running}" ;;
+  "ps -a -q --filter label=com.docker.compose.project=les-maths-en-jouant") echo "\${RESTES:-}" ;;
+  *" logs --tail 50 "*) echo "journal du service \${a##* }" ;;
+  *"exec -T web wget"*api/sante*) echo '{"base":"connectee"}' ;;
+  *"exec -T web wget"*) echo '<div id="root"></div><script src="/test/les-maths-en-jouant/assets/i.js"></script>' ;;
+  *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf 'proxy_pass http://api:3000;\\nproxy_set_header Host $host;\\n' ;;
+  *" logs api"*) printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
+  *"exec -T mongo mongosh --quiet --eval db.getSiblingDB"*) exit 1 ;;
+  *profilDepuisCle*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
+  *) exit 0 ;;
+esac`;
+  const lancer = (args, env = {}, commandes = {}) => {
+    const sim = simuler({ docker, pgrep: 'echo "${PROCESSUS:-}"; [ -n "${PROCESSUS:-}" ]', sleep: '/bin/sleep 0.05', ...commandes });
+    const debut = Date.now();
+    const r = executer('scripts/forcer-panne-mongo-devpilot.sh', args, { bin: sim.bin, cwd: dossierTemporaire(), env });
+    return { r, sim, duree: (Date.now() - debut) / 1000 };
+  };
+
+  it('panne : surcharge Compose (healthcheck de mongo faux), code ≠ 0, mongo nommé, délai tenu, rien ne reste', () => {
+    const { r, sim, duree } = lancer(['panne']);
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toMatch(/^OK : panne de mongo signalée et nommée dans le délai/m);
+    expect(r.stdout).toContain("Le service mongo n'est pas en bonne santé");
+    expect(duree).toBeLessThan(120 + 10);
+    const surcharge = parse(readFileSync(join(sim.bin, 'surcharge-vue.yml'), 'utf8'));
+    expect(surcharge).toEqual({
+      services: { mongo: { healthcheck: { test: ['CMD', 'false'], interval: '2s', timeout: '5s', retries: 3, start_period: '0s' } } },
+    });
+    const appels = sim.appels();
+    // Images construites avant la mesure, puis le script de démarrage avec la surcharge (-f … -f …).
+    expect(appels[0]).toBe('docker compose -p les-maths-en-jouant -f docker-compose.devpilot.yml build');
+    expect(appels.some((a) => /^docker compose -p les-maths-en-jouant -f docker-compose\.devpilot\.yml -f \S+surcharge-panne\.yml up -d --build$/.test(a))).toBe(true);
+    expect(appels).toContain('docker ps -a -q --filter label=com.docker.compose.project=les-maths-en-jouant');
+    expect(appels).toContain('pgrep -fa docker compose|docker-compose compose');
+  });
+
+  it('delai : mongo resté « starting » → échec au bout de DELAI_SANTE, mongo nommé', () => {
+    const { r, sim } = lancer(['delai'], { DELAI_CAS_DELAI: '2' });
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toMatch(/toujours « starting running » après 2 s/);
+    expect(readFileSync(join(sim.bin, 'surcharge-vue.yml'), 'utf8')).toContain('retries: 1000');
+  }, 20000);
+
+  it.each([
+    ['panne ignorée (code 0)', { PANNE_IGNOREE: '1', ETAT_AUTRES: 'healthy running' }, /code de sortie 0/],
+    ['conteneurs restants', { RESTES: 'abc' }, /conteneurs restants : abc/],
+    ['processus docker compose restants', { PROCESSUS: '42 docker compose up' }, /processus docker compose restants/],
+  ])('non conforme si %s : code 1', (_, env, motif) => {
+    const { r } = lancer(['panne'], env);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(motif);
+  });
+
+  it('Docker inutilisable : code 3, rien lancé', () => {
+    const { r, sim } = lancer([], { INFO_CODE: '1' });
+    expect(r.status).toBe(3);
+    expect(sim.appels()).toEqual([]);
+  });
+
+  it('exécuté par la CI après la vérification, avec shellcheck des deux scripts', () => {
+    const job = parse(lire('.github/workflows/ci.yml')).jobs['compose-devpilot'];
+    const etapes = job.steps.map((e) => e.run).filter(Boolean);
+    expect(etapes).toEqual([
+      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh',
+      'bash scripts/verifier-compose-devpilot.sh',
+      'bash scripts/forcer-panne-mongo-devpilot.sh',
+    ]);
+  });
+});
+
+describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)'
+, () => {
   const curl = 'while [ $# -gt 0 ]; do [ "$1" = -o ] && { shift; touch "$1"; }; shift; done';
   const dpkgDeb = 'mkdir -p "$3/usr/lib/x86_64-linux-gnu" && touch "$3/usr/lib/x86_64-linux-gnu/libcrypto.so.1.1"';
   const ldconfigVide = 'echo "0 libs found"';

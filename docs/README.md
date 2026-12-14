@@ -28,3 +28,4 @@ Le fichier `README.md` à la racine du dépôt résume le projet, son lancement 
 - [Installation](02-installation.md) : prérequis, configuration, démarrage, dépôt GitHub de référence, déploiement et sauvegarde.
 - [Architecture](03-architecture.md) : composants, données, choix techniques et limites connues.
 - [API](04-api.md) : description des points d'accès du serveur.
+- [Diagnostic WSL2](diagnostic-wsl2.md) : erreur d'origine du démarrage DevPilot sous WSL2, versions de Docker et correction.

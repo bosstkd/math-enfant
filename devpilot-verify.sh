@@ -58,6 +58,21 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
   fi
 )
 
+echo "=== shellcheck des scripts de démarrage DevPilot ==="
+# Même contrôle que le job CI « compose-devpilot ». shellcheck du PATH, sinon ~/.cache/maths-en-jouant/shellcheck ;
+# absent : avertissement (vérifié par la CI) ; SHELLCHECK_OBLIGATOIRE=1 → échec.
+scripts_shellcheck=(scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh)
+shellcheck_bin=$(command -v shellcheck || true)
+[ -n "$shellcheck_bin" ] || [ ! -x "$HOME/.cache/maths-en-jouant/shellcheck" ] || shellcheck_bin=$HOME/.cache/maths-en-jouant/shellcheck
+if [ -n "$shellcheck_bin" ]; then
+  "$shellcheck_bin" "${scripts_shellcheck[@]}"
+elif [ "${SHELLCHECK_OBLIGATOIRE:-0}" = 1 ]; then
+  echo "ÉCHEC : shellcheck introuvable et SHELLCHECK_OBLIGATOIRE=1" >&2
+  exit 1
+else
+  echo "AVERTISSEMENT : shellcheck introuvable ici ; vérifié par la CI (job compose-devpilot)." >&2
+fi
+
 echo "=== Docker : images, healthchecks, nginx, reconnexion, authentification MongoDB et tests conteneurisés du README ==="
 # Exécuté dès que Docker est utilisable (scripts/etat-docker.sh : « pret » ; sinon absent, compose-absent,
 # permission ou injoignable, avec la marche à suivre) : scripts/verifier-compose-devpilot.sh comme le job CI

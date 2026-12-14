@@ -106,15 +106,20 @@ jobs:
       - name: Clone frais lancé avec Docker Compose
         run: bash scripts/verifier-clone-docker.sh "$GITHUB_WORKSPACE"
 
-  # Environnement DevPilot : images construites, healthchecks, préfixe, configuration nginx générée, API,
-  # MongoDB, reconnexion de l'API quand la base revient, et activation réelle de l'authentification.
+  # Environnement DevPilot : images construites, santé de chaque service (docker inspect, DELAI_SANTE), préfixe,
+  # configuration nginx générée, API, MongoDB, reconnexion de l'API quand la base revient, authentification réelle ;
+  # puis panne de mongo forcée (healthcheck faux par surcharge Compose) : service nommé, délai tenu, rien ne reste.
   compose-devpilot:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: shellcheck des scripts de démarrage DevPilot
+        run: shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh
       - name: Construction et démarrage de docker-compose.devpilot.yml
         run: bash scripts/verifier-compose-devpilot.sh
+      - name: Panne de mongo forcée (healthcheck faux, délai dépassé)
+        run: bash scripts/forcer-panne-mongo-devpilot.sh
 
   # gitleaks sur les fichiers puis sur l'historique Git complet (sans --no-git), même script qu'en local
   # (devpilot-verify.sh) ; règles .gitleaks.toml (valeurs fictives des tests marquées « valeur-fictive-… »).
