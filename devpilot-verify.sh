@@ -58,21 +58,27 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
 )
 
 echo "=== Docker : images, healthchecks, nginx, reconnexion, authentification MongoDB et tests conteneurisés du README ==="
-# Exécuté dès que le démon Docker est joignable (scripts/verifier-compose-devpilot.sh, comme le job CI
-# « compose-devpilot ») ; sinon sauté avec avertissement. DOCKER_OBLIGATOIRE=1 → échec si Docker manque ;
-# DOCKER_VERIFICATION=0 → étape volontairement désactivée.
+# Exécuté dès que Docker est utilisable (scripts/etat-docker.sh : « pret » ; sinon absent, compose-absent,
+# permission ou injoignable, avec la marche à suivre) : scripts/verifier-compose-devpilot.sh comme le job CI
+# « compose-devpilot ». Sinon : répétition du redéploiement sans Docker (scripts/repeter-deploiement.mjs :
+# Dockerfiles api et web rejoués, npm ci/build réels, API lancée par la CMD de l'image et contrôle de santé),
+# avec avertissement. DOCKER_OBLIGATOIRE=1 → échec si Docker est inutilisable ;
+# DOCKER_VERIFICATION=0 → étape Docker volontairement désactivée (la répétition reste faite).
 if [ "${DOCKER_VERIFICATION:-1}" = 0 ]; then
   echo "Vérification Docker désactivée (DOCKER_VERIFICATION=0)."
-elif docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+  node scripts/repeter-deploiement.mjs
+elif etat_docker=$(./scripts/etat-docker.sh); then
   ./scripts/verifier-compose-devpilot.sh
   # Procédure du README « Lancer les tests en conteneurs » à la lettre sur une copie neuve : vrais conteneurs,
   # scripts/tests-docker.sh et diagnostic-conteneurs.sh réellement exécutés (comme le job CI « tests »).
   ./scripts/verifier-readme-tests-docker.sh
 elif [ "${DOCKER_OBLIGATOIRE:-0}" = 1 ]; then
-  echo "ÉCHEC : démon Docker injoignable et DOCKER_OBLIGATOIRE=1" >&2
+  echo "ÉCHEC : Docker inutilisable ici ($etat_docker) et DOCKER_OBLIGATOIRE=1" >&2
   exit 1
 else
-  echo "AVERTISSEMENT : démon Docker injoignable ici, images, environnement Compose et tests conteneurisés non vérifiés localement (jobs CI compose-devpilot, tests, readme-tests-docker)." >&2
+  echo "AVERTISSEMENT : Docker inutilisable ici ($etat_docker) : images réelles, environnement Compose et tests conteneurisés vérifiés par la CI (jobs compose-devpilot, tests, readme-tests-docker) ou par DevPilot." >&2
+  echo "=== Répétition du redéploiement sans Docker (Dockerfiles api et web rejoués, API démarrée) ==="
+  node scripts/repeter-deploiement.mjs
 fi
 
 echo "=== Recherche de secrets (gitleaks) ==="

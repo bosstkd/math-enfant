@@ -733,17 +733,60 @@ esac`;
 
 describe('devpilot-verify.sh : Docker vérifié dès qu’il est disponible', () => {
   const verif = lire('devpilot-verify.sh');
+  const blocDocker = verif.split(/elif etat_docker=\$\(\.\/scripts\/etat-docker\.sh\); then\n/)[1];
 
-  it('lance verifier-compose-devpilot.sh si le démon répond, sinon avertit (DOCKER_OBLIGATOIRE=1 → échec)', () => {
-    expect(verif).toMatch(/elif docker info >\/dev\/null 2>&1 && docker compose version >\/dev\/null 2>&1; then\n\s*\.\/scripts\/verifier-compose-devpilot\.sh/);
-    expect(verif).toMatch(/DOCKER_OBLIGATOIRE:-0\}" = 1/);
+  it('lance verifier-compose-devpilot.sh si Docker est prêt (etat-docker.sh), DOCKER_OBLIGATOIRE=1 → échec sinon', () => {
+    expect(blocDocker).toMatch(/^\s*\.\/scripts\/verifier-compose-devpilot\.sh$/m);
+    expect(verif).toMatch(/elif \[ "\$\{DOCKER_OBLIGATOIRE:-0\}" = 1 \]; then\n.*\(\$etat_docker\).*\n\s*exit 1/);
     expect(verif).toMatch(/DOCKER_VERIFICATION:-1\}" = 0/);
   });
 
   it('puis exécute réellement la procédure du README (tests-docker.sh, diagnostic) sur une copie neuve', () => {
-    const bloc = verif.split(/elif docker info[^\n]*\n/)[1].split(/\nelif /)[0];
+    const bloc = blocDocker.split(/\nelif /)[0];
     expect(bloc).toMatch(/^\s*\.\/scripts\/verifier-readme-tests-docker\.sh$/m);
     expect(bloc.indexOf('verifier-compose-devpilot.sh')).toBeLessThan(bloc.indexOf('verifier-readme-tests-docker.sh'));
+  });
+
+  it('Docker inutilisable : cause affichée et redéploiement répété sans Docker (aussi si DOCKER_VERIFICATION=0)', () => {
+    const sinon = blocDocker.split(/\nelse\n/)[1].split(/\nfi\n/)[0];
+    expect(sinon).toMatch(/AVERTISSEMENT : Docker inutilisable ici \(\$etat_docker\)/);
+    expect(sinon).toMatch(/^\s*node scripts\/repeter-deploiement\.mjs$/m);
+    const desactive = verif.split(/DOCKER_VERIFICATION:-1\}" = 0 \]; then\n/)[1].split(/\nelif /)[0];
+    expect(desactive).toMatch(/^\s*node scripts\/repeter-deploiement\.mjs$/m);
+  });
+});
+
+describe('scripts/etat-docker.sh (diagnostic de Docker sur la machine)', () => {
+  const lancer = (docker, env = {}) => {
+    const sim = simuler(docker === null ? {} : { docker });
+    // Sans docker simulé : PATH réduit à bash, grep et le dossier simulé (docker réel masqué).
+    const outils = dossierTemporaire();
+    for (const outil of ['bash', 'grep', 'cat']) {
+      const chemin = execFileSync('bash', ['-c', `command -v ${outil}`], { encoding: 'utf8' }).trim();
+      writeFileSync(join(outils, outil), `#!/bin/sh\nexec ${chemin} "$@"\n`);
+      chmodSync(join(outils, outil), 0o755);
+    }
+    return spawnSync(execFileSync('bash', ['-c', 'command -v bash'], { encoding: 'utf8' }).trim(), [join(racine, 'scripts/etat-docker.sh')], {
+      env: { PATH: `${sim.bin}:${outils}`, ...env }, encoding: 'utf8',
+    });
+  };
+
+  it.each([
+    ['pret', 'exit 0', 0, /^$/],
+    ['compose-absent', '[ "$1" = compose ] && exit 1; exit 0', 1, /docker compose/],
+    ['permission', '[ "$1" = info ] && { echo "permission denied while trying to connect to the docker API at unix:///var/run/docker.sock" >&2; exit 1; }; exit 0', 1, /groupe docker/],
+    ['injoignable', '[ "$1" = info ] && { echo "Cannot connect to the Docker daemon. Is the docker daemon running?" >&2; exit 1; }; exit 0', 1, /Démon Docker injoignable/],
+  ])('%s', (etat, docker, code, conseil) => {
+    const r = lancer(docker);
+    expect(r.stdout.trim()).toBe(etat);
+    expect(r.status).toBe(code);
+    expect(r.stderr).toMatch(conseil);
+  });
+
+  it('absent : commande docker introuvable', () => {
+    const r = lancer(null);
+    expect(r.stdout.trim()).toBe('absent');
+    expect(r.status).toBe(1);
   });
 });
 
