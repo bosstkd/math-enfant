@@ -46,10 +46,12 @@ Avec Docker seulement (MongoDB 8, API, interface et toute la suite Vitest dans d
 
 ```bash
 cp .env.example .env
-docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+npm run test:docker
 ```
 
-Raccourci : `npm run test:docker` (code de sortie 0 si tous les tests passent). Nettoyage : `npm run test:docker:nettoyer`.
+Code de sortie 0 si tous les tests passent ; les conteneurs sont supprimés à la fin. Étapes séparées (mêmes
+commandes que la CI) : `npm run test:docker:construire`, `test:docker:demarrer`, `test:docker:tester`,
+`test:docker:nettoyer`.
 
 ## Sécurité
 

@@ -3,7 +3,10 @@
   "private": true,
   "description": "Racine du dépôt : commandes globales (aucune dépendance ici ; client/ et server/ ont les leurs).",
   "scripts": {
-    "test:docker": "docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests",
-    "test:docker:nettoyer": "docker compose -f docker-compose.test.yml down -v --remove-orphans"
+    "test:docker": "bash scripts/tests-docker.sh",
+    "test:docker:construire": "bash scripts/tests-docker.sh construire",
+    "test:docker:demarrer": "bash scripts/tests-docker.sh demarrer",
+    "test:docker:tester": "bash scripts/tests-docker.sh tester",
+    "test:docker:nettoyer": "bash scripts/tests-docker.sh nettoyer"
   }
 }

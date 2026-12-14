@@ -82,18 +82,28 @@ Le serveur de développement du client relaie `/api` vers `http://localhost:3000
 ./devpilot-verify.sh
 ```
 
-Ce script prépare MongoDB pour les tests d'intégration, installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans de vrais navigateurs (Chromium, Firefox, WebKit) et, si le démon Docker est joignable, construit et vérifie l'environnement `docker-compose.devpilot.yml`. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
+Ce script prépare MongoDB pour les tests d'intégration, installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans de vrais navigateurs (Chromium, Firefox, WebKit) et, si le démon Docker est joignable, construit et vérifie l'environnement `docker-compose.devpilot.yml`. Il s'arrête en erreur au moindre échec. GitHub Actions (`.github/workflows/ci.yml`) exécute à chaque envoi de code la suite Vitest dans les conteneurs de test (job `tests`, voir ci-dessous), le build et les tests navigateurs (job `e2e`), avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
 
 ### Tests dans des conteneurs (une seule commande)
 
-Sur un clone neuf, avec seulement Docker (et Docker Compose) :
+Sur un clone neuf, avec Docker (et Docker Compose) et bash :
 
 ```bash
 cp .env.example .env
-docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
-# ou, avec npm à la racine du dépôt :
 npm run test:docker
+# sans npm : bash scripts/tests-docker.sh
 ```
+
+La commande enchaîne quatre étapes, aussi lançables séparément (ce sont exactement celles de la CI) :
+
+| Étape | Commande | En cas d'échec |
+| --- | --- | --- |
+| Construction des images | `npm run test:docker:construire` (`mongo` téléchargée, puis `api`, `front`, `tests` construites une à une) | « Échec de construction de l'image <service> » |
+| Démarrage | `npm run test:docker:demarrer` (`docker compose up --detach --wait mongo api front` : attend leurs contrôles de santé) | `scripts/diagnostic-conteneurs.sh` affiche `docker compose ps`, puis pour chaque conteneur en cause « Conteneur en échec : <service> (état, santé) » et ses 50 dernières lignes de logs |
+| Tests | `npm run test:docker:tester` (`docker compose run --rm -T tests` : suite Vitest) | « Échec des tests Vitest (code n) », code de sortie non nul |
+| Nettoyage | `npm run test:docker:nettoyer` (`docker compose down -v --remove-orphans`) | toujours exécuté par `npm run test:docker`, même après un échec |
+
+Sous GitHub Actions, ces messages apparaissent aussi en annotation d'erreur dans le résumé du job.
 
 `docker-compose.test.yml` construit et démarre, dans cet ordre :
 
@@ -104,9 +114,9 @@ npm run test:docker
 | `front` | `client/Dockerfile` (build Vite puis nginx) | l'accueil est servi |
 | `tests` | `tests/Dockerfile` (Node 22, Debian) | — lance `tests/lancer-tests.sh` |
 
-Chaque service attend que le précédent soit sain (`depends_on: condition: service_healthy`). Le service `tests` exécute toute la suite Vitest du serveur puis du client : les tests d'intégration MongoDB tournent sur ce MongoDB 8 (obligatoires, version de production exigée) et `server/test/conteneurs.integration.test.js` vérifie l'API démarrée (santé, progression écrite puis relue), l'interface construite et le relais `/api/` de nginx. La commande renvoie le code de sortie du service `tests` : `0` si tous les tests passent, un autre code sinon. Aucun port n'est publié (pas de conflit avec la machine ni entre services : MongoDB 27017, API `PORT` = 3000, front 8080). Les conteneurs restent arrêtés après coup : `npm run test:docker:nettoyer` (`docker compose -f docker-compose.test.yml down -v --remove-orphans`) les supprime.
+Chaque service attend que le précédent soit sain (`depends_on: condition: service_healthy`). Le service `tests` exécute toute la suite Vitest du serveur puis du client : les tests d'intégration MongoDB tournent sur ce MongoDB 8 (obligatoires, version de production exigée) et `server/test/conteneurs.integration.test.js` vérifie l'API démarrée (santé, progression écrite puis relue), l'interface construite et le relais `/api/` de nginx. La commande renvoie le code de sortie des tests : `0` si tous les tests passent, un autre code sinon. Aucun port n'est publié (pas de conflit avec la machine ni entre services : MongoDB 27017, API `PORT` = 3000, front 8080). Conteneurs, réseau et volumes sont supprimés à la fin.
 
-Variables lues (toutes dans `.env.example`) : `PORT`, `MONGODB_URI` (défaut `mongodb://mongo:27017/maths-en-jouant`), `BASE_HREF`, `MONGODB_URI_TEST` (défaut `mongodb://mongo:27017/maths-en-jouant-test`). `MONGO_AUTH_OBLIGATOIRE` est fixé à `0` pour l'API de test (base jetable sans compte), quelle que soit la valeur du `.env`. Le job CI `docker-test` exécute exactement cette commande.
+Variables lues (toutes dans `.env.example`) : `PORT`, `MONGODB_URI` (défaut `mongodb://mongo:27017/maths-en-jouant`), `BASE_HREF`, `MONGODB_URI_TEST` (défaut `mongodb://mongo:27017/maths-en-jouant-test`). `MONGO_AUTH_OBLIGATOIRE` est fixé à `0` pour l'API de test (base jetable sans compte), quelle que soit la valeur du `.env`. Le job CI `tests` exécute exactement ces étapes, avec le seul `.env.example` copié en `.env` (aucun secret, aucune variable propre à la CI).
 
 ### Tests dans de vrais navigateurs
 
@@ -141,7 +151,7 @@ Il affiche des lignes `export` à évaluer (`eval "$(./scripts/preparer-navigate
 
 | Variable | Rôle |
 | --- | --- |
-| `MONGODB_URI_TEST` | base à utiliser (la CI fournit un service `mongo:8`) ; la base de test créée est supprimée à la fin |
+| `MONGODB_URI_TEST` | base à utiliser (fixée par `docker-compose.test.yml` : son `mongo:8`, utilisé par la CI) ; la base de test créée est supprimée à la fin |
 | `MONGO_OBLIGATOIRE` | `1` : échec si MongoDB ne peut pas être lancé (sinon tests sautés avec avertissement) |
 | `MONGO_VERSION_OBLIGATOIRE` | `1` : échec si la version majeure testée n'est pas celle de la production (`FROM mongo:8` de `mongo/Dockerfile`) ; activé en CI |
 | `URL_API_TEST`, `URL_FRONT_TEST` | API et interface démarrées à vérifier (`server/test/conteneurs.integration.test.js` ; fixées par `docker-compose.test.yml`, vides ailleurs : test sauté) |

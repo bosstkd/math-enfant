@@ -5,41 +5,43 @@ on:
   pull_request:
 
 jobs:
+  # Suite Vitest (serveur + client) dans les conteneurs de docker-compose.test.yml (mongo:8 → api → front → tests),
+  # avec exactement les commandes du poste local (npm run test:docker:*) et le seul .env.example copié en .env.
+  # Chaque étape échoue avec un message clair ; les conteneurs sont toujours supprimés à la fin.
   tests:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        module: [client, server]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configuration (.env.example copié en .env)
+        run: cp .env.example .env
+      - name: Construction des images
+        run: npm run test:docker:construire
+      - name: Démarrage
+        run: npm run test:docker:demarrer
+      - name: Tests
+        run: npm run test:docker:tester
+      - name: Nettoyage
+        if: always()
+        run: npm run test:docker:nettoyer
+
+  # Tests dans de vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS) :
+  # tailles mesurées à 360 et 768 px, parcours complet, sur les trois moteurs (API simulée, sans base).
+  e2e:
+    runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ${{ matrix.module }}
-    # Vraie base MongoDB pour server/test/mongo.integration.test.js (obligatoire en CI : jamais sauté).
-    services:
-      mongo:
-        image: mongo:8
-        ports:
-          - 27017:27017
+        working-directory: client
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: ${{ matrix.module }}/package-lock.json
+          cache-dependency-path: client/package-lock.json
       - run: npm ci
-      - run: npm test
-        env:
-          MONGODB_URI_TEST: ${{ matrix.module == 'server' && 'mongodb://127.0.0.1:27017/maths-en-jouant-test' || '' }}
-          MONGO_OBLIGATOIRE: ${{ matrix.module == 'server' && '1' || '0' }}
-          MONGO_VERSION_OBLIGATOIRE: ${{ matrix.module == 'server' && '1' || '0' }}
-      - if: matrix.module == 'client'
-        run: npm run build
-      # Tests dans de vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS) :
-      # tailles mesurées à 360 et 768 px, parcours complet, sur les trois moteurs.
-      - if: matrix.module == 'client'
-        run: npx playwright install --with-deps chromium firefox webkit
-      - if: matrix.module == 'client'
-        run: npm run test:e2e
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:e2e
         env:
           E2E_NAVIGATEURS: chromium,firefox,webkit
 
@@ -61,23 +63,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Construction et démarrage de docker-compose.devpilot.yml
         run: bash scripts/verifier-compose-devpilot.sh
-
-  # Suite Vitest conteneurisée en une commande sur un clone neuf : mongo:8 (healthcheck) → api → front → tests ;
-  # code de sortie = celui du service « tests ».
-  docker-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Tests dans les conteneurs (docker-compose.test.yml)
-        run: |
-          cp .env.example .env
-          npm run test:docker
-      - name: Nettoyage
-        if: always()
-        run: npm run test:docker:nettoyer
 
   secrets:
     runs-on: ubuntu-latest

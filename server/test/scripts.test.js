@@ -344,12 +344,12 @@ describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)', () 
     expect(r.status).not.toBe(0);
   });
 
-  it('utilisé par devpilot-verify.sh, et la CI fournit une vraie base MongoDB obligatoire', () => {
+  it('utilisé par devpilot-verify.sh ; la CI teste sur le MongoDB obligatoire de docker-compose.test.yml', () => {
     expect(lire('devpilot-verify.sh')).toContain('./scripts/preparer-mongodb.sh');
-    const ci = lire('.github/workflows/ci.yml');
-    expect(ci).toMatch(/image: mongo:8/);
-    expect(ci).toContain('MONGODB_URI_TEST');
-    expect(ci).toMatch(/MONGO_OBLIGATOIRE: .*'1'/);
+    expect(lire('.github/workflows/ci.yml')).toContain('npm run test:docker:tester');
+    const compose = lire('docker-compose.test.yml');
+    expect(compose).toMatch(/image: mongo:8/);
+    expect(compose).toMatch(/MONGO_OBLIGATOIRE: "1"/);
   });
 });
 
@@ -646,5 +646,151 @@ describe('devpilot-verify.sh : Docker vérifié dès qu’il est disponible', ()
     expect(verif).toMatch(/elif docker info >\/dev\/null 2>&1 && docker compose version >\/dev\/null 2>&1; then\n\s*\.\/scripts\/verifier-compose-devpilot\.sh/);
     expect(verif).toMatch(/DOCKER_OBLIGATOIRE:-0\}" = 1/);
     expect(verif).toMatch(/DOCKER_VERIFICATION:-1\}" = 0/);
+  });
+});
+
+// Docker simulé pour les tests conteneurisés : chaque sous-commande Compose répond selon des variables d'environnement.
+const dockerTests = `etape=""
+for a in "$@"; do case "$a" in pull|build|up|run|down|ps|logs|config) etape=$a; break ;; esac; done
+service="\${@: -1}"
+case "$etape" in
+  pull) exit \${PULL_CODE:-0} ;;
+  build) [ "$service" = "\${BUILD_ECHEC:-}" ] && { echo "erreur de build $service" >&2; exit 1; }; exit 0 ;;
+  up) exit \${UP_CODE:-0} ;;
+  run) echo "sortie vitest"; exit \${RUN_CODE:-0} ;;
+  down) exit 0 ;;
+  config) printf 'mongo\\napi\\nfront\\ntests\\n' ;;
+  ps)
+    case "$*" in
+      *--format*)
+        v="ETAT_$(echo "$service" | tr a-z A-Z)"; etat="\${!v-running healthy}"
+        [ "$etat" = absent ] || echo "$etat" ;;
+      *) echo "NAME STATUS" ;;
+    esac ;;
+  logs) echo "journal de $service" ;;
+esac`;
+
+describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes commandes en local et en CI)', () => {
+  function lancer(args, env = {}) {
+    const sim = simuler({ docker: dockerTests });
+    const r = executer('scripts/tests-docker.sh', args, { bin: sim.bin, cwd: dossierTemporaire(), env });
+    return { r, appels: sim.appels() };
+  }
+  const F = 'docker compose -f docker-compose.test.yml';
+
+  it('construire : mongo téléchargé puis chaque image construite séparément', () => {
+    const { r, appels } = lancer(['construire']);
+    expect(r.status, r.stderr).toBe(0);
+    expect(appels).toEqual([`${F} pull mongo`, `${F} build api`, `${F} build front`, `${F} build tests`]);
+  });
+
+  it.each(['api', 'front', 'tests'])('construire : échec de %s nommé, arrêt immédiat', (service) => {
+    const { r, appels } = lancer(['construire'], { BUILD_ECHEC: service });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`Échec de construction de l'image ${service}`);
+    expect(appels.at(-1)).toBe(`${F} build ${service}`);
+  });
+
+  it('construire : image mongo introuvable nommée', () => {
+    const { r } = lancer(['construire'], { PULL_CODE: '1' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("Échec de construction de l'image mongo");
+  });
+
+  it('annotation GitHub Actions uniquement sous GitHub Actions', () => {
+    expect(lancer(['construire'], { BUILD_ECHEC: 'api' }).r.stdout).not.toContain('::error');
+    const { r } = lancer(['construire'], { BUILD_ECHEC: 'api', GITHUB_ACTIONS: 'true' });
+    expect(r.stdout).toContain("::error title=Tests Docker::Échec de construction de l'image api");
+  });
+
+  it('demarrer : attend la santé de mongo, api et front (--wait)', () => {
+    const { r, appels } = lancer(['demarrer']);
+    expect(r.status, r.stderr).toBe(0);
+    expect(appels).toEqual([`${F} up --detach --wait mongo api front`]);
+  });
+
+  it('demarrer en échec : conteneur en cause nommé avec ses 50 dernières lignes de logs', () => {
+    const { r, appels } = lancer(['demarrer'], { UP_CODE: '1', ETAT_API: 'running unhealthy', ETAT_FRONT: 'created' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Conteneur en échec : api (état : running, santé : unhealthy)');
+    expect(r.stderr).toContain('Échec du démarrage des conteneurs');
+    expect(r.stdout).toContain('journal de api');
+    expect(appels).toContain(`${F} logs --no-color --tail 50 api`);
+    expect(appels).toContain(`${F} ps --all`);
+    // mongo sain, front jamais lancé (attend api) : pas mis en cause
+    expect(appels.filter((a) => a.includes(' logs '))).toEqual([`${F} logs --no-color --tail 50 api`]);
+    expect(r.stdout).toContain('Service front : non démarré (attend ses dépendances)');
+  });
+
+  it('tester : code des tests Vitest transmis', () => {
+    const ok = lancer(['tester']);
+    expect(ok.r.status).toBe(0);
+    expect(ok.appels).toEqual([`${F} run --rm -T tests`]);
+    const ko = lancer(['tester'], { RUN_CODE: '3' });
+    expect(ko.r.status).toBe(1);
+    expect(ko.r.stderr).toContain('Échec des tests Vitest (code 3)');
+  });
+
+  it('nettoyer : docker compose down -v', () => {
+    const { r, appels } = lancer(['nettoyer']);
+    expect(r.status).toBe(0);
+    expect(appels).toEqual([`${F} down -v --remove-orphans`]);
+  });
+
+  it('tout (npm run test:docker) : les quatre étapes, nettoyage même après un échec', () => {
+    const ok = lancer([]);
+    expect(ok.r.status, ok.r.stderr).toBe(0);
+    expect(ok.appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    for (const env of [{ BUILD_ECHEC: 'front' }, { UP_CODE: '1', ETAT_MONGO: 'exited' }, { RUN_CODE: '1' }]) {
+      const ko = lancer([], env);
+      expect(ko.r.status, JSON.stringify(env)).toBe(1);
+      expect(ko.appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
+    }
+  });
+
+  it('refuse une étape inconnue', () => {
+    expect(lancer(['deployer']).r.status).toBe(2);
+  });
+});
+
+describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', () => {
+  function diagnostiquer(args, env = {}) {
+    const sim = simuler({ docker: dockerTests });
+    const r = executer('scripts/diagnostic-conteneurs.sh', args, { bin: sim.bin, cwd: dossierTemporaire(), env });
+    return { r, appels: sim.appels() };
+  }
+
+  it('tous sains : aucun service en échec, code 0', () => {
+    const { r, appels } = diagnostiquer(['docker-compose.test.yml', 'mongo', 'api']);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('Aucun conteneur en échec identifié.');
+    expect(appels.some((a) => a.includes(' logs '))).toBe(false);
+  });
+
+  it.each([
+    ['exited', 'état : exited'],
+    ['restarting', 'état : restarting'],
+    ['running starting', 'santé : starting'],
+    ['absent', 'état : absent'],
+  ])('mongo « %s » : nommé, logs affichés, code 1', (etat, attendu) => {
+    const { r, appels } = diagnostiquer(['docker-compose.test.yml', 'mongo', 'api'], { ETAT_MONGO: etat, ETAT_API: 'created' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Conteneur en échec : mongo');
+    expect(r.stderr).toContain(attendu);
+    expect(r.stderr).toContain('Services en échec : mongo');
+    expect(r.stdout).toContain('mongo : 50 dernières lignes de logs');
+    expect(appels).toContain('docker compose -f docker-compose.test.yml logs --no-color --tail 50 mongo');
+  });
+
+  it('sans service indiqué : tous les services du fichier ; service sans healthcheck en marche = prêt', () => {
+    const { r, appels } = diagnostiquer(['docker-compose.test.yml'], { ETAT_TESTS: 'running', ETAT_FRONT: 'exited' });
+    expect(r.status).toBe(1);
+    expect(appels).toContain('docker compose -f docker-compose.test.yml config --services');
+    expect(r.stderr).toContain('Services en échec : front');
+  });
+
+  it('annotation GitHub Actions du conteneur en cause', () => {
+    const { r } = diagnostiquer(['docker-compose.test.yml', 'api'], { ETAT_API: 'exited', GITHUB_ACTIONS: 'true' });
+    expect(r.stdout).toContain('::error title=Démarrage::Conteneur en échec : api (état : exited)');
   });
 });

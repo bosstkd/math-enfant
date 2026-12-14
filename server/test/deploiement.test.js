@@ -180,12 +180,10 @@ describe('Version de MongoDB alignée sur la production', () => {
     expect(majeureImage('mongo:latest')).toBeNull();
   });
 
-  it('le service MongoDB de la CI utilise la même majeure', () => {
+  it('la CI n’a aucun MongoDB propre : seulement celui de docker-compose.test.yml (même majeure)', () => {
     const ci = parse(lire('.github/workflows/ci.yml'));
-    const services = Object.values(ci.jobs).flatMap((j) => Object.values(j.services ?? {}));
-    expect(services.length).toBeGreaterThan(0);
-    for (const s of services) expect(majeureImage(s.image)).toBe(majeureMongoProduction());
-    expect(lire('.github/workflows/ci.yml')).toMatch(/MONGO_VERSION_OBLIGATOIRE: \$\{\{ matrix\.module == 'server' && '1'/);
+    for (const [nom, job] of Object.entries(ci.jobs)) expect(job.services, nom).toBeUndefined();
+    expect(majeureImage(parse(lire('docker-compose.test.yml')).services.mongo.image)).toBe(majeureMongoProduction());
   });
 
   it('tests locaux (processeur avec AVX) : mongod temporaire par défaut de la même majeure', async () => {
@@ -257,7 +255,6 @@ describe('Images Docker rejouées sans Docker (disposition des fichiers)', () =>
 describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', () => {
   const contenu = lire('docker-compose.test.yml');
   const { services, volumes } = parse(contenu);
-  const COMMANDE = 'docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests';
 
   it('décrit les services mongo, api, front et tests', () => {
     expect(Object.keys(services).sort()).toEqual(['api', 'front', 'mongo', 'tests']);
@@ -333,18 +330,45 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     }
   });
 
-  it('script npm « test:docker » à la racine = la commande unique', () => {
+  it('scripts npm à la racine : une commande par étape, toutes via scripts/tests-docker.sh', () => {
     const paquet = JSON.parse(lire('package.json'));
-    expect(paquet.scripts['test:docker']).toBe(COMMANDE);
     expect(paquet.dependencies).toBeUndefined();
-    expect(contenu).toContain(COMMANDE);
+    expect(paquet.scripts['test:docker']).toBe('bash scripts/tests-docker.sh');
+    for (const etape of ['construire', 'demarrer', 'tester', 'nettoyer']) {
+      expect(paquet.scripts[`test:docker:${etape}`]).toBe(`bash scripts/tests-docker.sh ${etape}`);
+    }
+    expect(contenu).toContain('npm run test:docker');
   });
 
-  it('job CI « docker-test » : lance la commande unique', () => {
+  it('scripts/tests-docker.sh : listes d’images et de services conformes au fichier', () => {
+    const script = lire('scripts/tests-docker.sh');
+    const liste = (nom) => new RegExp(`^${nom}=\\(([^)]*)\\)$`, 'm').exec(script)[1].split(' ');
+    expect(script).toContain('FICHIER=docker-compose.test.yml');
+    const telechargees = Object.keys(services).filter((n) => services[n].image && !services[n].build);
+    const construites = Object.keys(services).filter((n) => services[n].build);
+    expect(liste('IMAGES_TELECHARGEES')).toEqual(telechargees);
+    expect(liste('IMAGES_CONSTRUITES')).toEqual(construites);
+    // Tous les services attendus par « tests » sont démarrés et attendus avant lui.
+    expect(liste('SERVICES_DEMARRES')).toEqual(Object.keys(services.tests.depends_on));
+  });
+
+  it('job CI « tests » : construction, démarrage, tests, puis nettoyage toujours exécuté', () => {
     const ci = parse(lire('.github/workflows/ci.yml'));
-    const etapes = ci.jobs['docker-test'].steps.map((e) => e.run ?? '').join('\n');
-    expect(etapes).toContain('cp .env.example .env');
-    expect(etapes).toContain('npm run test:docker');
+    const job = ci.jobs.tests;
+    expect(job.strategy).toBeUndefined();
+    expect(job.env).toBeUndefined();
+    expect(job.services).toBeUndefined();
+    const etapes = job.steps.filter((e) => e.name).map((e) => [e.name, e.run, e.if, e.env]);
+    expect(etapes).toEqual([
+      ['Configuration (.env.example copié en .env)', 'cp .env.example .env', undefined, undefined],
+      ['Construction des images', 'npm run test:docker:construire', undefined, undefined],
+      ['Démarrage', 'npm run test:docker:demarrer', undefined, undefined],
+      ['Tests', 'npm run test:docker:tester', undefined, undefined],
+      ['Nettoyage', 'npm run test:docker:nettoyer', 'always()', undefined],
+    ]);
+    // Aucune autre configuration ni secret dans les jobs de tests
+    expect(JSON.stringify(job)).not.toMatch(/secrets\./);
+    expect(JSON.stringify(ci.jobs.e2e)).not.toMatch(/secrets\./);
   });
 });
 

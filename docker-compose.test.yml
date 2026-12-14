@@ -1,11 +1,11 @@
 # Suite de tests conteneurisée, en une seule commande (sur un clone neuf, après « cp .env.example .env ») :
-#   docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
-#   (ou : npm run test:docker)
+#   npm run test:docker   (scripts/tests-docker.sh : construction, démarrage avec attente de santé, tests, nettoyage)
+#   Étapes séparées, mêmes commandes en CI : npm run test:docker:construire|demarrer|tester|nettoyer
 # Démarrage ordonné : mongo (mongo:8) prêt (ping) → api prête (/api/sante, base connectée) → front construit et
 # servi → tests (toute la suite Vitest, server/ puis client/, contre ce MongoDB 8 et cette API).
 # Code de sortie = celui du service « tests » : 0 si tous les tests passent, différent de 0 sinon.
 # Base jetable sans authentification, jamais publiée : aucun port publié, aucun secret. Aucun volume (données
-# perdues avec les conteneurs : « docker compose -f docker-compose.test.yml down -v » après coup).
+# perdues avec les conteneurs : « npm run test:docker:nettoyer » = docker compose … down -v).
 services:
   mongo:
     image: mongo:8
