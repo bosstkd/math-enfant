@@ -246,6 +246,9 @@ mkdir -p "$(dirname "$sortie_preuve")"
   echo "remplacé par « ~ »). Pièce jointe de la preuve #209 ([wsl2-redeploiement.md](wsl2-redeploiement.md)). Commande"
   echo "unique de test : \`./scripts/tests-conteneurs.sh\` (projet \`$PROJET\`, image \`$IMAGE_MONGO\`)."
   echo
+  echo "Validation de la story #218 : par la preuve de mise en service ([mise-en-service/README.md](mise-en-service/README.md)),"
+  echo "qui relève une seule fois la version du serveur MongoDB sur le poste ; aucun second relevé n'est exigé ici."
+  echo
   echo "## Critères"
   echo
   echo "| Critère | Résultat |"

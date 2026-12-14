@@ -10,6 +10,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Démarrage avec contrôles préalables non constaté sur le poste WSL2 | Story #221 | Avant de clore #221 |
 | Ouverte | Compose applicatif résilient et cloisonné non constaté avec le vrai Docker | Story #222 | Avant de clore #222 |
 | Ouverte | Volumes d'une installation antérieure au projet fixe non repris automatiquement | Story #222 | Avant la prochaine mise à jour d'un poste déjà installé |
+| Ouverte | Mise en service réelle non constatée sur le poste WSL2 | Story #223 | Avant de clore #223, #218 et #222 |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -27,6 +28,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Réduit (story #225)** : le script et le cas `attente-mongo` ne sont plus testés seulement avec un `docker` simulé. La CI les rejoue avec le vrai Docker du runner Linux à chaque passage : job `preuve-mongodb-44` (script complet, fichier produit en artefact `preuve-mongodb-44`) et job `echecs-forces` (`attente-mongo` fait désormais partie des cas par défaut et de la relecture `--verifier`). Le point d'entrée qui suspend `mongod` dans ce cas est en outre exécuté pour de vrai sous `sh` par `server/test/scripts.test.js`.
 - **Risque restant** : un comportement propre à Docker Desktop sous WSL2 (état, délai) ne serait découvert qu'au lancement sur le poste.
 - **Fermeture** : lancer `./scripts/preuve-mongodb-44.sh` sur le poste WSL2 du décideur et versionner le fichier au statut CONFORME (sinon corriger le critère signalé).
+- **Validation de #218 (story #223)** : #218 est validée en renvoyant à la preuve de mise en service (`docs/preuves/mise-en-service/README.md`), qui relève une seule fois `db.version()` sur le poste ; aucun second relevé de la version n'est fait.
 
 ## Démarrage avec contrôles préalables non constaté sur le poste WSL2
 
@@ -46,13 +48,20 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Risque** : sur un poste déjà installé, les progrès enregistrés côté serveur semblent perdus (le navigateur de l'enfant garde sa copie locale et la renvoie).
 - **Fermeture** : reprise manuelle documentée (`docs/02-installation.md` : `mongodump` sur l'ancien projet, `mongorestore` sur le nouveau), ou script de reprise si plusieurs postes sont concernés.
 
+## Mise en service réelle non constatée sur le poste WSL2
+
+- **Constat** : `docs/preuves/mise-en-service/README.md` est « EN ATTENTE ». La story #223 exige des relevés sur la machine de l'équipe (vrai Docker, redémarrage de Docker, `wsl --shutdown`) que l'environnement de développement ne permet pas ; aucune sortie n'est inventée. Les prérequis présents dans l'historique (#215, #216, #217, #219) sont vérifiés par le script, mais « l'exécution bloquante arrêtée » n'est constatable que sur le poste (aucun processus Compose ni conteneur des projets de test/DevPilot en cours).
+- **En place** : `./scripts/preuve-mise-en-service.sh initial|apres-docker|apres-wsl|rediger`, testé avec Docker, curl, Playwright, gitleaks et `./demarrer-app.sh` simulés dans un dépôt Git factice (`server/test/preuveMiseEnService.test.js`).
+- **Risque restant** : retour réel des conteneurs après redémarrage de Docker Desktop et après `wsl --shutdown` (politique `restart: unless-stopped`), libellé réel de `docker compose port mongo 27017` sur un port non publié.
+- **Fermeture** : lancer les trois phases sur le poste, versionner `docs/preuves/mise-en-service/` au statut CONFORME ; fermer alors aussi #218 (renvoi à cette preuve) et la dette « Compose applicatif résilient et cloisonné non constaté avec le vrai Docker ».
+
 ## Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite
 
 - **Constat** : `docs/preuves/demarrage-wsl2-mongo44.md` est « EN ATTENTE ». Les critères de la story #219 qui exigent le poste du décideur (journal brut de l'échec actuel, `grep -c avx /proc/cpuinfo`, cause confirmée, `docker compose ps` « healthy », capture de l'accueil, exercice joué par `apiReelle.e2e.js` avec `E2E_URL`, progression relue par `mongo --eval`) ne peuvent pas être produits sans Docker ; aucune sortie n'est inventée.
 - **En place** : `./scripts/demarrer-dev.sh` (une commande, pré-vérification en lecture seule du volume), `mongo/sonder-volume.sh`, `./scripts/preuve-demarrage-wsl2.sh` (produit le fichier et la capture), testés avec des commandes simulées (`server/test/demarrageDev.test.js`).
 - **Réduit (story #226)** : la sonde ne dépend plus du code de sortie de `mongod` et son comportement réel est rejoué en CI sur un vrai volume de la version 8 de MongoDB (job `sonde-volume`, voir les dettes fermées ci-dessous).
 - **Risque restant** : un comportement propre à Docker Desktop sous WSL2 et au volume réel du poste (créé avant la story #215) ne serait découvert qu'au lancement sur le poste.
-- **Fermeture** : lancer `./scripts/preuve-demarrage-wsl2.sh` (avec `--remise-a-zero` si le volume est incompatible) sur le poste WSL2 du décideur, versionner le fichier et la capture au statut CONFORME, puis fermer #218 comme fusionnée dans #219.
+- **Fermeture** : lancer `./scripts/preuve-demarrage-wsl2.sh` (avec `--remise-a-zero` si le volume est incompatible) sur le poste WSL2 du décideur, versionner le fichier et la capture au statut CONFORME ; #218 est validée par la preuve de mise en service (story #223).
 
 ## Dettes fermées par la story #220
 

@@ -122,7 +122,7 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #225 : trois dettes fermées (retirées du tableau), deux restent ouvertes avec leur garde-fou / réduction.
-  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221) et les dettes #222 restent ouvertes', () => {
+  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221) et les dettes #222 et #223 restent ouvertes', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const ouvertes = registre.split('\n').filter((l) => l.startsWith('| Ouverte |')).map((l) => l.split(' | ')[1]);
     expect(ouvertes).toEqual([
@@ -132,6 +132,7 @@ describe('Registre de la dette technique', () => {
       'Démarrage avec contrôles préalables non constaté sur le poste WSL2',
       'Compose applicatif résilient et cloisonné non constaté avec le vrai Docker',
       "Volumes d'une installation antérieure au projet fixe non repris automatiquement",
+      'Mise en service réelle non constatée sur le poste WSL2',
     ]);
     const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #225'));
     for (const titre of ['Service `mongo-compat` redondant', 'Liste tenue à la main des opérateurs des versions 5.0+ de MongoDB', 'Contrôle de santé espacé dans le cas `attente-mongo`']) {
@@ -142,7 +143,7 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #226 : sonde du volume et SC2015 fermées ; la preuve du démarrage WSL2 reste EN ATTENTE (poste du décideur),
-  // avec sa condition de fermeture (#218 à fermer comme fusionnée dans #219).
+  // avec sa condition de fermeture (#218 validée par la preuve de mise en service, story #223).
   it('story #226 : deux dettes fermées, preuve du démarrage WSL2 toujours en attente', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #226'), registre.indexOf('## Dettes fermées par la story #225'));
@@ -150,7 +151,7 @@ describe('Registre de la dette technique', () => {
       expect(fermees, titre).toContain(`**${titre}**`);
     }
     expect(fermees).toContain('sonde-volume');
-    expect(registre).toMatch(/fermer #218 comme fusionnée dans #219/);
+    expect(registre).toMatch(/#218 est validée en renvoyant à la preuve de mise en service/);
     expect(readFileSync(join(racine, 'docs/preuves/demarrage-wsl2-mongo44.md'), 'utf8')).toMatch(/EN ATTENTE/);
   });
 });

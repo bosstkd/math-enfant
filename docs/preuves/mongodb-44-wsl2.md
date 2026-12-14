@@ -6,6 +6,10 @@ Cette preuve n'a pas encore été produite : elle exige le vrai Docker du poste 
 l'environnement de développement automatisé. Aucune sortie n'est inventée ici. Elle est la pièce jointe de la preuve
 #209 ([wsl2-redeploiement.md](wsl2-redeploiement.md)).
 
+Validation de la story #218 : par la preuve de mise en service ([mise-en-service/README.md](mise-en-service/README.md)),
+qui relève une seule fois la version du serveur MongoDB (`db.version()` = 4.4.29) sur le poste ; aucun second relevé
+n'est exigé ici.
+
 ## Produire la preuve
 
 Sur le poste, dans l'espace Linux de WSL (dépôt cloné sous `~/`, pas sous `/mnt/c`), Docker Desktop démarré avec

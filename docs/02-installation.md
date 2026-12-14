@@ -342,6 +342,24 @@ Le script fait `docker compose down -v --remove-orphans` des projets `lmej-test`
 
 Variables : `SORTIE_PREUVE` (fichier écrit), `DOSSIER_CLONE` (défaut `$HOME`). Codes : 0 tous critères conformes, 1 au moins un non conforme, 3 Docker inutilisable (rien n'est écrit). Le cas `attente-mongo` se lance aussi seul ; il fait partie des cas par défaut et de `--verifier` (donc du job CI `echecs-forces`, vrai Docker). Le job CI `preuve-mongodb-44` rejoue tout ce script avec le Docker du runner (Linux, pas WSL2) et garde le fichier produit en artefact `preuve-mongodb-44` : il ne remplace pas la preuve versionnée du poste WSL2.
 
+### Preuve de mise en service sur le poste WSL2
+
+Preuve datée, sur la machine de l'équipe, que l'application complète tourne et revient seule après un redémarrage. Le poste redémarrant entre deux relevés, elle se fait en trois commandes, depuis le dépôt cloné sous `~/`, sans modification locale :
+
+```bash
+./scripts/preuve-mise-en-service.sh initial
+# Docker Desktop : « Restart », sans relancer l'application
+./scripts/preuve-mise-en-service.sh apres-docker
+# PowerShell : wsl --shutdown, puis rouvrir WSL, sans relancer l'application
+./scripts/preuve-mise-en-service.sh apres-wsl
+```
+
+- `initial` refuse de démarrer (code 4, rien lancé) si les stories #215, #216, #217 et #219 ne sont pas dans l'historique, si un processus Compose tourne ou si des conteneurs des projets `lmej-test`, `lmej-e2e`, `les-maths-en-jouant`, `maths-clone` ou `lmej-sonde` sont en cours (exécution bloquante). Il lance ensuite `./demarrer-app.sh`, puis relève `/proc/cpuinfo` filtré sur AVX, `docker version`, `docker compose version`, `db.version()` (4.4.29 attendu ; ce relevé unique valide aussi la story #218), `docker compose ps` (mongo, api, web = nginx « healthy »), `curl -i` de `/api/sante` et de l'accueil (200), la capture de l'accueil, `client/e2e/apiReelle.e2e.js` avec `E2E_URL` sur l'accueil réel (Chromium, `E2E_NAVIGATEURS` pour d'autres), `docker compose port mongo 27017` (vide) et `ss -ltn` (sans 27017).
+- `apres-docker` et `apres-wsl` ne démarrent rien : ils attendent la santé (`DELAI_SANTE`, 300 s), relèvent `docker compose ps`, les codes HTTP et les dates de démarrage des conteneurs, horodatés. Conformes seulement si les conteneurs ont redémarré après le relevé précédent, si `./demarrer-app.sh` n'a pas été relancé (journal `journaux/demarrage-app.log` inchangé) et, pour `apres-wsl`, si le noyau WSL a redémarré (`btime` de `/proc/stat`).
+- Chaque relevé note le hash du commit testé et exige un arbre propre hors du dossier de preuves ; il est refusé (rien copié) si le mot de passe MongoDB apparaît dans les sorties. `docs/preuves/mise-en-service/README.md` est réécrit à chaque phase (statut `EN COURS`, `CONFORME` ou `NON CONFORME`, tableau des critères) après `./scripts/gitleaks.sh --fichiers` sur le dossier. `./scripts/preuve-mise-en-service.sh rediger` le réécrit seul. Il ne reste qu'à versionner le dossier.
+
+Codes : 0 conforme, 1 critère non conforme ou secret trouvé, 2 usage ou phase précédente absente, 3 Docker inutilisable, 4 prérequis non remplis.
+
 ### Constat de la commande du bouton DevPilot
 
 Les scripts ci-dessus rejouent `docker compose -p les-maths-en-jouant -f docker-compose.devpilot.yml up -d --build`. Pour vérifier que c'est bien la commande du bouton « Tester l'application » : cliquer sur le bouton, puis, services démarrés :
