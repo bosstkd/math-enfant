@@ -26,7 +26,7 @@ source_depot=$(cd "${1:-$outils/..}" && pwd)
 PROJET=lmej-test
 FICHIER=docker-compose.test.yml
 FILTRE="label=com.docker.compose.project=$PROJET"
-IMAGE_MONGO=mongo:4.4.29
+IMAGE_MONGO=mongo:4.4.29@sha256:52c42cbab240b3c5b1748582cc13ef46d521ddacae002bbbda645cebed270ec0
 sortie_preuve=${SORTIE_PREUVE:-$source_depot/docs/preuves/mongodb-44-wsl2.md}
 
 travail=$(mktemp -d)

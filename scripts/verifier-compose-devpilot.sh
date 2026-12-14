@@ -28,6 +28,8 @@ if [ -n "${FICHIER_SURCHARGE:-}" ]; then fichiers+=(-f "$FICHIER_SURCHARGE"); fi
 # extrait de journal encodé sur la même annotation) : lisible sans jeton par l'API GitHub, donc relu par
 # scripts/constater-ci-main.sh, alors que les journaux complets des jobs exigent une authentification.
 en_ci() { [ "${GITHUB_ACTIONS:-}" = true ]; }
+# Extrait des journaux (15 lignes) pour l'annotation, en CI seulement ; jamais en échec.
+extrait_ci() { if en_ci; then dc logs --no-color --tail 15 "$@" 2>&1 || true; fi; }
 signaler() { # message [extrait]
   echo "ÉCHEC : $1" >&2
   if en_ci; then
@@ -46,7 +48,7 @@ fi
 
 dc() { docker compose -p "$projet" "${fichiers[@]}" "$@"; }
 journaux() { dc ps >&2 || true; dc logs --tail 80 >&2 || true; }
-echec() { signaler "$*" "$(en_ci && dc logs --no-color --tail 15 2>&1 || true)"; journaux; exit 1; }
+echec() { signaler "$*" "$(extrait_ci)"; journaux; exit 1; }
 
 pid_up=
 service_attendu=
@@ -103,7 +105,7 @@ trap 'interrompre TERM 143' TERM
 # Premier service non sain nommé, ses journaux affichés ; le nettoyage suit (a_la_sortie).
 echec_service() {
   service_attendu=
-  signaler "Le service $1 n'est pas en bonne santé ($2)." "$(en_ci && dc logs --no-color --tail 15 "$1" 2>&1 || true)"
+  signaler "Le service $1 n'est pas en bonne santé ($2)." "$(extrait_ci "$1")"
   journaux_service "$1"
   exit 1
 }

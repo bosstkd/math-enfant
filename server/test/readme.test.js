@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { referencesInterdites } from './referencesMongo.js';
-import { versionMongoProduction } from './versionMongo.js';
+import { versionImage, versionMongoProduction } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -125,7 +125,7 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
   });
 
   it('précise MongoDB 4.4.29, la version de docker-compose.test.yml', () => {
-    const version = /^mongo:([\d.]+)$/.exec(compose.services.mongo.image)?.[1];
+    const version = versionImage(compose.services.mongo.image);
     expect(version).toBe('4.4.29');
     expect(section).toContain(`MongoDB ${version}`);
     expect(section).toContain(`mongo:${version}`);
@@ -158,6 +158,27 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
   });
 });
 
+// Story #219 : démarrage en une commande, remise à zéro unique du seul volume de données (commandes exactes).
+describe('README.md : « Démarrer en développement »', () => {
+  const section = readme.split(/^## Démarrer en développement$/m)[1]?.split('\n## ')[0] ?? '';
+  const blocs = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].trim().split('\n'));
+
+  it('une commande, script existant et exécutable', () => {
+    expect(blocs[0]).toEqual(['./scripts/demarrer-dev.sh']);
+    expect(statSync(join(racine, 'scripts/demarrer-dev.sh')).mode & 0o111).not.toBe(0);
+  });
+
+  it('remise à zéro : quand (code 62, featureCompatibilityVersion), commandes du clone math-enfant, effacement annoncé', () => {
+    expect(section).toMatch(/Quand : seulement si[\s\S]*code 62[\s\S]*featureCompatibilityVersion/);
+    const dossier = /^cd (\S+)$/m.exec(readme)[1];
+    expect(blocs[1]).toEqual([`docker compose -p ${dossier} -f docker-compose.yml down`, `docker volume rm ${dossier}_donnees-mongo`, './scripts/demarrer-dev.sh']);
+    expect(section).toMatch(/efface les progressions enregistrées localement/);
+    expect(section).toMatch(/une seule fois/);
+    // Le volume nommé du README existe bien dans docker-compose.yml.
+    expect(Object.keys(parse(lire('docker-compose.yml')).volumes)).toContain('donnees-mongo');
+  });
+});
+
 // Story #217 : version unique, contrainte AVX, purge du volume, fin de vie, CI décrite ; ni ancienne image ni shell moderne.
 describe('README.md : « Version de MongoDB »', () => {
   const section = readme.split(/^## Version de MongoDB$/m)[1]?.split('\n## ')[0] ?? '';
@@ -175,6 +196,7 @@ describe('README.md : « Version de MongoDB »', () => {
 
   it('purge du volume (docker compose down -v) en cas d’échec dû à des données de la version 8, puis relance', () => {
     expect(section).toMatch(/version 8 de MongoDB[\s\S]*ne démarre pas/);
+    expect(section).toContain('./scripts/demarrer-dev.sh');
     expect(blocs[0]).toEqual(['docker compose down -v', 'docker compose up --build']);
     // Volumes réellement supprimés : ceux de docker-compose.yml.
     for (const volume of Object.keys(parse(lire('docker-compose.yml')).volumes)) expect(section).toContain(`\`${volume}\``);

@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { imageMongoProduction } from './versionMongo.js';
+import { imageMongoFigee, imageMongoProduction } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -113,7 +113,7 @@ exit \${CODE_MONGOD:-0}`;
   it('image mongo/ : mongo officiel + ce script en point d’entrée', () => {
     const dockerfile = lire('mongo/Dockerfile');
     expect(dockerfile).toMatch(new RegExp(`^FROM ${imageMongoProduction().replaceAll('.', '\\.')}$`, 'm'));
-    expect(imageMongoProduction()).toBe(['mongo', '4.4.29'].join(':'));
+    expect(imageMongoProduction()).toBe(imageMongoFigee());
     expect(dockerfile).toMatch(/^COPY mongo\/demarrer-mongo\.sh \/usr\/local\/bin\/demarrer-mongo\.sh$/m);
     expect(dockerfile).toMatch(/^ENTRYPOINT \["demarrer-mongo\.sh"\]$/m);
     expect(dockerfile).toMatch(/^CMD \["mongod"\]$/m);
@@ -536,7 +536,7 @@ esac`;
     const job = parse(lire('.github/workflows/ci.yml')).jobs['compose-devpilot'];
     const etapes = job.steps.map((e) => e.run).filter(Boolean);
     expect(etapes).toEqual([
-      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh',
+      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh',
       'bash scripts/verifier-compose-devpilot.sh',
       'bash scripts/forcer-panne-mongo-devpilot.sh',
     ]);
@@ -654,7 +654,7 @@ describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)'
   });
 
   it('même version que le FROM de mongo/Dockerfile', () => {
-    expect(lire('scripts/preparer-mongodb.sh')).toContain(`VERSION_MONGO=${imageMongoProduction().split(':')[1]}\n`);
+    expect(lire('scripts/preparer-mongodb.sh')).toContain(`VERSION_MONGO=${imageMongoProduction().split(':')[1].split('@')[0]}\n`);
   });
 
   it('libssl1.1 déjà installée : pas de téléchargement', () => {
@@ -681,7 +681,7 @@ describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)'
     expect(lire('devpilot-verify.sh')).toContain('./scripts/preparer-mongodb.sh');
     expect(lire('.github/workflows/ci.yml')).toContain('run: ./scripts/tests-conteneurs.sh');
     const compose = lire('docker-compose.test.yml');
-    expect(compose).toContain('image: mongo:4.4.29\n');
+    expect(compose).toContain(`image: ${imageMongoFigee()}\n`);
     expect(compose).toMatch(/MONGO_OBLIGATOIRE: "1"/);
   });
 });

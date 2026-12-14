@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { imageMongoFigee } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const service = parse(readFileSync(join(racine, 'docker-compose.test.yml'), 'utf8')).services.mongo;
@@ -49,7 +50,7 @@ const ouvert = (port) =>
 
 describe('commande du contrôle de santé de mongo (lecture)', () => {
   it('image mongo:4.4.29, client « mongo », délais lisibles', () => {
-    expect(service.image).toBe('mongo:4.4.29');
+    expect(service.image).toBe(imageMongoFigee());
     const [programme, ...args] = commandeSante(service.healthcheck.test);
     expect(programme).toBe('mongo');
     expect(args).toEqual(['--quiet', '--eval', "db.adminCommand('ping')"]);

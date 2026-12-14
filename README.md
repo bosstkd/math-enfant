@@ -33,10 +33,44 @@ Ports de l'hôte réglables dans `.env` : `PORT_FRONT` (interface, 8080) et `POR
 
 Arrêt : `Ctrl+C`, puis `docker compose down` (les données restent dans le volume `donnees-mongo`).
 
+## Démarrer en développement
+
+Une seule commande construit les images, vérifie le volume de données MongoDB, démarre `mongo`, `api` et `web`,
+attend qu'ils soient sains (« healthy ») et interroge `/api/sante` :
+
+```bash
+./scripts/demarrer-dev.sh
+```
+
+L'application est alors ouverte sur <http://localhost:8080> (code de retour `0`). Les services restent démarrés ;
+arrêt sans perdre les données : `docker compose -p math-enfant -f docker-compose.yml down` (le projet Compose
+porte le nom du dossier du clone, affiché par le script).
+
+Remise à zéro unique du volume. Quand : seulement si le script s'arrête avec le message « le volume … a été créé
+par une version plus récente de MongoDB » (code 62, journal `featureCompatibilityVersion`) : ce volume vient d'une
+ancienne installation (la version 8 de MongoDB) que MongoDB 4.4.29 ne sait pas ouvrir. Avant de démarrer, le script
+lance MongoDB 4.4.29 en lecture seule sur le volume : il n'efface jamais rien lui-même et affiche la commande exacte
+pour ce poste. Pour un clone dans `math-enfant` :
+
+```bash
+docker compose -p math-enfant -f docker-compose.yml down
+docker volume rm math-enfant_donnees-mongo
+./scripts/demarrer-dev.sh
+```
+
+`docker volume rm` efface les progressions enregistrées localement sur ce poste (le navigateur de l'enfant garde sa
+propre copie). C'est à faire une seule fois : le volume recréé est en 4.4 et les démarrages suivants passent sans
+alerte. Le volume `secrets-mongo` (mot de passe généré) est gardé. Sur un poste neuf (aucun volume), le premier
+démarrage crée le volume normalement. Message « Illegal instruction » (code 132) : le processeur ne sait pas
+exécuter ce MongoDB ; rien n'est effacé, voir le message affiché.
+
+Preuve sur le poste WSL2 du décideur : `./scripts/preuve-demarrage-wsl2.sh` écrit
+[docs/preuves/demarrage-wsl2-mongo44.md](docs/preuves/demarrage-wsl2-mongo44.md).
+
 ## Version de MongoDB
 
 MongoDB 4.4.29 est la seule version utilisée, partout : application (`mongo/Dockerfile`), tests en conteneurs et
-CI (image `mongo:4.4.29`), base temporaire des tests locaux. Le shell d'administration est le client `mongo` fourni
+CI (image `mongo:4.4.29`, figée par son digest `sha256`), base temporaire des tests locaux. Le shell d'administration est le client `mongo` fourni
 avec cette version.
 
 Contrainte AVX : les versions 5 et suivantes de MongoDB exigent un processeur exposant les instructions AVX ; sur
@@ -45,7 +79,8 @@ certains postes Windows (WSL2), l'hyperviseur ne les expose pas et la base s'arr
 
 Données créées par une version plus récente (par exemple la version 8 de MongoDB, utilisée auparavant) : MongoDB
 4.4.29 refuse de les ouvrir et le service `mongo` ne démarre pas (il s'arrête ou reste « unhealthy », journal :
-`docker compose logs mongo`). Purger le volume de données, puis relancer :
+`docker compose logs mongo`). `./scripts/demarrer-dev.sh` le détecte avant tout démarrage et indique la remise à
+zéro du seul volume de données (section précédente). Autre possibilité, purger tous les volumes, puis relancer :
 
 ```bash
 docker compose down -v

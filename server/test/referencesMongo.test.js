@@ -104,12 +104,13 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #225 : trois dettes fermées (retirées du tableau), deux restent ouvertes avec leur garde-fou / réduction.
-  it('tableau : seules « MongoDB 4.4 en fin de vie » et « Preuve MongoDB 4.4 du poste WSL2 » restent ouvertes', () => {
+  it('tableau : seules « MongoDB 4.4 en fin de vie » et les preuves du poste WSL2 (#218, #219) restent ouvertes', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const ouvertes = registre.split('\n').filter((l) => l.startsWith('| Ouverte |')).map((l) => l.split(' | ')[1]);
     expect(ouvertes).toEqual([
       'MongoDB 4.4 en fin de vie, sans correctif de sécurité : montée de version obligatoire avant toute mise en production',
       'Preuve MongoDB 4.4 du poste WSL2 non produite',
+      'Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite',
     ]);
     const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #225'));
     for (const titre of ['Service `mongo-compat` redondant', 'Liste tenue à la main des opérateurs des versions 5.0+ de MongoDB', 'Contrôle de santé espacé dans le cas `attente-mongo`']) {

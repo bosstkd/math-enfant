@@ -89,7 +89,7 @@ else
   echo "MongoDB local : conteneur $CONTENEUR_MONGO publié sur 127.0.0.1:$PORT_MONGO_LOCAL" | tee -a "$preuves/environnement.txt"
   docker rm -f "$CONTENEUR_MONGO" >/dev/null 2>&1 || true
   mongo_lance=1
-  docker run -d --name "$CONTENEUR_MONGO" -p "127.0.0.1:$PORT_MONGO_LOCAL:27017" mongo:4.4.29 >/dev/null
+  docker run -d --name "$CONTENEUR_MONGO" -p "127.0.0.1:$PORT_MONGO_LOCAL:27017" mongo:4.4.29@sha256:52c42cbab240b3c5b1748582cc13ef46d521ddacae002bbbda645cebed270ec0 >/dev/null
   ecoule=0
   until port_ouvert || [ "$ecoule" -ge "$ATTENTE_MONGO_LOCAL" ]; do
     sleep 1

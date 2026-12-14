@@ -6,6 +6,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { imageMongoFigee } from './versionMongo.js';
+
+const IMAGE = imageMongoFigee();
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SCRIPT = join(racine, 'scripts/preuve-mongodb-44.sh');
@@ -98,7 +101,7 @@ function simuler() {
   version) printf 'Client:\\n Version: 29.1.0\\nServer: Docker Desktop\\n Engine:\\n  Version: 29.1.0\\n' ;;
   *" down -v --remove-orphans") echo "Network supprimé" ;;
   *" ps -q mongo") echo id-mongo ;;
-  "inspect --format {{.Config.Image}} {{.State.Health.Status}} {{.State.Status}} id-mongo") echo "\${ETAT_MONGO:-mongo:4.4.29 healthy running}" ;;
+  "inspect --format {{.Config.Image}} {{.State.Health.Status}} {{.State.Status}} id-mongo") echo "\${ETAT_MONGO:-${IMAGE} healthy running}" ;;
   *"exec -T mongo mongo --quiet --eval db.version()") printf '%s\\r\\n' "\${VERSION_MONGO:-4.4.29}" ;;
   *"logs --no-color mongo") echo 'mongo-1 | {"t":{"$date":"2026-12-14"},"s":"I","c":"CONTROL","msg":"Build Info","attr":{"buildInfo":{"version":"'"\${VERSION_MONGO:-4.4.29}"'"}}}' ;;
   "ps -a -q --filter label=com.docker.compose.project=lmej-test"|"volume ls -q --filter label=com.docker.compose.project=lmej-test") [ -z "\${RESTES:-}" ] || echo "$RESTES" ;;
@@ -151,7 +154,7 @@ describe('scripts/preuve-mongodb-44.sh (docker simulé)', () => {
       expect(preuve).toContain(`## ${titre}\n`);
     }
     // État healthy et version 4.4.x relevés pendant l'étape des tests ; lien vers la preuve #209.
-    expect(preuve).toMatch(/' <mongo>\nmongo:4\.4\.29 healthy running\n/);
+    expect(preuve).toContain(`' <mongo>\n${IMAGE} healthy running\n`);
     expect(preuve).toMatch(/db\.version\(\)'\n4\.4\.29\n/);
     expect(preuve).toContain('"msg":"Build Info"');
     expect(preuve).toContain("Serveur MongoDB des tests d'intégration : 4.4.29");

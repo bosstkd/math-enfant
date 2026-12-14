@@ -78,6 +78,35 @@ Hors Compose (développement : `npm start`), l'API accepte une base sans authent
 
 ## Démarrage en développement
 
+### Toute l'application en une commande (Docker)
+
+```bash
+./scripts/demarrer-dev.sh
+```
+
+Le script vérifie Docker (`scripts/etat-docker.sh`, code 3 sinon), construit les images de `docker-compose.yml`, vérifie le volume de données MongoDB, lance `docker compose up -d`, attend que `mongo`, `api` et `web` soient « healthy » (lecture par `docker inspect` toutes les `PAUSE_SANTE` s, au plus `DELAI_SANTE` s, défauts 2 et 300 ; service non sain → nommé avec ses 50 dernières lignes de journal, code 1), puis interroge `/api/sante` à travers `web` (200 exigé). L'application est alors sur `http://localhost:8080` ; les services restent démarrés (arrêt : `docker compose -p <projet> -f docker-compose.yml down`, sans `-v` pour garder les données). Variables propres au script (non lues par Compose, absentes de `.env.example`) : `PROJET_DEV` (défaut : nom du dossier du dépôt normalisé comme Compose, donc le même projet qu'un `docker compose up` lancé ici), `FICHIER_COMPOSE` (défaut `docker-compose.yml` ; `docker-compose.devpilot.yml` avec `PROJET_DEV=les-maths-en-jouant` pour vérifier le volume de l'environnement DevPilot), `DELAI_SANTE`, `PAUSE_SANTE`.
+
+**Pré-vérification du volume.** Si le volume `<projet>_donnees-mongo` existe, le script lance d'abord MongoDB 4.4.29 en **lecture seule** sur ce volume : conteneur jetable de l'image `mongo/`, volume monté en `:ro`, sans réseau, `mongo/sonder-volume.sh` (`mongod --queryableBackupMode`, arrêté dès qu'il répond au `ping`). Résultats :
+
+| Code de la sonde | Signification | Suite |
+| --- | --- | --- |
+| 0 | volume lisible par MongoDB 4.4.29 | démarrage normal, aucune alerte |
+| 62 (journal « featureCompatibilityVersion ») | volume créé par une version plus récente (la version 8 de MongoDB) | arrêt, code 62, message avec `docker volume rm <volume>` |
+| 132 (« Illegal instruction ») | le processeur ne sait pas exécuter ce `mongod` | arrêt, code 132, message |
+| autre | non concluant (base arrêtée brutalement…) | démarrage normal ; les journaux de `mongo` diront la cause |
+
+Volume absent : aucune sonde, le premier démarrage le crée. Le script n'efface jamais rien. **Remise à zéro unique** (seulement après le message du code 62 ; efface les progressions enregistrées sur ce poste, le volume `secrets-mongo` est gardé) :
+
+```bash
+docker compose -p <projet> -f docker-compose.yml down
+docker volume rm <projet>_donnees-mongo
+./scripts/demarrer-dev.sh
+```
+
+Preuve sur le poste WSL2 du décideur : `./scripts/preuve-demarrage-wsl2.sh` (vrai Docker, code 3 sinon, rien d'écrit). Il relève `grep -c avx /proc/cpuinfo` et les versions de Docker et Docker Compose, consigne le journal brut et le code du démarrage actuel (ou celui fourni par `JOURNAL_ECHEC=<fichier> CODE_ECHEC=<code>`) avec sa cause et `docker volume ls`, puis — si le volume est incompatible, seulement avec l'option `--remise-a-zero` — supprime ce volume, démarre en une commande, relève `docker compose ps`, `db.version()`, le code HTTP de `/api/sante`, capture l'accueil (`scripts/capture-accueil.mjs`, Chromium 360 × 640, quatre opérations exigées) dans `docs/preuves/demarrage-wsl2-accueil.png`, lance `client/e2e/apiReelle.e2e.js` avec `E2E_URL=http://localhost:8080/` (Chromium, `E2E_NAVIGATEURS` pour d'autres), relit les progressions par `mongo --eval` (identifiants lus dans le conteneur, jamais en ligne de commande), redémarre une seconde fois (aucune alerte attendue) et écrit [preuves/demarrage-wsl2-mongo44.md](preuves/demarrage-wsl2-mongo44.md) (statut, critères, sorties brutes, dossier personnel remplacé par `~`, refusé si le mot de passe MongoDB y apparaît). Codes : 0 conforme, 1 critère non conforme, 2 option inconnue, 3 Docker inutilisable.
+
+### Serveur et interface sans Docker
+
 ```bash
 cd server && npm ci && npm start      # API sur http://localhost:3000
 cd client && npm ci && npm run dev    # Interface sur http://localhost:5173
@@ -227,7 +256,7 @@ L'application est alors disponible sur `http://localhost:8080`. Trois services s
 
 - `web` : nginx sur le port 8080, sert l'interface et relaie `/api/` vers `api` ;
 - `api` : serveur Node.js sur le port `PORT` (3000 par défaut) ; le relais nginx suit automatiquement cette valeur ;
-- `mongo` : base MongoDB 4.4.29, données dans le volume nommé `donnees-mongo`.
+- `mongo` : base MongoDB 4.4.29 (image `mongo:4.4.29` figée par son digest `sha256` dans `mongo/Dockerfile`), données dans le volume nommé `donnees-mongo`.
 
 Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` attend que `mongo` réponde au `ping` (`mongo --quiet --eval "db.adminCommand('ping')"`, toutes les 10 s, 60 s de grâce au démarrage puis 12 essais : marge pour un premier démarrage lent sous WSL2), puis `web` attend que `api` soit prête (`node src/verifierSante.js` : `/api/sante` répond avec la base connectée — ou l'API seule si `MONGODB_URI` est vide). `docker compose ps` affiche l'état `healthy` de chaque service ; `docker compose up -d --wait` rend la main une fois tout prêt. Si la base est absente au démarrage (ou s'arrête avant la première connexion), l'API **réessaie sans limite**, avec une attente croissante (1 s, 2 s, 4 s… jusqu'à 30 s) : elle reste « non prête » (`503`, contrôle de santé en échec) puis le redevient d'elle-même dès que MongoDB répond, sans redémarrage manuel. Une fois connectée, le pilote MongoDB rétablit seul la connexion après une coupure.
 

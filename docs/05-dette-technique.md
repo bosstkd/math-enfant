@@ -6,6 +6,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | --- | --- | --- | --- |
 | Ouverte | MongoDB 4.4 en fin de vie, sans correctif de sécurité : montée de version obligatoire avant toute mise en production | Story #215 | Avant toute mise en production |
 | Ouverte | Preuve MongoDB 4.4 du poste WSL2 non produite | Story #218 | Avant de clore #209 |
+| Ouverte | Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite | Story #219 | Avant de clore #219 |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -23,6 +24,13 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Réduit (story #225)** : le script et le cas `attente-mongo` ne sont plus testés seulement avec un `docker` simulé. La CI les rejoue avec le vrai Docker du runner Linux à chaque passage : job `preuve-mongodb-44` (script complet, fichier produit en artefact `preuve-mongodb-44`) et job `echecs-forces` (`attente-mongo` fait désormais partie des cas par défaut et de la relecture `--verifier`). Le point d'entrée qui suspend `mongod` dans ce cas est en outre exécuté pour de vrai sous `sh` par `server/test/scripts.test.js`.
 - **Risque restant** : un comportement propre à Docker Desktop sous WSL2 (état, délai) ne serait découvert qu'au lancement sur le poste.
 - **Fermeture** : lancer `./scripts/preuve-mongodb-44.sh` sur le poste WSL2 du décideur et versionner le fichier au statut CONFORME (sinon corriger le critère signalé).
+
+## Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite
+
+- **Constat** : `docs/preuves/demarrage-wsl2-mongo44.md` est « EN ATTENTE ». Les critères de la story #219 qui exigent le poste du décideur (journal brut de l'échec actuel, `grep -c avx /proc/cpuinfo`, cause confirmée, `docker compose ps` « healthy », capture de l'accueil, exercice joué par `apiReelle.e2e.js` avec `E2E_URL`, progression relue par `mongo --eval`) ne peuvent pas être produits sans Docker ; aucune sortie n'est inventée.
+- **En place** : `./scripts/demarrer-dev.sh` (une commande, pré-vérification en lecture seule du volume), `mongo/sonder-volume.sh`, `./scripts/preuve-demarrage-wsl2.sh` (produit le fichier et la capture), testés avec des commandes simulées (`server/test/demarrageDev.test.js`).
+- **Risque restant** : le code de sortie et le journal réels de `mongod --queryableBackupMode` 4.4.29 sur un volume de la version 8 de MongoDB ne sont pas observés ici ; si la sonde répondait autre chose que 62, le démarrage continuerait et le service `mongo` échouerait (nommé avec ses journaux) au lieu du message de remise à zéro.
+- **Fermeture** : lancer `./scripts/preuve-demarrage-wsl2.sh` (avec `--remise-a-zero` si le volume est incompatible) sur le poste WSL2 du décideur, versionner le fichier et la capture au statut CONFORME, puis fermer #218 comme fusionnée dans #219.
 
 ## Dettes fermées par la story #225
 

@@ -7,6 +7,7 @@ import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { imageMongoFigee } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -121,7 +122,7 @@ describe('docker-compose.test.yml : fonctionne sans fichier .env', () => {
 
   it('MongoDB 4.4.29 sondé par le client « mongo » --quiet, image figée', () => {
     const { mongo } = parse(contenu).services;
-    expect(mongo.image).toBe('mongo:4.4.29');
+    expect(mongo.image).toBe(imageMongoFigee());
     expect(mongo.healthcheck.test).toEqual(['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"]);
   });
 

@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { versionImage, versionMongoProduction } from './versionMongo.js';
+import { DIGEST_MONGO, digestImage, imageMongoFigee, versionImage, versionMongoProduction } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -213,9 +213,11 @@ describe('Dockerfiles et contrôles de santé', () => {
 // Une seule version de MongoDB, 4.4.29 : production (Compose), image des tests, CI et mongod temporaire des tests
 // (toute autre référence est refusée par test/referencesMongo.test.js).
 describe('Version de MongoDB unique : 4.4.29', () => {
-  it('source unique : FROM mongo:4.4.29 de mongo/Dockerfile (en tête), construite par les deux fichiers Compose', () => {
+  it('source unique : FROM mongo:4.4.29@sha256:… de mongo/Dockerfile (en tête, figée par digest), construite par les deux fichiers Compose', () => {
     expect(versionMongoProduction()).toBe('4.4.29');
-    expect(lire('mongo/Dockerfile').split('\n').find((l) => l.trim() && !l.startsWith('#'))).toBe('FROM mongo:4.4.29');
+    expect(lire('mongo/Dockerfile').split('\n').find((l) => l.trim() && !l.startsWith('#'))).toBe(`FROM mongo:4.4.29@${DIGEST_MONGO}`);
+    expect(digestImage(imageMongoFigee())).toBe(DIGEST_MONGO);
+    expect(digestImage('mongo:4.4.29')).toBeNull();
     for (const fichier of COMPOSE) {
       const { services } = parse(lire(fichier));
       expect(services.mongo.build, fichier).toEqual({ context: '.', dockerfile: 'mongo/Dockerfile' });
@@ -230,6 +232,16 @@ describe('Version de MongoDB unique : 4.4.29', () => {
     for (const [nom, job] of Object.entries(ci.jobs)) expect(job.services, nom).toBeUndefined();
     const { services } = parse(lire('docker-compose.test.yml'));
     expect(versionImage(services.mongo.image)).toBe(versionMongoProduction());
+    expect(services.mongo.image).toBe(imageMongoFigee());
+  });
+
+  it('story #219 : toute image mongo du dépôt (Dockerfile, Compose, scripts) est figée par le même digest', () => {
+    const fichiers = ['mongo/Dockerfile', ...COMPOSE, 'docker-compose.test.yml', 'docker-compose.e2e.yml', 'scripts/preuves-docker.sh', 'scripts/preuve-mongodb-44.sh', 'scripts/demarrer-dev.sh'];
+    for (const f of fichiers) {
+      for (const ligne of lire(f).split('\n').filter((l) => /^\s*(FROM|image:)\s+mongo|IMAGE_MONGO=|docker run .*mongo:/.test(l))) {
+        expect(ligne, f).toContain(imageMongoFigee());
+      }
+    }
   });
 
   it('mongod temporaire des tests : version figée (code, server/package.json, preparer-mongodb.sh), jamais la version par défaut', async () => {
@@ -312,7 +324,7 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
   });
 
   it('mongo : image mongo:4.4.29 (version de production complète, jamais latest) et healthcheck ping du client mongo', () => {
-    expect(services.mongo.image).toBe(`mongo:${versionMongoProduction()}`);
+    expect(services.mongo.image).toBe(imageMongoFigee());
     expect(contenu).not.toMatch(/:latest\b/);
     expect(services.mongo.healthcheck.test).toEqual(['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"]);
   });
