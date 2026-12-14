@@ -27,6 +27,7 @@ cp .env.example .env
 | --- | --- | --- | --- |
 | `PORT` | serveur, Compose (`api` et relais nginx de `web`) | Port d'écoute de l'API ; sous Compose, nginx relaie `/api/` vers ce même port | `3000` |
 | `PORT_FRONT` | `docker-compose.yml` (`web`) | Port de l'hôte où l'interface est publiée (`http://localhost:<PORT_FRONT>`) | `8080` |
+| `APP_PORT` | `./demarrer-app.sh` | Port de l'application vérifié puis publié par le script (prioritaire sur `PORT_FRONT`) ; à changer si le script signale ce port occupé | vide (= `PORT_FRONT`, sinon `8080`) |
 | `PORT_SERVEUR` | `docker-compose.yml` (`api`) | Port de l'hôte où l'API est publiée directement (elle reste aussi relayée sous `/api/` par `web`) | `3000` |
 | `MONGODB_URI` | serveur | Adresse de la base MongoDB (ex. `mongodb://mongo:27017/maths-en-jouant`) | hors Compose : aucune, l'API démarre sans base ; avec Compose : `mongodb://mongo:27017/maths-en-jouant` |
 | `BASE_HREF` | build du client | Préfixe d'URL sous lequel l'interface est publiée (ex. `/test/les-maths-en-jouant/`) | `/` |
@@ -77,6 +78,27 @@ Hors Compose (développement : `npm start`), l'API accepte une base sans authent
 - Vérification d'un clone frais : `./scripts/verifier-clone-docker.sh` rejoue le déroulé du `README.md` dans un dossier temporaire (`git clone`, `cp .env.example .env`, `docker compose up --build`), attend l'accueil sur `http://localhost:8080` (ou `PORT_FRONT`), après un nettoyage préalable de son projet fixe `maths-clone` (rejouable même après un arrêt brutal), vérifie le script de l'interface et `/api/sante` (base connectée), puis supprime conteneurs et volumes. Sans argument, il clone le dépôt GitHub ; avec un chemin, il clone ce dépôt local. La CI l'exécute à chaque envoi (job `clone-docker`).
 
 ## Démarrage en développement
+
+### Démarrer l'application avec contrôles préalables (`./demarrer-app.sh`)
+
+À la racine du clone, sur le poste WSL2 :
+
+```bash
+./demarrer-app.sh
+```
+
+Le script utilise uniquement `docker-compose.yml` (plus `docker-compose.override.yml` s'il existe, comme `docker compose up`), jamais `docker-compose.test.yml`. Il n'efface jamais rien : les commandes d'effacement sont seulement affichées. Étapes et codes de sortie :
+
+| Étape | Contrôle | En cas de problème |
+| --- | --- | --- |
+| 1 | Processeur : lit `/proc/cpuinfo`, affiche « AVX présent » ou « AVX absent » (MongoDB 4.4.29 démarre sans AVX) | information seulement |
+| 2 | Redémarrage de Docker avec WSL : Docker Desktop, ou `systemd=true` dans la section `[boot]` de `/etc/wsl.conf` et `systemctl is-enabled docker` = `enabled` | avertissement et marche à suivre, rien n'est modifié |
+| 3 | Docker utilisable (`scripts/etat-docker.sh`) | code 3 et marche à suivre |
+| 4 | Images MongoDB : `docker-compose.yml`, `compose.override.yml`/`.yaml`, `docker-compose.override.yml`/`.yaml`, `.env`, `mongo/Dockerfile` et `docker image ls` ; version 5 ou plus, `latest` ou sans version refusée | code 4, fichier et ligne ou image nommés (`docker image rm …` affiché) |
+| 5 | Port de l'application libre (`APP_PORT`, sinon `PORT_FRONT`, de l'environnement puis de `.env` ; défaut 8080) | code 5 avant tout `docker compose up` : port nommé, `APP_PORT=<port libre>` à écrire dans `.env`, `docker compose ps -a` relu (vide) |
+| 6 | Construction, `up -d`, attente de `mongo`, `api` et `web` « healthy » (`DELAI_SANTE`, 300 s par défaut) | code 1, service en panne nommé avec ses journaux ; journal de mongo contenant `featureCompatibilityVersion` : code 62, explication et commande `docker volume rm <volume>` affichée, jamais exécutée |
+
+Succès (code 0) : « Application prête : http://localhost:<port>/ (port <port>) ». Chaque message est aussi écrit, horodaté, dans `journaux/demarrage-app.log` (ignoré par Git). Code 2 : paramètre invalide (port, délais). Variables utiles : `APP_PORT`, `PROJET_APP` (nom du projet Compose, défaut : nom du dossier), `DELAI_SANTE`, `PAUSE_SANTE`, `JOURNAL_DEMARRAGE`. Le script partage avec `./scripts/demarrer-dev.sh` les fonctions d'attente et de message du service en panne (`scripts/attente-services.sh`).
 
 ### Toute l'application en une commande (Docker)
 

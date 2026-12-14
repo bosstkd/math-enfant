@@ -7,6 +7,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | MongoDB 4.4 en fin de vie, sans correctif de sécurité : montée de version obligatoire avant toute mise en production | Story #215 | Avant toute mise en production |
 | Ouverte | Preuve MongoDB 4.4 du poste WSL2 non produite | Story #218 | Avant de clore #209 |
 | Ouverte | Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite | Story #219 | Avant de clore #219 |
+| Ouverte | Démarrage avec contrôles préalables non constaté sur le poste WSL2 | Story #221 | Avant de clore #221 |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -24,6 +25,12 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Réduit (story #225)** : le script et le cas `attente-mongo` ne sont plus testés seulement avec un `docker` simulé. La CI les rejoue avec le vrai Docker du runner Linux à chaque passage : job `preuve-mongodb-44` (script complet, fichier produit en artefact `preuve-mongodb-44`) et job `echecs-forces` (`attente-mongo` fait désormais partie des cas par défaut et de la relecture `--verifier`). Le point d'entrée qui suspend `mongod` dans ce cas est en outre exécuté pour de vrai sous `sh` par `server/test/scripts.test.js`.
 - **Risque restant** : un comportement propre à Docker Desktop sous WSL2 (état, délai) ne serait découvert qu'au lancement sur le poste.
 - **Fermeture** : lancer `./scripts/preuve-mongodb-44.sh` sur le poste WSL2 du décideur et versionner le fichier au statut CONFORME (sinon corriger le critère signalé).
+
+## Démarrage avec contrôles préalables non constaté sur le poste WSL2
+
+- **Constat** : `./demarrer-app.sh` (story #221) n'a été exécuté qu'avec `docker` et `systemctl` simulés (`server/test/demarrerApp.test.js`) : l'environnement de développement n'a ni Docker utilisable ni systemd.
+- **Risque** : sortie réelle de `docker info --format '{{.OperatingSystem}}'` sous Docker Desktop, libellé exact du journal de mongo sur un vrai volume de la version 8 de MongoDB, port publié par Docker Desktop vu depuis WSL non observés.
+- **Fermeture** : lancer `./demarrer-app.sh` sur le poste WSL2 (cas normal, port occupé, volume incompatible) et joindre `journaux/demarrage-app.log` à la story.
 
 ## Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite
 

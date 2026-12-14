@@ -33,6 +33,24 @@ Ports de l'hôte réglables dans `.env` : `PORT_FRONT` (interface, 8080) et `POR
 
 Arrêt : `Ctrl+C`, puis `docker compose down` (les données restent dans le volume `donnees-mongo`).
 
+## Démarrer l'application (contrôles préalables)
+
+Sur le poste WSL2, une seule commande vérifie l'environnement puis démarre `mongo`, `api` et `web` (nginx) avec
+`docker-compose.yml` (jamais le Compose des tests) :
+
+```bash
+./demarrer-app.sh
+```
+
+Avant tout démarrage, le script affiche « AVX présent » ou « AVX absent » (lu dans `/proc/cpuinfo`), vérifie que
+Docker redémarrera avec WSL (Docker Desktop, ou `systemd=true` dans `/etc/wsl.conf` et service docker activé ; sinon
+un avertissement et la marche à suivre, sans rien modifier), refuse toute image MongoDB de version 5 ou plus citée
+dans le Compose, un override, `.env` ou le cache `docker image ls` (code 4, fichier ou image nommés), et refuse un
+port déjà occupé (code 5, aucun conteneur créé : changer `APP_PORT` dans `.env`). Il attend ensuite que les trois
+services soient sains et affiche l'adresse locale de l'application avec son port. Service en panne : nommé avec ses journaux
+(code 1). Volume créé par la version 8 de MongoDB (journal `featureCompatibilityVersion`) : explication et commande
+`docker volume rm <volume>` affichée, jamais exécutée (code 62). Journal : `journaux/demarrage-app.log`.
+
 ## Démarrer en développement
 
 Une seule commande construit les images, vérifie le volume de données MongoDB, démarre `mongo`, `api` et `web`,

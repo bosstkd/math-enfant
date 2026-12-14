@@ -2,6 +2,13 @@
 
 Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'application.
 
+## Lancer l'application sur l'ordinateur (équipe)
+
+1. Ouvrez un terminal WSL dans le dossier de l'application.
+2. Tapez `./demarrer-app.sh` puis Entrée.
+3. Le script vérifie l'ordinateur et affiche chaque contrôle en français. S'il s'arrête, lisez le message : il dit quoi faire (par exemple changer `APP_PORT` dans le fichier `.env` si le port est déjà pris). Il n'efface jamais vos données.
+4. Quand il affiche « Application prête : http://localhost:8080/ (port 8080) », ouvrez cette adresse dans le navigateur.
+
 ## Ouvrir l'application
 
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.

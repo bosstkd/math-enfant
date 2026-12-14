@@ -9,6 +9,8 @@ target/
 __pycache__/
 .vite/
 *.log
+# Journal de ./demarrer-app.sh (journaux/demarrage-app.log)
+/journaux/
 
 # Variables d'environnement locales (secrets) — seul le modèle est versionné
 .env

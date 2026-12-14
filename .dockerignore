@@ -12,3 +12,4 @@
 **/.env.*
 # Modèle de configuration sans secret : relu par les tests (image tests/).
 !.env.example
+journaux

@@ -103,48 +103,15 @@ else
   echo "Volume $volume absent : premier démarrage, il sera créé."
 fi
 
-# Premier service non sain : nommé, ses journaux affichés, code 1.
-echec_service() {
-  echo "ÉCHEC : Le service $1 n'est pas en bonne santé ($2)." >&2
-  dc logs --no-color --tail 50 "$1" >&2 || true
-  exit 1
-}
-etat_service() {
-  local id
-  id=$(dc ps -a -q "$1" 2>/dev/null | head -n 1) || true
-  if [ -z "$id" ]; then echo absent; return; fi
-  docker inspect --format '{{.State.Health.Status}} {{.State.Status}}' "$id" 2>/dev/null || echo "inconnu inconnu"
-}
+# Attente de la santé et message du service en panne : communs avec demarrer-app.sh.
+# shellcheck source=scripts/attente-services.sh
+. "$racine/scripts/attente-services.sh"
 
 echo "3/4 docker compose -p $projet -f $fichier up -d, puis santé de ${SERVICES[*]} (${DELAI_SANTE} s au plus)"
 # En arrière-plan : avec depends_on « service_healthy », up ne rend la main qu'une fois les dépendances saines.
 dc up -d >"$sortie" 2>&1 &
 pid_up=$!
-fin=$((SECONDS + DELAI_SANTE))
-while :; do
-  tous=1 attendu='' etat_attendu=''
-  for service in "${SERVICES[@]}"; do
-    etat=$(etat_service "$service")
-    case "$etat" in
-      "healthy running") ;;
-      unhealthy\ * | *\ exited | *\ dead | *\ restarting) echec_service "$service" "santé et état : $etat" ;;
-      *) tous=0; [ -n "$attendu" ] || { attendu=$service; etat_attendu=$etat; } ;;
-    esac
-  done
-  [ "$tous" = 1 ] && break
-  if [ -n "$pid_up" ] && ! kill -0 "$pid_up" 2>/dev/null; then
-    code_up=0
-    wait "$pid_up" || code_up=$?
-    pid_up=
-    if [ "$code_up" != 0 ]; then
-      cat "$sortie" >&2
-      echec_service "$attendu" "docker compose up a échoué (code $code_up), santé et état : $etat_attendu"
-    fi
-  fi
-  [ "$SECONDS" -lt "$fin" ] || echec_service "$attendu" "toujours « $etat_attendu » après $DELAI_SANTE s"
-  sleep "$PAUSE_SANTE"
-done
-if [ -n "$pid_up" ]; then wait "$pid_up" 2>/dev/null; pid_up=; fi
+attendre_services
 docker volume inspect "$volume" >/dev/null 2>&1 && echo "Volume de données : $volume"
 dc ps
 

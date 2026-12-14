@@ -307,7 +307,7 @@ describe('scripts/preuve-demarrage-wsl2.sh (poste du décideur, docker simulé)'
   /** Dépôt factice : vrais scripts de démarrage + docker-compose.yml ; capture, navigateur et e2e simulés. */
   function depotFactice() {
     const d = dossier();
-    for (const f of ['scripts/preuve-demarrage-wsl2.sh', 'scripts/demarrer-dev.sh', 'scripts/etat-docker.sh', 'docker-compose.yml']) {
+    for (const f of ['scripts/preuve-demarrage-wsl2.sh', 'scripts/demarrer-dev.sh', 'scripts/attente-services.sh', 'scripts/etat-docker.sh', 'docker-compose.yml']) {
       mkdirSync(dirname(join(d, f)), { recursive: true });
       copyFileSync(join(racine, f), join(d, f));
     }
