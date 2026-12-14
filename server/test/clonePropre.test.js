@@ -35,8 +35,12 @@ describe('.gitattributes : scripts shell toujours en LF', () => {
     expect(regles).toContain('*.sh eol=lf');
     expect(regles).toContain('.githooks/* eol=lf');
     expect(regles).toContain('*.awk eol=lf');
-    expect(git('check-attr', 'eol', '--', 'scripts/etats-compose.awk').stdout.trim()).toBe('scripts/etats-compose.awk: eol: lf');
     expect(lire('scripts/etats-compose.awk').includes('\r')).toBe(false);
+  });
+
+  // Hors dépôt Git (image tests/ : .git exclu par .dockerignore), « git check-attr » échoue : contrôle réservé au dépôt.
+  it.skipIf(!enGit)('Git applique eol=lf au programme awk', () => {
+    expect(git('check-attr', 'eol', '--', 'scripts/etats-compose.awk').stdout.trim()).toBe('scripts/etats-compose.awk: eol: lf');
   });
 
   it('aucun script shell ne contient de CRLF', () => {

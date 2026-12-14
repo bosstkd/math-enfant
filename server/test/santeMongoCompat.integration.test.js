@@ -1,0 +1,117 @@
+// Contrôle de santé du service « mongo-compat » (docker-compose.test.yml, image mongo:4.4) EXÉCUTÉ pour de vrai,
+// sans Docker : la commande du healthcheck (shell « mongo » de MongoDB 4.4) est lue dans le fichier Compose et
+// lancée contre un vrai mongod 4.4 (binaires de scripts/preparer-mongo-compat.sh, variable MONGO_COMPAT_BIN), puis
+// contre une base arrêtée. Sans ces binaires : sauté avec avertissement ; MONGO_COMPAT_SANTE_OBLIGATOIRE=1 → échec.
+// Seule adaptation : « --port » ajouté (dans le conteneur, le shell vise le port par défaut 27017 du même conteneur).
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { connect, createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
+
+const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const service = parse(readFileSync(join(racine, 'docker-compose.test.yml'), 'utf8')).services['mongo-compat'];
+const bin = process.env.MONGO_COMPAT_BIN;
+const disponible = Boolean(bin) && existsSync(join(bin, 'mongo')) && existsSync(join(bin, 'mongod'));
+const obligatoire = process.env.MONGO_COMPAT_SANTE_OBLIGATOIRE === '1';
+
+/** Durée Compose (« 5s », « 1m30s ») en millisecondes. */
+export function dureeCompose(texte) {
+  const morceaux = [...String(texte).matchAll(/(\d+)(ms|s|m|h)/g)];
+  if (morceaux.length === 0) throw new Error(`durée Compose illisible : ${texte}`);
+  const unites = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
+  return morceaux.reduce((total, [, n, u]) => total + Number(n) * unites[u], 0);
+}
+
+/** Commande du healthcheck (forme ["CMD", programme, ...args]) → [programme, ...args]. */
+export function commandeSante(test) {
+  if (!Array.isArray(test) || test[0] !== 'CMD' || test.length < 2) throw new Error(`healthcheck inattendu : ${JSON.stringify(test)}`);
+  return test.slice(1);
+}
+
+const portLibre = () =>
+  new Promise((resoudre, rejeter) => {
+    const s = createServer().once('error', rejeter).listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => resoudre(port));
+    });
+  });
+
+const ouvert = (port) =>
+  new Promise((resoudre) => {
+    const prise = connect({ host: '127.0.0.1', port });
+    prise.once('connect', () => { prise.destroy(); resoudre(true); });
+    prise.once('error', () => resoudre(false));
+  });
+
+describe('commande du contrôle de santé de mongo-compat (lecture)', () => {
+  it('image mongo:4.4, shell « mongo » (absent des images MongoDB ≥ 6), délais lisibles', () => {
+    expect(service.image).toBe('mongo:4.4');
+    const [programme, ...args] = commandeSante(service.healthcheck.test);
+    expect(programme).toBe('mongo');
+    expect(args).toEqual(['--quiet', '--eval', "db.adminCommand('ping')"]);
+    expect(dureeCompose(service.healthcheck.timeout)).toBe(5000);
+    expect(dureeCompose('1m30s')).toBe(90_000);
+    expect(() => commandeSante(['CMD-SHELL', 'x'])).toThrow(/inattendu/);
+  });
+
+  it.skipIf(disponible || obligatoire)('binaires MongoDB 4.4 absents : exécution réelle sautée (avertissement)', () => {
+    console.warn('AVERTISSEMENT : MONGO_COMPAT_BIN absent (scripts/preparer-mongo-compat.sh) : contrôle de santé de mongo-compat non exécuté ici.');
+  });
+
+  it.runIf(!disponible && obligatoire)('MONGO_COMPAT_SANTE_OBLIGATOIRE=1 : binaires MongoDB 4.4 exigés', () => {
+    expect.fail(`MONGO_COMPAT_BIN (${bin ?? 'absent'}) ne contient pas mongo et mongod : lancer scripts/preparer-mongo-compat.sh`);
+  });
+});
+
+describe.skipIf(!disponible)('contrôle de santé de mongo-compat exécuté contre un vrai mongod 4.4', () => {
+  let mongod;
+  let port;
+  let dossier;
+  const [programme, ...args] = disponible ? commandeSante(service.healthcheck.test) : [];
+  const delai = disponible ? dureeCompose(service.healthcheck.timeout) : 0;
+  const sonder = (p) => {
+    const debut = Date.now();
+    const r = spawnSync(join(bin, programme), [...args, '--port', String(p)], { encoding: 'utf8', timeout: delai });
+    return { ...r, duree: Date.now() - debut };
+  };
+
+  beforeAll(async () => {
+    dossier = mkdtempSync(join(tmpdir(), 'mongo-compat-'));
+    port = await portLibre();
+    mongod = spawn(join(bin, 'mongod'), ['--dbpath', dossier, '--port', String(port), '--bind_ip', '127.0.0.1'], { stdio: 'ignore' });
+    const fin = Date.now() + 30_000;
+    while (!(await ouvert(port))) {
+      if (mongod.exitCode !== null) throw new Error(`mongod 4.4 arrêté (code ${mongod.exitCode})`);
+      if (Date.now() > fin) throw new Error('mongod 4.4 injoignable après 30 s');
+      await new Promise((r) => { setTimeout(r, 200); });
+    }
+  }, 40_000);
+
+  afterAll(() => {
+    mongod?.kill();
+    rmSync(dossier, { recursive: true, force: true });
+  });
+
+  it('binaires de la version de l’image (4.4)', () => {
+    expect(spawnSync(join(bin, 'mongod'), ['--version'], { encoding: 'utf8' }).stdout).toMatch(/db version v4\.4\./);
+    expect(spawnSync(join(bin, programme), ['--version'], { encoding: 'utf8' }).stdout).toMatch(/shell version v4\.4\./);
+  });
+
+  it('base démarrée : la commande du healthcheck réussit (code 0, ping ok) dans son délai', () => {
+    const r = sonder(port);
+    expect(r.status, `${r.stdout}${r.stderr}`).toBe(0);
+    expect(r.stdout).toMatch(/"ok" : 1/);
+    expect(r.duree).toBeLessThan(delai);
+  });
+
+  it('base arrêtée : la commande échoue (code ≠ 0) avant son délai → service « unhealthy »', async () => {
+    const r = sonder(await portLibre());
+    expect(r.error).toBeUndefined();
+    expect(r.status).not.toBe(0);
+    expect(r.duree).toBeLessThan(delai);
+  });
+});

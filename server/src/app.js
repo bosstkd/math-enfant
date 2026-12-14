@@ -9,7 +9,8 @@ import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesVali
 // - `etatBase` renvoie true si MongoDB est joignable.
 // - `obtenirDepot` renvoie le dépôt de progression (ou null si la base n'est pas encore connectée).
 // - `limites` / `horloge` : limites de requêtes (défaut LIMITES de limiteur.js), injectables pour les tests.
-export function creerApp({ etatBase = async () => false, obtenirDepot = () => null, limites = LIMITES, horloge = Date.now } = {}) {
+// - `instances` : nombre d'instances de l'API (INSTANCES_API) ; divise la limite du comptage de secours (sans base).
+export function creerApp({ etatBase = async () => false, obtenirDepot = () => null, limites = LIMITES, horloge = Date.now, instances = 1 } = {}) {
   const app = express();
   app.disable('x-powered-by');
   // Adresse du client : derrière nginx (réseau Compose) et d'éventuels relais du réseau privé, l'IP retenue est
@@ -21,7 +22,7 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
   // l'envoi en file et réessaie plus tard). Compteurs tenus par le dépôt (MongoDB) : communs à toutes les instances
   // de l'API et conservés à leur redémarrage ; en mémoire tant que la base n'est pas connectée.
   const limiteurs = Object.fromEntries(
-    Object.entries(limites).map(([nom, l]) => [nom, creerLimiteurPartage({ nom, ...l, horloge, obtenirCompteur: obtenirDepot })]),
+    Object.entries(limites).map(([nom, l]) => [nom, creerLimiteurPartage({ nom, ...l, horloge, obtenirCompteur: obtenirDepot, instances })]),
   );
   app.use('/api/profils', async (req, res, next) => {
     const [, profilId, ressource] = req.path.split('/');

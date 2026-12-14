@@ -3,7 +3,9 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { creerApp } from '../src/app.js';
-import { CLES_MAX, LIMITES, cleCompteur, creerLimiteur, creerLimiteurPartage, debutFenetre } from '../src/limiteur.js';
+import {
+  CLES_MAX, INSTANCES_MAX, LIMITES, cleCompteur, creerLimiteur, creerLimiteurPartage, debutFenetre, instancesApi, maxSecours,
+} from '../src/limiteur.js';
 import { creerDepotMemoire } from '../src/progression.js';
 
 describe('creerLimiteur (fenêtre fixe par clé)', () => {
@@ -79,6 +81,25 @@ describe('creerLimiteurPartage (compteurs du dépôt : communs aux instances, ga
     expect((await l.accepter('b')).accepte).toBe(false);
     expect(alertes).toHaveLength(1);
     expect(alertes[0]).toMatch(/coupure/);
+  });
+
+  it('secours : limite divisée par le nombre d’instances (total des instances ≤ limite commune)', async () => {
+    const l = creerLimiteurPartage({ nom: 'ip', max: 10, fenetreMs: 60_000, horloge: () => 0, instances: 3 });
+    const verdicts = [];
+    for (let i = 0; i < 4; i++) verdicts.push((await l.accepter('a')).accepte);
+    expect(verdicts).toEqual([true, true, true, false]);
+  });
+
+  it('instancesApi (INSTANCES_API) et maxSecours', () => {
+    expect(instancesApi(undefined)).toBe(1);
+    expect(instancesApi('')).toBe(1);
+    expect(instancesApi('4')).toBe(4);
+    for (const invalide of ['0', '-2', '1.5', 'deux', String(INSTANCES_MAX + 1)]) expect(instancesApi(invalide), invalide).toBe(1);
+    expect(maxSecours(600, 1)).toBe(600);
+    expect(maxSecours(30, 4)).toBe(7);
+    expect(maxSecours(30, '4')).toBe(7);
+    expect(maxSecours(2, 5)).toBe(1); // jamais 0 : une instance accepte toujours au moins une requête
+    for (const { max } of Object.values(LIMITES)) for (const n of [1, 2, 3, 7]) expect(maxSecours(max, n) * n).toBeLessThanOrEqual(max);
   });
 });
 
@@ -166,8 +187,8 @@ describe('API : plusieurs instances derrière le même relais, une seule base', 
   afterEach(() => {
     for (const s of serveurs.splice(0)) s.close();
   });
-  async function instance(depot) {
-    const s = creerApp({ obtenirDepot: () => depot, horloge: () => 0, limites: { album: { max: 4, fenetreMs: 60_000 } } }).listen(0);
+  async function instance(depot, instances = 1) {
+    const s = creerApp({ obtenirDepot: () => depot, horloge: () => 0, limites: { album: { max: 4, fenetreMs: 60_000 } }, instances }).listen(0);
     serveurs.push(s);
     await new Promise((r) => s.once('listening', r));
     return `http://127.0.0.1:${s.address().port}/api`;
@@ -192,5 +213,14 @@ describe('API : plusieurs instances derrière le même relais, une seule base', 
     // instance redémarrée (nouvelle application, même base) : compteurs conservés
     serveurs.shift().close();
     expect((await ajouter(await instance(depot), profil)).status).toBe(429);
+  });
+
+  it('base absente (secours en mémoire) : INSTANCES_API=2 → la limite reste commune au total des deux instances', async () => {
+    const [a, b] = [await instance(null, 2), await instance(null, 2)];
+    const profil = randomUUID();
+    const statuts = [];
+    for (const url of [a, b, a, b, a, b]) statuts.push((await ajouter(url, profil)).status);
+    // 2 requêtes acceptées par instance (503 : base absente), puis 429 : 4 au total, comme avec la base
+    expect(statuts).toEqual([503, 503, 503, 503, 429, 429]);
   });
 });

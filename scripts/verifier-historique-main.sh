@@ -7,8 +7,16 @@
 #   - avance normale (avant ancêtre de après, même envoyée avec --force) ou création de la branche : OK ;
 #   - réécriture (push --force : avant absent de l'historique de après) ou suppression : ÉCHEC (code 1,
 #     annotation ::error::) et l'ancien sommet est SAUVEGARDÉ sur le dépôt distant sous l'étiquette
-#     « sauvegarde-main-<date>-<commit> » (rien n'est perdu, restauration indiquée).
-# Variables : DEPOT_DISTANT (défaut origin), SAUVEGARDE=0 pour ne pas pousser d'étiquette, HORODATAGE (tests).
+#     « sauvegarde-main-<date>-<commit> » (rien n'est perdu) ;
+#   - puis RESTAURATION AUTOMATIQUE, sans push --force (donc permise au jeton de la CI, sans droit d'administration) :
+#     réécriture → commit de fusion « Restauration de l'historique de main » (parents : nouveau sommet + ancien
+#     sommet, contenu du nouveau sommet) poussé en avance rapide : les commits écartés reviennent dans l'historique
+#     de main, le contenu poussé est gardé ; suppression → main recréée sur l'ancien sommet. Le job reste en échec
+#     (signal) mais l'historique n'est plus perdu. main déplacée entre-temps → restauration refusée par GitHub,
+#     signalée (étiquette toujours là).
+# Variables : DEPOT_DISTANT (défaut origin), SAUVEGARDE=0 pour ne pas pousser d'étiquette, RESTAURATION=0 pour ne
+# pas restaurer (CI : variable de dépôt RESTAURATION_MAIN, à mettre à 0 avant une réécriture voulue, ex. retrait
+# d'un secret), HORODATAGE (tests).
 set -euo pipefail
 
 avant=${1:-}
@@ -53,6 +61,22 @@ if [ "${SAUVEGARDE:-1}" != 0 ] && git cat-file -e "${avant}^{commit}" 2>/dev/nul
   fi
 else
   message="$message Commit introuvable ici : retrouvez-le dans un clone à jour avant tout nettoyage."
+fi
+if [ "${RESTAURATION:-1}" != 0 ] && git cat-file -e "${avant}^{commit}" 2>/dev/null; then
+  if [[ "$apres" =~ $nul ]]; then
+    restauration="${avant}"
+  else
+    restauration=$(git -c user.name="${GIT_COMMITTER_NAME:-github-actions[bot]}" \
+      -c user.email="${GIT_COMMITTER_EMAIL:-41898282+github-actions[bot]@users.noreply.github.com}" \
+      commit-tree "${apres}^{tree}" -p "$apres" -p "$avant" \
+      -m "Restauration de l'historique de main" -m "Ancien sommet ${avant} réintégré après une réécriture (contenu de ${apres} gardé).")
+  fi
+  # Avance rapide (ou recréation) : jamais de --force.
+  if git push --quiet "$distant" "${restauration}:refs/heads/main"; then
+    message="$message Historique restauré automatiquement : main = ${restauration:0:12} (ancien sommet réintégré, sans push --force)."
+  else
+    message="$message Restauration automatique refusée (main déplacée entre-temps ?) : restaurez depuis l'étiquette."
+  fi
 fi
 message="$message Protégez main : secret PROTECTION_ADMIN_TOKEN ou ./scripts/proteger-branche-main.sh."
 echo "::error title=Historique de main::$message"

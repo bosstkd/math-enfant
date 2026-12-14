@@ -6,9 +6,12 @@
 //    exécutées pour de vrai : npm ci --omit=dev, npm run build avec BASE_HREF) ;
 // 3. api : la commande CMD de l'image est lancée (sans base) et son contrôle de santé (src/verifierSante.js)
 //    doit passer ; web : index.html sous le préfixe, chaque ressource référencée présente, modèle nginx
-//    substitué comme le fait l'image (variables API_* seulement).
+//    substitué comme le fait l'image (variables API_* seulement) ; tests (tests/Dockerfile, service « tests » de
+//    docker-compose.test.yml = job CI « tests ») : la CMD (toute la suite Vitest) est lancée dans la disposition
+//    de l'image, SANS .git (exclu par .dockerignore), comme en CI : un test qui suppose un dépôt Git y échoue ici.
+//    Ses paquets système (apt-get) ne sont pas rejoués : leurs commandes (git) doivent exister sur la machine.
 // Ne remplace pas la construction réelle (images de base, nginx, MongoDB) : jobs CI compose-devpilot / DevPilot.
-// Usage : node scripts/repeter-deploiement.mjs [--images api,web] [--base-href /test/les-maths-en-jouant/]
+// Usage : node scripts/repeter-deploiement.mjs [--images api,web,tests] [--base-href /test/les-maths-en-jouant/]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -16,7 +19,26 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const IMAGES = { api: 'server/Dockerfile', web: 'client/Dockerfile' };
+export const IMAGES = { api: 'server/Dockerfile', web: 'client/Dockerfile', tests: 'tests/Dockerfile' };
+
+// Paquets système (apt-get install) dont la commande doit exister sur la machine pour rejouer l'image sans Docker.
+export const COMMANDES_PAQUETS = { git: 'git' };
+
+/**
+ * Nature d'un RUN : « npm » (parties npm ou cd, exécutées), « systeme » (apt-get / nettoyage du cache apt, non
+ * rejoué ; renvoie les paquets installés), sinon null (non rejouable).
+ */
+export function natureRun(args) {
+  const parties = args.split('&&').map((p) => p.trim());
+  if (parties.some((p) => /[;|&$`<>(){}\n]/.test(p.replace('/var/lib/apt/lists/*', '')))) return null; // aucun autre opérateur shell
+  if (parties.every((p) => /^npm\s/.test(p) || /^cd\s+\S+$/.test(p)) && parties.some((p) => /^npm\s/.test(p))) return { nature: 'npm' };
+  if (parties.every((p) => /^apt-get\s/.test(p) || p === 'rm -rf /var/lib/apt/lists/*')) {
+    const paquets = parties.filter((p) => /^apt-get\s+install\s/.test(p))
+      .flatMap((p) => p.split(/\s+/).slice(2).filter((m) => !m.startsWith('-')));
+    return { nature: 'systeme', paquets };
+  }
+  return null;
+}
 export const BASE_HREF_DEFAUT = '/test/les-maths-en-jouant/';
 
 /** Règles de .dockerignore (ordre conservé, « ! » = réinclusion ; la dernière règle qui correspond l'emporte). */
@@ -96,13 +118,18 @@ export function rejouerDockerfile(texte, { contexte, travail, argumentsBuild = {
   const etapes = lireEtapes(texte);
   const racines = {};
   let resultat;
+  const etats = {};
   for (const etape of etapes) {
-    const racineEtape = join(travail, `etape-${etape.nom}`);
+    // FROM <étape précédente> : son système de fichiers, ses variables et son dossier de travail sont repris (le
+    // dossier est partagé : l'étape parente ne peut plus servir de source à un COPY --from).
+    const parent = etats[etape.base];
+    if (parent) parent.absorbee = true;
+    const racineEtape = parent?.racine ?? join(travail, `etape-${etape.nom}`);
     mkdirSync(racineEtape, { recursive: true });
     racines[etape.nom] = racineEtape;
-    const variables = {};
-    let workdir = '/';
-    let cmd = null;
+    const variables = { ...parent?.variables };
+    let workdir = parent?.workdir ?? '/';
+    let cmd = parent?.cmd ?? null;
     const dans = (chemin) => join(racineEtape, posix.isAbsolute(chemin) ? chemin : posix.join(workdir, chemin));
     for (const { type, args } of etape.instructions) {
       if (type === 'ARG') {
@@ -120,6 +147,7 @@ export function rejouerDockerfile(texte, { contexte, travail, argumentsBuild = {
         const cible = mots.pop();
         const origine = depuis === null ? contexte : racines[depuis];
         if (!origine) throw new Error(`COPY --from=${depuis} : étape inconnue`);
+        if (depuis !== null && etats[depuis]?.absorbee) throw new Error(`COPY --from=${depuis} : étape reprise par un FROM, non rejouable`);
         const versDossier = mots.length > 1 || /(^\.|\/)$/.test(cible);
         for (const source of mots) {
           const chemin = join(origine, source);
@@ -129,8 +157,17 @@ export function rejouerDockerfile(texte, { contexte, travail, argumentsBuild = {
           cpSync(chemin, destination, { recursive: true });
         }
       } else if (type === 'RUN') {
-        if (!args.split('&&').every((partie) => /^npm\s/.test(partie.trim()))) {
-          throw new Error(`RUN non rejouable sans Docker (seules les commandes npm le sont) : ${args}`);
+        const run = natureRun(args);
+        if (!run) throw new Error(`RUN non rejouable sans Docker (seules les commandes npm le sont) : ${args}`);
+        if (run.nature === 'systeme') {
+          const verifies = run.paquets.filter((p) => COMMANDES_PAQUETS[p]);
+          for (const p of verifies) {
+            if (spawnSync('sh', ['-c', `command -v ${COMMANDES_PAQUETS[p]}`], { env }).status !== 0) {
+              throw new Error(`paquet système ${p} non rejouable sans Docker : commande « ${COMMANDES_PAQUETS[p]} » absente de cette machine`);
+            }
+          }
+          journal(`  [${etape.nom}] RUN apt-get non rejoué (paquets système : ${run.paquets.join(' ') || 'aucun'} ; présents ici : ${verifies.join(' ') || 'aucun à vérifier'})`);
+          continue;
         }
         journal(`  [${etape.nom}] RUN ${args}`);
         const r = spawnSync('sh', ['-c', args], { cwd: dans('.'), env: { ...env, ...variables }, stdio: 'inherit' });
@@ -141,6 +178,7 @@ export function rejouerDockerfile(texte, { contexte, travail, argumentsBuild = {
         throw new Error(`instruction non rejouable : ${type}`);
       }
     }
+    etats[etape.nom] = { racine: racineEtape, variables, workdir, cmd };
     resultat = { racineFinale: racineEtape, workdir, variables, cmd };
   }
   return resultat;
@@ -187,6 +225,24 @@ export async function verifierImageApi({ racineFinale, workdir, variables, cmd }
   }
 }
 
+// Variables de la machine transmises au conteneur de tests rejoué : préparation de MongoDB (scripts/preparer-mongodb.sh,
+// mongod temporaire de compatibilité sur un processeur sans AVX) ; rien d'autre (ni MONGODB_URI_TEST ni *_OBLIGATOIRE).
+export const VARIABLES_TESTS_TRANSMISES = ['PATH', 'HOME', 'LD_LIBRARY_PATH', 'MONGOMS_VERSION', 'MONGOMS_DISTRO', 'MONGOMS_DOWNLOAD_DIR'];
+
+/** Image tests : lance sa CMD (suite Vitest) dans la disposition de l'image, hors dépôt Git ; code ≠ 0 → échec. */
+export function verifierImageTests({ racineFinale, workdir, variables, cmd }, { journal = console.log, env = process.env } = {}) {
+  if (!cmd || cmd[0] !== 'bash') throw new Error(`image tests : CMD inattendue ${JSON.stringify(cmd)}`);
+  const cwd = join(racineFinale, workdir);
+  if (spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd }).status === 0) {
+    throw new Error('image tests : disposition rejouée dans un dépôt Git (.git doit en être absent, comme dans l\'image)');
+  }
+  const transmises = Object.fromEntries(VARIABLES_TESTS_TRANSMISES.filter((n) => env[n] !== undefined).map((n) => [n, env[n]]));
+  journal(`  tests : « ${cmd.join(' ')} » dans ${workdir}, sans .git (comme le conteneur « tests » de la CI)`);
+  const r = spawnSync(cmd[0], cmd.slice(1), { cwd, env: { ...transmises, ...variables }, stdio: 'inherit' });
+  if (r.status !== 0) throw new Error(`image tests : suite Vitest en échec dans la disposition de l'image (code ${r.status})`);
+  journal('  tests : suite Vitest au vert dans la disposition de l\'image');
+}
+
 /** Vérifie le contenu final de l'image web (fichiers servis + configuration nginx générée au démarrage). */
 export function verifierImageWeb({ racineFinale, variables }, { baseHref, journal = console.log }) {
   const html = join(racineFinale, 'usr/share/nginx/html');
@@ -215,6 +271,7 @@ export async function repeterDeploiement({ racine, images = Object.keys(IMAGES),
         contexte, travail: join(travail, image), argumentsBuild: { BASE_HREF: baseHref }, journal, env,
       });
       if (image === 'api') await verifierImageApi(finale, { journal });
+      else if (image === 'tests') verifierImageTests(finale, { journal, env });
       else verifierImageWeb(finale, { baseHref, journal });
     }
   } finally {

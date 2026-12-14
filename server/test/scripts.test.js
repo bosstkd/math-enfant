@@ -195,6 +195,7 @@ describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Dock
   "inspect --format {{.State.Health.Status}} {{.State.Status}} id-web") echo "\${ETAT_WEB:-healthy running}" ;;
   "ps -a -q --filter label=com.docker.compose.project=les-maths-en-jouant") echo "\${RESTES:-}" ;;
   *" logs --tail 50 "*) echo "journal du service \${a##* }" ;;
+  *" logs --no-color --tail 15 "*) printf 'ligne 1 de %s\\nligne 2 à 100%%\\n' "\${a##* }" ;;
   *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf "\${CONF:-${conf}}\\n" ;;
   *" logs api"*) [ "\${SANS_REESSAI:-0}" = 1 ] || printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
   *"exec -T mongo mongosh --quiet --eval db.getSiblingDB"*) exit \${SANS_AUTH:-1} ;;
@@ -335,6 +336,21 @@ esac`;
     expect(sans.slice(journaux + 1)).toEqual(['down -v --remove-orphans']);
     expect(appels.at(-1)).toBe('docker ps -a -q --filter label=com.docker.compose.project=les-maths-en-jouant');
     expect(sans.some((a) => /logs --tail 80/.test(a))).toBe(false);
+  });
+
+  it('en CI : échec aussi en annotation ::error:: avec un extrait du journal du service (lisible sans jeton)', () => {
+    const { r, appels } = lancer({ GITHUB_ACTIONS: 'true', ETAT_MONGO: 'unhealthy running', UP_DUREE: '30' });
+    expect(r.status).toBe(1);
+    const annotation = r.stdout.split('\n').find((l) => l.startsWith('::error title=compose-devpilot::'));
+    expect(annotation).toBe("::error title=compose-devpilot::Le service mongo n'est pas en bonne santé (santé et état : unhealthy running).%0Aligne 1 de mongo%0Aligne 2 à 100%25");
+    expect(sansDc(composeSeul(appels))).toContain('logs --no-color --tail 15 mongo');
+    // hors CI : ni annotation ni lecture de journal supplémentaire
+    const local = lancer({ ETAT_MONGO: 'unhealthy running', UP_DUREE: '30' });
+    expect(local.r.stdout).not.toContain('::error');
+    expect(local.appels.some((x) => x.includes('--tail 15'))).toBe(false);
+    // construction en échec : extrait de la sortie de construction
+    const build = lancer({ GITHUB_ACTIONS: 'true', BUILD_CODE: '1' });
+    expect(build.r.stdout).toContain('::error title=compose-devpilot::la construction des images a échoué. Sortie de la construction :%0Asortie de construction%0Afailed to solve');
   });
 
   it('premier service non sain nommé (ordre mongo → api → web)', () => {
@@ -520,6 +536,72 @@ esac`;
       'bash scripts/verifier-compose-devpilot.sh',
       'bash scripts/forcer-panne-mongo-devpilot.sh',
     ]);
+  });
+});
+
+describe('scripts/preparer-mongo-compat.sh (MongoDB 4.4 de mongo-compat : contrôle de santé exécuté sans Docker)', () => {
+  // curl simulé : archive officielle factice (mongo et mongod qui répondent à --version).
+  const curl = `while [ $# -gt 0 ]; do [ "$1" = -o ] && { shift; sortie="$1"; }; shift; done
+[ -n "\${CURL_ECHEC:-}" ] && exit 22
+a=mongodb-linux-x86_64-ubuntu2004-4.4.29; t=$(mktemp -d); mkdir -p "$t/$a/bin"
+for b in mongo mongod mongos; do printf '#!/usr/bin/env bash\\necho "%s version v4.4.29"\\n' "$b" > "$t/$a/bin/$b"; chmod +x "$t/$a/bin/$b"; done
+tar -czf "$sortie" -C "$t" "$a"`;
+  const libssl = { ldconfig: 'echo "\tlibcrypto.so.1.1 (libc6,x86-64) => /usr/lib/libcrypto.so.1.1"', uname: 'echo x86_64' };
+  function preparer(env = {}, commandes = {}) {
+    const cwd = dossierTemporaire();
+    const sim = simuler({ curl, ...libssl, ...commandes });
+    const r = executer('scripts/preparer-mongo-compat.sh', [], { bin: sim.bin, cwd, env: { MATHS_CACHE_MONGO_COMPAT: join(cwd, 'cache'), ...env } });
+    return { r, sim, cwd };
+  }
+
+  it('télécharge l’archive ubuntu2004 4.4.29 (base de l’image mongo:4.4), garde mongo et mongod en cache, une seule fois', () => {
+    const { r, sim, cwd } = preparer();
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toBe(`export MONGO_COMPAT_BIN="${join(cwd, 'cache')}/bin"\n`);
+    expect(readdirSync(join(cwd, 'cache/bin')).sort()).toEqual(['mongo', 'mongod']);
+    expect(existsSync(join(cwd, 'cache.part'))).toBe(false);
+    expect(sim.appels().filter((x) => x.startsWith('curl'))).toEqual([
+      `curl -fsSL --retry 3 -o ${join(cwd, 'cache.part')}/archive.tgz https://fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2004-4.4.29.tgz`,
+    ]);
+    const sim2 = simuler({ curl, ...libssl });
+    const r2 = executer('scripts/preparer-mongo-compat.sh', [], { bin: sim2.bin, cwd, env: { MATHS_CACHE_MONGO_COMPAT: join(cwd, 'cache') } });
+    expect(r2.status).toBe(0);
+    expect(sim2.appels().filter((x) => x.startsWith('curl'))).toEqual([]);
+  });
+
+  it('libssl1.1 absente : celle de preparer-mongodb.sh ajoutée (LD_LIBRARY_PATH)', () => {
+    const { r, cwd } = preparer({ MATHS_CACHE_LIBS_MONGO: 'CACHE_LIBS' }, {
+      ldconfig: 'echo "0 libs found"',
+      'dpkg-deb': 'mkdir -p "$3/usr/lib/x86_64-linux-gnu" && touch "$3/usr/lib/x86_64-linux-gnu/libcrypto.so.1.1"',
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain(`export MONGO_COMPAT_BIN="${join(cwd, 'cache')}/bin"`);
+    expect(r.stdout).toContain('export LD_LIBRARY_PATH="CACHE_LIBS/racine/usr/lib/x86_64-linux-gnu');
+    expect(r.stdout).not.toContain('MONGOMS_');
+  });
+
+  it('archive indisponible ou machine non x86_64 : code 1, rien sur la sortie, aucun reste', () => {
+    const indisponible = preparer({ CURL_ECHEC: '1' });
+    expect(indisponible.r.status).toBe(1);
+    expect(indisponible.r.stdout).toBe('');
+    expect(indisponible.r.stderr).toContain('archive indisponible');
+    expect(existsSync(join(indisponible.cwd, 'cache.part'))).toBe(false);
+    const arm = preparer({}, { uname: 'echo aarch64' });
+    expect(arm.r.status).toBe(1);
+    expect(arm.sim.appels().filter((x) => x.startsWith('curl'))).toEqual([]);
+  });
+
+  it('binaires impossibles à lancer ici : code 1', () => {
+    const { r } = preparer({}, { curl: curl.replace('echo "%s version v4.4.29"', 'exit 127') });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('impossibles à lancer');
+  });
+
+  it('lancé par devpilot-verify.sh avant les tests (MONGO_COMPAT_SANTE_OBLIGATOIRE pour l’exiger)', () => {
+    const verif = lire('devpilot-verify.sh');
+    expect(verif).toContain('./scripts/preparer-mongo-compat.sh');
+    expect(verif.indexOf('./scripts/preparer-mongo-compat.sh')).toBeLessThan(verif.indexOf('npm test'));
+    expect(verif).toMatch(/MONGO_COMPAT_SANTE_OBLIGATOIRE/);
   });
 });
 
@@ -718,7 +800,12 @@ case "$*" in *"/protection "*) echo "\${ETAT_PROTECTION:-false,false,true}" ;; *
     expect(job.permissions).toEqual({ contents: 'write' });
     expect(job.steps[0].with).toEqual({ 'fetch-depth': 0 });
     const etape = job.steps.at(-1);
-    expect(etape.env).toEqual({ AVANT: '${{ github.event.before }}', APRES: '${{ github.event.after }}', FORCE: '${{ github.event.forced }}' });
+    expect(etape.env).toEqual({
+      AVANT: '${{ github.event.before }}',
+      APRES: '${{ github.event.after }}',
+      FORCE: '${{ github.event.forced }}',
+      RESTAURATION: "${{ vars.RESTAURATION_MAIN || '1' }}",
+    });
     expect(etape.run).toBe('bash scripts/verifier-historique-main.sh "$AVANT" "$APRES" "$FORCE"');
     expect(JSON.stringify(job)).not.toContain('secrets.');
   });
@@ -780,6 +867,51 @@ describe('scripts/verifier-historique-main.sh (garde de main sans secret)', () =
     expect(git(['ls-remote', '--tags', 'origin'])).toBe(`${b}\trefs/tags/${etiquette}`);
   });
 
+  it('réécriture : historique restauré sans --force (fusion en avance rapide, contenu poussé gardé)', () => {
+    const { distant, clone, git, commit } = depots();
+    commit('a');
+    const b = commit('b');
+    git(['push', '--quiet', 'origin', 'main']);
+    git(['reset', '--quiet', '--hard', 'HEAD~1']);
+    const c = commit('c');
+    git(['push', '--quiet', '--force', 'origin', 'main']);
+    // le dépôt distant refuse toute réécriture désormais : la restauration ne peut passer que par une avance rapide
+    git(['config', 'receive.denyNonFastForwards', 'true'], distant);
+    const r = verifier(clone, [b, c, 'true'], { HORODATAGE: '20261214000000' });
+    expect(r.status).toBe(1);
+    const sommet = git(['rev-parse', 'main'], distant);
+    expect(r.stdout).toContain(`Historique restauré automatiquement : main = ${sommet.slice(0, 12)}`);
+    expect(git(['rev-list', '--parents', '-n', '1', sommet], distant).split(' ').slice(1)).toEqual([c, b]);
+    expect(git(['merge-base', '--is-ancestor', b, sommet], distant)).toBe('');
+    expect(git(['rev-parse', `${sommet}^{tree}`], distant)).toBe(git(['rev-parse', `${c}^{tree}`], distant));
+    expect(git(['log', '-1', '--format=%s', sommet], distant)).toBe("Restauration de l'historique de main");
+    // relancé sur le nouvel état (avance normale) : OK
+    expect(verifier(clone, [c, sommet, 'false']).status).toBe(0);
+  });
+
+  it('suppression de main : recréée sur l’ancien sommet ; main déplacée entre-temps : restauration refusée, signalée', () => {
+    const { distant, clone, git, commit } = depots();
+    commit('a');
+    const b = commit('b');
+    git(['push', '--quiet', 'origin', 'main']);
+    git(['config', 'receive.denyDeleteCurrent', 'ignore'], distant);
+    git(['push', '--quiet', 'origin', ':main']);
+    const r = verifier(clone, [b, '0'.repeat(40), 'false'], { SAUVEGARDE: '0' });
+    expect(r.status).toBe(1);
+    expect(git(['rev-parse', 'main'], distant)).toBe(b);
+    expect(r.stdout).toContain('Historique restauré automatiquement');
+
+    git(['reset', '--quiet', '--hard', 'HEAD~1']);
+    const c = commit('c');
+    git(['push', '--quiet', '--force', 'origin', 'main']);
+    const d = commit('d');
+    git(['push', '--quiet', 'origin', 'main']);
+    const r2 = verifier(clone, [b, c, 'true'], { SAUVEGARDE: '0' });
+    expect(r2.status).toBe(1);
+    expect(r2.stdout).toContain('Restauration automatique refusée');
+    expect(git(['rev-parse', 'main'], distant)).toBe(d);
+  });
+
   it('ancien sommet inconnu du clone : récupéré par son identifiant ; SAUVEGARDE=0 n’envoie rien', () => {
     const { distant, git, commit } = depots();
     commit('a');
@@ -792,10 +924,11 @@ describe('scripts/verifier-historique-main.sh (garde de main sans secret)', () =
     const ci = dossierTemporaire();
     execFileSync('git', ['clone', '--quiet', distant, ci], { env: { ...process.env, ...sansGlobal } });
     git(['config', 'uploadpack.allowAnySHA1InWant', 'true'], distant);
-    const r = verifier(ci, [b, c, 'false'], { SAUVEGARDE: '0' });
+    const r = verifier(ci, [b, c, 'false'], { SAUVEGARDE: '0', RESTAURATION: '0' });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain(`historique de main réécrit (ancien sommet ${b})`);
     expect(git(['ls-remote', '--tags', 'origin'])).toBe('');
+    expect(git(['rev-parse', 'main'], distant)).toBe(c);
   });
 
   it('push --force qui avance seulement (ancêtre gardé) : OK ; suppression de main : échec', () => {
@@ -803,7 +936,7 @@ describe('scripts/verifier-historique-main.sh (garde de main sans secret)', () =
     const a = commit('a');
     const b = commit('b');
     expect(verifier(clone, [a, b, 'true']).status).toBe(0);
-    const r = verifier(clone, [b, '0'.repeat(40), 'false'], { SAUVEGARDE: '0' });
+    const r = verifier(clone, [b, '0'.repeat(40), 'false'], { SAUVEGARDE: '0', RESTAURATION: '0' });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('main a été supprimée');
   });
@@ -1066,6 +1199,7 @@ case "$etape" in
   up) [ -n "\${UP_DUREE:-}" ] && exec sleep "\$UP_DUREE"; sante_cassee && exit 1; exit \${UP_CODE:-0} ;;
   run)
     echo "sortie vitest"
+    [ -z "\${RUN_SORTIE:-}" ] || printf '%b\\n' "$RUN_SORTIE"
     # RUN_ATTEND_ARRET : tests en échec dès qu'un service est arrêté (« docker compose stop ») pendant leur exécution.
     if [ -n "\${RUN_ATTEND_ARRET:-}" ]; then
       for _ in $(seq 100); do grep -q ' stop ' "$(dirname "$0")/journal.log" && exit 1; sleep 0.1; done
@@ -1193,6 +1327,22 @@ describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, même
     // services sains : le service « tests » lui-même est mis en cause, avec l'état des conteneurs
     expect(ko.r.stderr).toContain('ÉCHEC : service tests');
     expect(ko.appels).toEqual([`${F} run --rm -T tests`, `${F} ps --all --format json`, `${F} ps --all`]);
+  });
+
+  it('tester : tests en échec nommés d’après la sortie Vitest (annotés en CI, sans doublon ni couleurs)', () => {
+    const RUN_SORTIE = ' FAIL  test/a.test.js > groupe > cas\\n FAIL  test/a.test.js > groupe > cas\\n\\033[31m FAIL \\033[39m test/b.test.js > autre\\n ✓ test/c.test.js';
+    const ko = lancer(['tester'], { RUN_CODE: '1', GITHUB_ACTIONS: 'true', RUN_SORTIE });
+    expect(ko.r.status).toBe(1);
+    expect(ko.r.stdout).toContain('sortie vitest');
+    expect(ko.r.stderr).toContain('Test en échec : test/a.test.js > groupe > cas\nTest en échec : test/b.test.js > autre\n');
+    expect(ko.r.stdout.split('\n').filter((l) => l.startsWith('::error title=Test en échec::'))).toEqual([
+      '::error title=Test en échec::test/a.test.js > groupe > cas',
+      '::error title=Test en échec::test/b.test.js > autre',
+    ]);
+    // tests au vert : rien de nommé
+    const ok = lancer(['tester'], { GITHUB_ACTIONS: 'true', RUN_SORTIE });
+    expect(ok.r.status).toBe(0);
+    expect(ok.r.stdout).not.toContain('::error');
   });
 
   it('tester : service arrêté pendant les tests nommé avec ps et ses logs', () => {
@@ -1964,6 +2114,7 @@ describe('scripts/constater-ci-main.sh (CI de main constatée au vert sur GitHub
     'url="${@: -1}"; cat > "$(dirname "$0")/entree-curl.txt"',
     '[ -n "${CURL_ECHEC:-}" ] && exit 22',
     'case "$url" in',
+    '  */check-runs/*/annotations\\?*) [ -n "${ANNOTATIONS_JSON:-}" ] || exit 22; printf \'%s\' "$ANNOTATIONS_JSON" ;;',
     '  */branches/*) printf \'{"commit":{"sha":"%s"}}\' "$SHA_SOMMET" ;;',
     '  */jobs\\?*) printf \'%s\' "$JOBS_JSON" ;;',
     '  */runs\\?*) printf \'%s\' "$RUNS_JSON" ;;',
@@ -2013,6 +2164,35 @@ describe('scripts/constater-ci-main.sh (CI de main constatée au vert sur GitHub
     expect(constat).toContain('| Job | État |\n| --- | --- |\n| tests | success |\n| secrets | failure |');
     expect(constat).toContain(`Commit \`${SHA}\`, run n°7`);
     expect(readFileSync(resume, 'utf8')).toBe(constat);
+  });
+
+  it('job requis en échec : ses annotations d’échec relues comme causes (message générique du runner écarté)', () => {
+    const dossier = dossierTemporaire();
+    const fichier = join(dossier, 'constat.md');
+    const annotations = [
+      { annotation_level: 'warning', title: '', message: 'Node.js 20 is deprecated.' },
+      { annotation_level: 'failure', title: '', message: 'Process completed with exit code 1.' },
+      { annotation_level: 'failure', title: 'Test en échec', message: 'test/a.test.js > cas' },
+      { annotation_level: 'failure', title: 'compose-devpilot', message: 'Le service mongo n’est pas en bonne santé.\nligne 1\nligne 2' },
+    ];
+    const { r, appels } = constater({
+      jobs: [{ ...job('tests', 'failure'), id: 99 }, job('secrets')],
+      env: { ANNOTATIONS_JSON: JSON.stringify(annotations), FICHIER_CONSTAT: fichier },
+    });
+    expect(r.status).toBe(1);
+    expect(appels.at(-1).split(' ').at(-1)).toBe('https://api.github.com/repos/o/d/check-runs/99/annotations?per_page=50');
+    expect(r.stdout).toContain([
+      '  tests : failure',
+      '  secrets : success',
+      '    cause — tests : Test en échec : test/a.test.js > cas',
+      '    cause — tests : compose-devpilot : Le service mongo n’est pas en bonne santé. / ligne 1 / ligne 2',
+    ].join('\n'));
+    expect(r.stdout).not.toMatch(/Process completed|Node\.js 20/);
+    expect(readFileSync(fichier, 'utf8')).toContain('Causes relevées (annotations des jobs en échec) :\n\n- tests : Test en échec : test/a.test.js > cas\n');
+    // annotations illisibles : constat inchangé, sans cause
+    const sans = constater({ jobs: [{ ...job('tests', 'failure'), id: 99 }, job('secrets')] });
+    expect(sans.r.status).toBe(1);
+    expect(sans.r.stdout).not.toContain('cause —');
   });
 
   it('job requis absent ou annulé : code 1', () => {

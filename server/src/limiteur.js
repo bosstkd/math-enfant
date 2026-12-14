@@ -7,6 +7,9 @@
 //   sur l'horloge (début = multiple de `fenetreMs`) : toutes les instances comptent dans la même fenêtre.
 // - `creerLimiteur` : compteurs en mémoire, mémoire bornée (au plus `clesMax` clés, les plus anciennes fenêtres
 //   oubliées d'abord) ; secours du limiteur partagé tant que la base n'est pas connectée ou si elle échoue.
+//   Pendant ce secours, chaque instance compte de son côté : sa limite est divisée par le nombre d'instances de
+//   l'API (`INSTANCES_API`, défaut 1) pour que le total de toutes les instances ne dépasse pas la limite commune
+//   (jamais de refus faute de base, mais plus de limite multipliée pendant la coupure).
 
 // Limites par défaut. Un enfant joue une série (5 calculs) en bien plus de 20 s : un usage normal en reste loin.
 export const LIMITES = Object.freeze({
@@ -21,6 +24,16 @@ export const LIMITES = Object.freeze({
 });
 
 export const CLES_MAX = 10_000;
+export const INSTANCES_MAX = 1000;
+
+/** Nombre d'instances de l'API (variable INSTANCES_API) : entier de 1 à INSTANCES_MAX, sinon 1. */
+export function instancesApi(valeur) {
+  const n = Number(valeur);
+  return Number.isInteger(n) && n >= 1 && n <= INSTANCES_MAX ? n : 1;
+}
+
+/** Limite d'une instance en secours (comptage local) : part de la limite commune, au moins 1. */
+export const maxSecours = (max, instances = 1) => Math.max(1, Math.floor(max / instancesApi(instances)));
 
 export function creerLimiteur({ max, fenetreMs, horloge = Date.now, clesMax = CLES_MAX }) {
   const fenetres = new Map(); // clé → { debut, nombre } (ordre d'insertion = ordre d'ouverture des fenêtres)
@@ -60,8 +73,8 @@ export const cleCompteur = (nom, cle, debut) => `${nom}|${cle}|${debut}`;
 // Limiteur partagé : `obtenirCompteur()` renvoie le dépôt (méthode `compterRequete(cle, fin)` → nombre de requêtes
 // comptées dans la fenêtre, celle-ci comprise ; le compteur expire après `fin`) ou null (base pas encore connectée).
 // Sans dépôt ou en cas d'échec de la base : limiteur en mémoire de secours (jamais de refus faute de base).
-export function creerLimiteurPartage({ nom, max, fenetreMs, horloge = Date.now, obtenirCompteur = () => null, secours, journal = console }) {
-  const local = secours ?? creerLimiteur({ max, fenetreMs, horloge });
+export function creerLimiteurPartage({ nom, max, fenetreMs, horloge = Date.now, obtenirCompteur = () => null, secours, journal = console, instances = 1 }) {
+  const local = secours ?? creerLimiteur({ max: maxSecours(max, instances), fenetreMs, horloge });
   let signale = false;
   return {
     async accepter(cle) {

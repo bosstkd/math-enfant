@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Tests navigateur sur les trois moteurs (Chromium, Firefox, WebKit) et préparation sans droits administrateur.
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -189,5 +190,25 @@ describe('scripts/paquets-navigateur.mjs (bibliothèques à extraire sans sudo)'
     expect(paquetsPlaywright('chromium', 'ubuntu22.04-arm64', client)).toEqual(expect.arrayContaining(['libnss3']));
     expect(webkit.some((p) => /^(xvfb|fonts-)/.test(p))).toBe(false);
     expect(paquetsPlaywright('chromium', 'fedora40-x64', client)).toBeNull();
+  });
+});
+
+describe('CI : job e2e sur une image de runner connue de Playwright', () => {
+  const ci = readFileSync(join(racine, '.github/workflows/ci.yml'), 'utf8');
+  const job = ci.split(/^  (?=[\w-]+:$)/m).find((b) => b.startsWith('e2e:'));
+
+  it('runs-on figé (jamais ubuntu-latest) sur une distribution de la liste nativeDeps de playwright-core', () => {
+    const image = /^    runs-on: (\S+)$/m.exec(job)?.[1];
+    expect(image).toMatch(/^ubuntu-\d+\.\d+$/);
+    const require = createRequire(join(client, 'package.json'));
+    const racinePlaywright = dirname(require.resolve('playwright-core/package.json'));
+    const { deps } = require(join(racinePlaywright, 'lib', 'server', 'registry', 'nativeDeps.js'));
+    expect(Object.keys(deps)).toContain(`${image.replace('-', '')}-x64`);
+    expect(paquetsPlaywright('chromium', `${image.replace('-', '')}-x64`, client)?.length).toBeGreaterThan(0);
+  });
+
+  it('installation des navigateurs avec leurs dépendances système, puis la suite', () => {
+    expect(job).toContain('run: npx playwright install --with-deps ${{ matrix.navigateur }}');
+    expect(job).toContain('run: npm run test:e2e');
   });
 });

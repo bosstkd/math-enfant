@@ -34,6 +34,8 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
       MONGO_INITDB_ROOT_PASSWORD_FILE: /secrets/mongo-motdepasse
       MONGO_AUTH_OBLIGATOIRE: ${MONGO_AUTH_OBLIGATOIRE:-1}
+      # Nombre d'instances de l'API : la limite de requêtes de secours (base absente) est partagée entre elles.
+      INSTANCES_API: ${INSTANCES_API:-1}
     volumes:
       - secrets-mongo:/secrets:ro
     expose:

@@ -120,15 +120,29 @@ demarrer() {
   echo "Services prêts : ${SERVICES_DEMARRES[*]}"
 }
 
+# Tests en échec d'après la sortie Vitest (lignes « FAIL … », couleurs retirées, sans doublon, 10 au plus).
+tests_en_echec() {
+  sed -E "s/"$'\033'"\\[[0-9;]*m//g" "$1" | grep -E '^[[:space:]]*FAIL[[:space:]]' | sed -E 's/^[[:space:]]*FAIL[[:space:]]+//' | awk '!vu[$0]++' | head -n 10
+}
+
 tester() {
   echo "=== Tests Vitest (service tests) ==="
-  local code=0
-  "${COMPOSE[@]}" run --rm -T tests || code=$?
+  local code=0 journal_tests test
+  journal_tests=$(mktemp)
+  "${COMPOSE[@]}" run --rm -T tests 2>&1 | tee "$journal_tests" || code=$?
   if [ "$code" != 0 ]; then
+    # Chaque test en échec nommé (et annoté en CI : lisible sans jeton par l'API GitHub, relu par
+    # scripts/constater-ci-main.sh, alors que les journaux complets du job exigent une authentification).
+    while IFS= read -r test; do
+      echo "Test en échec : $test" >&2
+      if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=Test en échec::$test"; fi
+    done < <(tests_en_echec "$journal_tests")
+    rm -f "$journal_tests"
     # Un service arrêté pendant les tests (ex. « docker compose stop mongo ») est nommé ; sinon : service tests.
     diagnostiquer tests
     echec "Échec des tests Vitest (code $code) : voir la sortie et le diagnostic ci-dessus"
   fi
+  rm -f "$journal_tests"
   echo "Tous les tests Vitest passent."
 }
 

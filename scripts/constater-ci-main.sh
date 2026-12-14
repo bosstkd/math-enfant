@@ -9,6 +9,8 @@
 #   GH_TOKEN / GITHUB_TOKEN  jeton de lecture (passé à curl par l'entrée standard, jamais en argument ni affiché) ;
 #   FICHIER_CONSTAT  fichier Markdown où écrire le constat (aussi ajouté à GITHUB_STEP_SUMMARY en CI) ;
 #   API_GITHUB       adresse de l'API (défaut https://api.github.com).
+# Job requis rouge : ses annotations d'échec (« ::error:: » émises par les scripts : tests en échec, service en panne…)
+# sont relues et affichées comme causes — lisibles sans jeton, contrairement aux journaux complets des jobs.
 # Codes : 0 = jobs requis verts ; 1 = un job requis rouge, annulé ou absent ; 2 = pas encore constatable
 #         (aucun run de CI pour ce commit, ou run en cours) ; 3 = API GitHub injoignable ou réponse illisible.
 set -euo pipefail
@@ -69,10 +71,18 @@ lien=$(json 'j.html_url' <<<"$run")
 
 # Jobs du run (dernière tentative) : « nom<TAB>statut<TAB>conclusion » par ligne.
 jobs=$(api "repos/$depot/actions/runs/$id/jobs?filter=latest&per_page=100" \
-  | json '(j.jobs||[]).map(x=>[x.name,x.status,x.conclusion||"-"].join("\t")).join("\n")') || injoignable "jobs du run $id"
+  | json '(j.jobs||[]).map(x=>[x.name,x.status,x.conclusion||"-",x.id].join("\t")).join("\n")') || injoignable "jobs du run $id"
+
+# Causes d'un job en échec : ses annotations de niveau « failure », hors message générique du runner (10 au plus).
+causes_job() { # identifiant du job
+  api "repos/$depot/check-runs/$1/annotations?per_page=50" 2>/dev/null \
+    | json '(Array.isArray(j)?j:[]).filter(a=>a.annotation_level==="failure"&&!/^Process completed with exit code/.test(a.message)).slice(0,10).map(a=>((a.title?a.title+" : ":"")+a.message).split("\n").slice(0,4).join(" / ")).join("\n")' \
+    || true
+}
 
 code=0
 lignes=()
+causes=()
 for nom in "${jobs_requis[@]}"; do
   ligne=$(awk -F '\t' -v n="$nom" '$1 == n { print; exit }' <<<"$jobs")
   if [ -z "$ligne" ]; then
@@ -87,12 +97,18 @@ for nom in "${jobs_requis[@]}"; do
     else
       etat=$conclusion
       [ "$conclusion" = success ] || code=1
+      if [ "$conclusion" = failure ]; then
+        while IFS= read -r cause || [ -n "$cause" ]; do
+          [ -n "$cause" ] && causes+=("$nom : $cause")
+        done < <(causes_job "$(cut -f4 <<<"$ligne")")
+      fi
     fi
   fi
   lignes+=("$nom : $etat")
 done
 
 for l in "${lignes[@]}"; do echo "  $l"; done
+for c in ${causes[@]+"${causes[@]}"}; do echo "    cause — $c"; done
 case "$code" in
   0) resume="OK : CI verte constatée sur $branche ($court, run n°$numero) : ${jobs_requis[*]} au vert. $lien" ;;
   1) resume="ÉCHEC : CI rouge sur $branche ($court, run n°$numero) : $(printf '%s ; ' "${lignes[@]}" | sed 's/ ; $//'). $lien" ;;
@@ -109,6 +125,12 @@ if [ -n "${FICHIER_CONSTAT:-}${GITHUB_STEP_SUMMARY:-}" ]; then
     echo "| --- | --- |"
     for l in "${lignes[@]}"; do echo "| ${l%% : *} | ${l#* : } |"; done
     echo
+    if [ ${#causes[@]} -gt 0 ]; then
+      echo "Causes relevées (annotations des jobs en échec) :"
+      echo
+      for c in "${causes[@]}"; do echo "- $c"; done
+      echo
+    fi
     echo "$resume"
   )
   [ -n "${FICHIER_CONSTAT:-}" ] && printf '%s\n' "$rapport" >"$FICHIER_CONSTAT"

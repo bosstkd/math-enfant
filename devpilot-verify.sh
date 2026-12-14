@@ -19,6 +19,19 @@ else
   echo "AVERTISSEMENT : MongoDB impossible à préparer ici, tests d'intégration MongoDB sautés." >&2
 fi
 
+echo "=== server : MongoDB 4.4 du service mongo-compat (contrôle de santé exécuté sans Docker) ==="
+# Shell « mongo » + mongod 4.4 (archive officielle ubuntu2004 = base de l'image mongo:4.4, en cache utilisateur) :
+# server/test/santeMongoCompat.integration.test.js exécute la commande du healthcheck de docker-compose.test.yml
+# contre un vrai mongod 4.4. Impossible ici : test sauté avec avertissement ; MONGO_COMPAT_SANTE_OBLIGATOIRE=1 → échec.
+if exports=$(./scripts/preparer-mongo-compat.sh); then
+  eval "$exports"
+elif [ "${MONGO_COMPAT_SANTE_OBLIGATOIRE:-0}" = 1 ]; then
+  echo "ÉCHEC : MongoDB 4.4 impossible à préparer et MONGO_COMPAT_SANTE_OBLIGATOIRE=1" >&2
+  exit 1
+else
+  echo "AVERTISSEMENT : MongoDB 4.4 impossible à préparer ici, contrôle de santé de mongo-compat non exécuté (vérifié par la CI)." >&2
+fi
+
 for module in server client; do
   echo "=== $module : installation ==="
   (cd "$module" && npm ci --no-audit --no-fund)
@@ -35,9 +48,20 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
 # liste fournie par Playwright pour la distribution). Navigateur impossible à lancer ici : sauté avec
 # avertissement (toujours exécuté par la CI) ; E2E_OBLIGATOIRE=1 transforme ce saut en échec.
 # E2E_NAVIGATEURS (ex. « chromium ») restreint la liste.
+# Cache de résultats (scripts/empreinte-e2e.mjs) : un navigateur déjà passé au vert avec exactement les mêmes entrées
+# (sources client/partage/serveur, tests e2e, verrous npm, variables E2E_*) n'est pas rejoué ; marqueurs dans
+# ~/.cache/maths-en-jouant/e2e, écrits seulement après une suite au vert. E2E_CACHE=0 rejoue tout (la CI n'a pas de cache).
+cache_e2e=${XDG_CACHE_HOME:-$HOME/.cache}/maths-en-jouant/e2e
+declare -A empreintes=()
 (
   retenus=()
   for navigateur in $(tr ',' ' ' <<<"${E2E_NAVIGATEURS:-chromium,firefox,webkit}"); do
+    empreinte=$(node scripts/empreinte-e2e.mjs "$navigateur")
+    if [ "${E2E_CACHE:-1}" != 0 ] && [ -f "$cache_e2e/$navigateur-$empreinte" ]; then
+      echo "$navigateur : déjà vérifié au vert avec les mêmes entrées (empreinte ${empreinte:0:12}), sauté (E2E_CACHE=0 pour le rejouer)."
+      continue
+    fi
+    empreintes[$navigateur]=$empreinte
     if exports=$(./scripts/preparer-navigateur.sh "$navigateur"); then
       eval "$exports"
       retenus+=("$navigateur")
@@ -54,7 +78,12 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
     # un worker Playwright par cœur (E2E_WORKERS pour moins ; jamais plus), délais allongés sous 4 cœurs ;
     # E2E_PARTIE=i/n pour répartir la suite sur plusieurs machines. Aucune reprise d'un test en échec (WebKit local
     # contourné compris, comme en CI) : playwright.config.js fixe retries 0 et failOnFlakyTests.
-    cd client && E2E_BUILD_FAIT=1 E2E_NAVIGATEURS=$(IFS=,; echo "${retenus[*]}") npm run test:e2e
+    (cd client && E2E_BUILD_FAIT=1 E2E_NAVIGATEURS=$(IFS=,; echo "${retenus[*]}") npm run test:e2e)
+    mkdir -p "$cache_e2e"
+    for navigateur in "${retenus[@]}"; do
+      rm -f "$cache_e2e/$navigateur"-*
+      touch "$cache_e2e/$navigateur-${empreintes[$navigateur]}"
+    done
   fi
 )
 
@@ -93,7 +122,7 @@ elif [ "${DOCKER_OBLIGATOIRE:-0}" = 1 ]; then
   exit 1
 else
   echo "AVERTISSEMENT : Docker inutilisable ici ($etat_docker) : images réelles, environnement Compose et tests conteneurisés vérifiés par la CI (jobs compose-devpilot, tests, readme-tests-docker) ou par DevPilot." >&2
-  echo "=== Répétition du redéploiement sans Docker (Dockerfiles api et web rejoués, API démarrée) ==="
+  echo "=== Répétition du redéploiement sans Docker (Dockerfiles api, web et tests rejoués, API démarrée, suite Vitest hors Git) ==="
   node scripts/repeter-deploiement.mjs
 fi
 

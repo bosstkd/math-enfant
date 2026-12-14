@@ -24,14 +24,29 @@ DELAI_SANTE=${DELAI_SANTE:-120}
 PAUSE_SANTE=2
 fichiers=(-f "$fichier")
 if [ -n "${FICHIER_SURCHARGE:-}" ]; then fichiers+=(-f "$FICHIER_SURCHARGE"); fi
+# Message d'échec sur stderr ; en CI (GITHUB_ACTIONS=true), aussi en annotation ::error:: (plus, s'il est donné, un
+# extrait de journal encodé sur la même annotation) : lisible sans jeton par l'API GitHub, donc relu par
+# scripts/constater-ci-main.sh, alors que les journaux complets des jobs exigent une authentification.
+en_ci() { [ "${GITHUB_ACTIONS:-}" = true ]; }
+signaler() { # message [extrait]
+  echo "ÉCHEC : $1" >&2
+  if en_ci; then
+    local texte=$1
+    if [ -n "${2:-}" ]; then texte="$texte"$'\n'"$2"; fi
+    texte=${texte//'%'/'%25'}
+    texte=${texte//$'\r'/'%0D'}
+    texte=${texte//$'\n'/'%0A'}
+    echo "::error title=compose-devpilot::$texte"
+  fi
+}
 if ! [[ "$DELAI_SANTE" =~ ^[0-9]+$ ]] || [ "$DELAI_SANTE" -lt 1 ]; then
-  echo "ÉCHEC : DELAI_SANTE invalide ($DELAI_SANTE) : nombre de secondes attendu (défaut 120)." >&2
+  signaler "DELAI_SANTE invalide ($DELAI_SANTE) : nombre de secondes attendu (défaut 120)."
   exit 2
 fi
 
 dc() { docker compose -p "$projet" "${fichiers[@]}" "$@"; }
 journaux() { dc ps >&2 || true; dc logs --tail 80 >&2 || true; }
-echec() { echo "ÉCHEC : $*" >&2; journaux; exit 1; }
+echec() { signaler "$*" "$(en_ci && dc logs --no-color --tail 15 2>&1 || true)"; journaux; exit 1; }
 
 pid_up=
 service_attendu=
@@ -61,7 +76,7 @@ a_la_sortie() {
   echo "Arrêt et suppression des conteneurs (docker compose -p $projet down --remove-orphans)" >&2
   dc down -v --remove-orphans >/dev/null 2>&1 || true
   if [ -n "$(docker ps -a -q --filter "label=com.docker.compose.project=$projet" 2>/dev/null)" ]; then
-    echo "ÉCHEC : nettoyage incomplet, conteneurs restants du projet $projet" >&2
+    signaler "nettoyage incomplet, conteneurs restants du projet $projet"
     [ "$code" != 0 ] || code=1
   fi
   rm -f "$sortie"
@@ -71,10 +86,10 @@ a_la_sortie() {
 interrompre() {
   trap - INT TERM
   if [ -n "$service_attendu" ]; then
-    echo "ÉCHEC : interruption ($1) pendant l'attente du service $service_attendu." >&2
+    signaler "interruption ($1) pendant l'attente du service $service_attendu."
     journaux_service "$service_attendu"
   else
-    echo "ÉCHEC : interruption ($1)." >&2
+    signaler "interruption ($1)."
   fi
   exit "$2"
 }
@@ -85,7 +100,7 @@ trap 'interrompre TERM 143' TERM
 # Premier service non sain nommé, ses journaux affichés ; le nettoyage suit (a_la_sortie).
 echec_service() {
   service_attendu=
-  echo "ÉCHEC : Le service $1 n'est pas en bonne santé ($2)." >&2
+  signaler "Le service $1 n'est pas en bonne santé ($2)." "$(en_ci && dc logs --no-color --tail 15 "$1" 2>&1 || true)"
   journaux_service "$1"
   exit 1
 }
@@ -126,7 +141,7 @@ attendre_sante() {
       wait "$pid_up" || code_up=$?
       pid_up=
       if [ "$code_up" != 0 ]; then
-        echo "ÉCHEC : docker compose up a échoué (code $code_up). Sortie :" >&2
+        signaler "docker compose up a échoué (code $code_up). Sortie :"
         cat "$sortie" >&2
         echec_service "$service_attendu" "santé et état : $etat_attendu"
       fi
@@ -161,11 +176,11 @@ echo "Nettoyage préalable : docker compose -p $projet down --remove-orphans"
 dc down -v --remove-orphans >/dev/null 2>&1 || true
 
 echo "1/8 docker compose config"
-dc config --quiet || { echo "ÉCHEC : $fichier invalide" >&2; exit 1; }
+dc config --quiet || { signaler "$fichier invalide"; exit 1; }
 
 echo "2/8 Construction des images (${SERVICES[*]})"
 if ! dc build >"$sortie" 2>&1; then
-  echo "ÉCHEC : la construction des images a échoué. Sortie de la construction :" >&2
+  signaler "la construction des images a échoué. Sortie de la construction :" "$(tail -n 15 "$sortie")"
   cat "$sortie" >&2
   exit 1
 fi

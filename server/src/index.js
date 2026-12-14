@@ -1,4 +1,5 @@
 import { creerApp } from './app.js';
+import { instancesApi } from './limiteur.js';
 import { configurationMongo } from './configuration.js';
 import { baseJoignable, connecter } from './db.js';
 import { creerDepotMongo } from './progression.js';
@@ -43,6 +44,7 @@ async function connecterBase() {
 if (mongoUri) connecterBase();
 else console.warn('MONGODB_URI non défini : démarrage sans base de données');
 
-creerApp({ etatBase: baseJoignable, obtenirDepot: () => depot }).listen(port, () => {
+// Plusieurs instances derrière un répartiteur : INSTANCES_API = leur nombre (limites de secours partagées entre elles).
+creerApp({ etatBase: baseJoignable, obtenirDepot: () => depot, instances: instancesApi(process.env.INSTANCES_API) }).listen(port, () => {
   console.log(`API à l'écoute sur le port ${port}`);
 });

@@ -22,8 +22,11 @@ jobs:
   # e2e/apiReelle.e2e.js contre l'API réelle (server/e2e/apiE2e.js : Express + mongod temporaire de la version de
   # production, obligatoire ici).
   # Un job par navigateur, en parallèle : la durée totale est celle du plus lent, pas la somme des trois.
+  # Image du runner FIGÉE sur une distribution connue de la version de Playwright (liste nativeDeps de playwright-core,
+  # testée par client/test/navigateurs.test.js) : avec ubuntu-latest, « playwright install --with-deps » échouait
+  # (distribution plus récente que Playwright 1.57 : paquets système introuvables).
   e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -47,7 +50,8 @@ jobs:
       - run: npm run build
         env:
           BASE_HREF: /test/les-maths-en-jouant/
-      - run: npx playwright install --with-deps ${{ matrix.navigateur }}
+      - name: Navigateur Playwright et ses dépendances système
+        run: npx playwright install --with-deps ${{ matrix.navigateur }}
       - run: npm run test:e2e
         env:
           E2E_NAVIGATEURS: ${{ matrix.navigateur }}
@@ -159,6 +163,9 @@ jobs:
           AVANT: ${{ github.event.before }}
           APRES: ${{ github.event.after }}
           FORCE: ${{ github.event.forced }}
+          # Restauration automatique de l'historique (fusion en avance rapide, sans --force) ; variable de dépôt
+          # RESTAURATION_MAIN=0 (pas un secret) pour l'empêcher avant une réécriture voulue (retrait d'un secret).
+          RESTAURATION: ${{ vars.RESTAURATION_MAIN || '1' }}
         run: bash scripts/verifier-historique-main.sh "$AVANT" "$APRES" "$FORCE"
 
   # Protection de main sur GitHub (force push et suppression interdits) : contrôlée à chaque envoi sur main et
