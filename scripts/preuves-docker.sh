@@ -8,7 +8,7 @@
 #   restes-<n>.txt      après chaque lancement : « docker ps -a -q » et « docker volume ls -q » filtrés sur le
 #                       projet lmej-test → sorties vides attendues
 #   resume.md           tableau étape / code / restes / verdict
-# MongoDB local : un port 27017 déjà ouvert est gardé tel quel ; sinon un conteneur « lmej-preuve-mongo » (mongo:4.4,
+# MongoDB local : un port 27017 déjà ouvert est gardé tel quel ; sinon un conteneur « lmej-preuve-mongo » (mongo:4.4.29,
 # démarre sans AVX, hors projet lmej-test) le publie sur 127.0.0.1:27017 le temps du 3e lancement, puis est supprimé.
 # Usage : ./scripts/preuves-docker.sh [dépôt]   (défaut : ce dépôt ; le clone prend son dernier commit)
 # Variables : DOSSIER_PREUVES (défaut : dossier temporaire affiché), DOSSIER_CLONE (défaut : $HOME),
@@ -89,7 +89,7 @@ else
   echo "MongoDB local : conteneur $CONTENEUR_MONGO publié sur 127.0.0.1:$PORT_MONGO_LOCAL" | tee -a "$preuves/environnement.txt"
   docker rm -f "$CONTENEUR_MONGO" >/dev/null 2>&1 || true
   mongo_lance=1
-  docker run -d --name "$CONTENEUR_MONGO" -p "127.0.0.1:$PORT_MONGO_LOCAL:27017" mongo:4.4 >/dev/null
+  docker run -d --name "$CONTENEUR_MONGO" -p "127.0.0.1:$PORT_MONGO_LOCAL:27017" mongo:4.4.29 >/dev/null
   ecoule=0
   until port_ouvert || [ "$ecoule" -ge "$ATTENTE_MONGO_LOCAL" ]; do
     sleep 1

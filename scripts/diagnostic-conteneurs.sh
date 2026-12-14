@@ -65,10 +65,6 @@ for service in "${services[@]}"; do
   echo "--- $service : $LIGNES_LOGS dernières lignes de logs ---"
   journal=$("${COMPOSE[@]}" logs --no-color --tail="$LIGNES_LOGS" "$service" 2>&1)
   echo "$journal"
-  # Cause connue (postes WSL2 / machines virtuelles) : MongoDB 5+ arrêté faute d'instructions AVX.
-  if grep -qiE 'requires a CPU with AVX|Illegal instruction' <<<"$journal"; then
-    echo "Cause : processeur sans AVX, exigé par MongoDB 8 (service $service). Sous WSL2, vérifier que l'hyperviseur expose AVX à la machine virtuelle." >&2
-  fi
 done
 
 if [ ${#en_echec[@]} -eq 0 ]; then

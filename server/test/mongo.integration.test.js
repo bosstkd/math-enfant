@@ -1,28 +1,28 @@
 // Intégration avec un vrai serveur MongoDB (aucune fausse collection) :
 // - MONGODB_URI_TEST fourni (CI : service « mongo ») → cette base est utilisée ;
-// - sinon un mongod temporaire est lancé par mongodb-memory-server (binaire téléchargé une fois
-//   dans ~/.cache/mongodb-binaries ; CPU sans AVX : voir scripts/preparer-mongodb.sh).
-// MongoDB impossible à lancer : tests sautés avec avertissement, ou échec si MONGO_OBLIGATOIRE=1.
-// Version : celle de la production (image `mongo:<n>` de docker-compose.devpilot.yml, source unique) ; une autre
-// version majeure (MongoDB 4.4 sur un processeur sans AVX) est signalée, et refusée si MONGO_VERSION_OBLIGATOIRE=1 (CI).
+// - sinon un mongod temporaire 4.4.29 est lancé par mongodb-memory-server (e2e/mongoTemporaire.js : version figée,
+//   binaire téléchargé une fois dans ~/.cache/mongodb-binaries ; libssl1.1 : scripts/preparer-mongodb.sh).
+// Binaire 4.4 impossible à démarrer (libssl1.1 absente) : ÉCHEC, message en français demandant MONGODB_URI_TEST.
+// Autre impossibilité (téléchargement…) : tests sautés avec avertissement, ou échec si MONGO_OBLIGATOIRE=1.
+// Version : celle de la production (FROM mongo:4.4.29 de mongo/Dockerfile, seule version du dépôt) ; une autre version
+// est signalée, et refusée si MONGO_VERSION_OBLIGATOIRE=1 (image des tests, CI).
 import { randomBytes, randomUUID } from 'node:crypto';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { majeureMongoProduction } from './versionMongo.js';
+import { versionMongoProduction } from './versionMongo.js';
+import { echecBibliotheque, lancerMongoTemporaire } from '../e2e/mongoTemporaire.js';
 import { creerApp } from '../src/app.js';
 import { COLLECTION, COLLECTION_LIMITES, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
 import { LIMITES } from '../src/limiteur.js';
-import { OPERATEURS_4_4_ET_8, verifierOperateurs } from './operateursMongo.js';
+import { OPERATEURS_ADMIS, verifierOperateurs } from './operateursMongo.js';
 import { COLLECTION_REGLAGES, empreinteCle } from '../src/reglages.js';
 
 const ATTENTE_DEMARRAGE = 600_000; // premier téléchargement du binaire
 
 async function demarrerMongo() {
   if (process.env.MONGODB_URI_TEST) return { uri: process.env.MONGODB_URI_TEST, arreter: async () => {} };
-  const { MongoMemoryServer } = await import('mongodb-memory-server-core');
-  const instance = await MongoMemoryServer.create();
-  return { uri: instance.getUri(), arreter: () => instance.stop() };
+  return lancerMongoTemporaire({ variable: 'MONGODB_URI_TEST' });
 }
 
 let mongo = null;
@@ -32,6 +32,7 @@ try {
   mongo = await demarrerMongo();
   client = await MongoClient.connect(mongo.uri, { serverSelectionTimeoutMS: 10_000 });
 } catch (err) {
+  if (echecBibliotheque(err)) throw err; // message français : MONGODB_URI_TEST vers le conteneur mongo 4.4
   raison = String(err?.message ?? err).split('\n')[0];
   if (process.env.MONGO_OBLIGATOIRE === '1') throw new Error(`MongoDB indispensable (MONGO_OBLIGATOIRE=1) : ${raison}`);
   console.warn(`AVERTISSEMENT : MongoDB indisponible ici, tests d'intégration sautés (exécutés par la CI) : ${raison}`);
@@ -41,11 +42,10 @@ try {
 
 const disponible = Boolean(client);
 const versionTestee = disponible ? (await client.db('admin').command({ buildInfo: 1 })).version : null;
-const majeureTestee = versionTestee ? Number(versionTestee.split('.')[0]) : null;
-if (disponible && majeureTestee !== majeureMongoProduction()) {
+if (disponible && versionTestee !== versionMongoProduction()) {
   console.warn(
-    `AVERTISSEMENT : tests d'intégration sur MongoDB ${versionTestee} (compatibilité), production MongoDB ${majeureMongoProduction()} : ` +
-      'cette version est vérifiée par la CI (MONGO_VERSION_OBLIGATOIRE=1).',
+    `AVERTISSEMENT : tests d'intégration sur une base ${versionTestee}, production ${versionMongoProduction()} : ` +
+      'version exigée par l’image des tests (MONGO_VERSION_OBLIGATOIRE=1).',
   );
 }
 const nomBase = `maths-en-jouant-test-${randomUUID().slice(0, 8)}`;
@@ -288,8 +288,8 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     }
   });
 
-  it('opérateurs admis (OPERATEURS_4_4_ET_8) : chaque exemple exécuté sur cette base donne le résultat attendu', async () => {
-    expect(OPERATEURS_4_4_ET_8.length).toBeGreaterThan(5);
+  it('opérateurs admis (OPERATEURS_ADMIS) : chaque exemple exécuté sur cette base donne le résultat attendu', async () => {
+    expect(OPERATEURS_ADMIS.length).toBeGreaterThan(5);
     expect(await verifierOperateurs(db), `MongoDB ${versionTestee}`).toEqual([]);
   });
 
@@ -319,28 +319,19 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
   });
 });
 
-// Base de compatibilité (CI : mongo:4.4 de docker-compose.test.yml) : les exemples d'opérateurs y sont aussi exécutés,
-// pour que chaque opérateur admis soit vérifié sur MongoDB 4.4 ET 8 par la machine. MONGO_COMPAT_OBLIGATOIRE=1 (CI)
-// exige cette base et une majeure différente de la base principale (4 et 8 vérifiées ensemble).
+// Seconde base (service mongo-compat de docker-compose.test.yml, même image mongo:4.4.29) : les exemples d'opérateurs y
+// sont aussi exécutés sur une instance neuve. MONGO_COMPAT_OBLIGATOIRE=1 (image des tests) exige cette base et la
+// version de production.
 const uriCompat = process.env.MONGODB_URI_TEST_COMPAT;
 if (!uriCompat && process.env.MONGO_COMPAT_OBLIGATOIRE === '1') throw new Error('MONGODB_URI_TEST_COMPAT indispensable (MONGO_COMPAT_OBLIGATOIRE=1)');
-if (!uriCompat && disponible) {
-  console.warn(
-    `AVERTISSEMENT : opérateurs MongoDB exécutés ici sur la seule version ${versionTestee} ; ` +
-      'MongoDB 4.4 et 8 sont vérifiés ensemble par la CI (MONGODB_URI_TEST_COMPAT).',
-  );
-}
 
-describe.skipIf(!uriCompat)('Opérateurs sur la base de compatibilité (MONGODB_URI_TEST_COMPAT)', { timeout: 30_000 }, () => {
-  it('chaque exemple d’opérateur donne le même résultat ; majeure différente de la base principale', async () => {
+describe.skipIf(!uriCompat)('Opérateurs sur la seconde base (MONGODB_URI_TEST_COMPAT)', { timeout: 30_000 }, () => {
+  it('chaque exemple d’opérateur donne le même résultat ; même version que la production', async () => {
     const compat = await MongoClient.connect(uriCompat, { serverSelectionTimeoutMS: 10_000 });
     const base = compat.db(`maths-en-jouant-compat-${randomUUID().slice(0, 8)}`);
     try {
       const version = (await compat.db('admin').command({ buildInfo: 1 })).version;
-      if (process.env.MONGO_COMPAT_OBLIGATOIRE === '1') {
-        expect(Number(version.split('.')[0]), `base de compatibilité ${version}`).toBe(4);
-        expect(majeureTestee).toBe(majeureMongoProduction());
-      }
+      if (process.env.MONGO_COMPAT_OBLIGATOIRE === '1') expect(version, 'seconde base').toBe(versionMongoProduction());
       expect(await verifierOperateurs(base), `MongoDB ${version}`).toEqual([]);
     } finally {
       await base.dropDatabase().catch(() => {});
@@ -355,10 +346,10 @@ describe('Disponibilité de MongoDB pour les tests d’intégration', () => {
     else expect(raison).toBe('');
   });
 
-  it.skipIf(!disponible)('version testée connue ; celle de la production exigée si MONGO_VERSION_OBLIGATOIRE=1 (CI)', () => {
+  it.skipIf(!disponible)('version testée connue ; celle de la production exigée si MONGO_VERSION_OBLIGATOIRE=1 (image des tests)', () => {
     expect(versionTestee).toMatch(/^\d+\.\d+/);
-    if (process.env.MONGO_VERSION_OBLIGATOIRE === '1') expect(majeureTestee).toBe(majeureMongoProduction());
-    // Version de compatibilité tolérée en local : jamais plus ancienne que 4.4 (mises à jour par pipeline ≥ 4.2).
-    expect(majeureTestee).toBeGreaterThanOrEqual(4);
+    if (process.env.MONGO_VERSION_OBLIGATOIRE === '1') expect(versionTestee).toBe(versionMongoProduction());
+    // mongod temporaire (sans MONGODB_URI_TEST) : toujours la version figée, jamais un binaire récent.
+    if (!process.env.MONGODB_URI_TEST) expect(versionTestee).toBe(versionMongoProduction());
   });
 });

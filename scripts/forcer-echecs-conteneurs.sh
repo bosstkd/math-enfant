@@ -86,8 +86,8 @@ casser() {
   local cas=$1 copie=$2
   case "$cas" in
     sante-mongo)
-      grep -q '"mongosh", "--quiet"' "$copie/docker-compose.test.yml" || return 1
-      sed -i.orig 's/test: \["CMD", "mongosh", "--quiet".*\]/test: ["CMD", "false"]/' "$copie/docker-compose.test.yml"
+      grep -q '"mongo", "--quiet"' "$copie/docker-compose.test.yml" || return 1
+      sed -i.orig 's/test: \["CMD", "mongo", "--quiet".*\]/test: ["CMD", "false"]/' "$copie/docker-compose.test.yml"
       grep -q 'test: \["CMD", "false"\]' "$copie/docker-compose.test.yml"
       ;;
     build-api)

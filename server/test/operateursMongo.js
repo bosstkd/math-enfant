@@ -1,9 +1,9 @@
 // Opérateurs MongoDB admis dans server/src et partage/ : chacun est EXÉCUTÉ sur une vraie base, dans chaque contexte
 // où le code l'emploie, avec le résultat attendu (test/mongo.integration.test.js) :
-//   - base principale (CI : mongo:8 de docker-compose.test.yml ; poste sans AVX : MongoDB 4.4) ;
-//   - base de compatibilité MONGODB_URI_TEST_COMPAT (CI : mongo:4.4 de docker-compose.test.yml).
-// Un opérateur n'est donc admis que s'il a un exemple ici, et cet exemple passe sur MongoDB 4.4 ET 8 (vérifié par la
-// machine, plus par la lecture de la documentation). La liste OPERATEURS_4_4_ET_8 en est déduite.
+//   - base principale (image des tests : service mongo de docker-compose.test.yml ; poste : mongod temporaire) ;
+//   - seconde base MONGODB_URI_TEST_COMPAT (service mongo-compat), toutes deux en MongoDB 4.4.29.
+// Un opérateur n'est donc admis que s'il a un exemple ici, et cet exemple passe sur MongoDB 4.4.29, seule version du
+// dépôt (vérifié par la machine, plus par la lecture de la documentation). La liste OPERATEURS_ADMIS en est déduite.
 //
 // Chaque exemple : `executer(collection)` → valeur comparée (toEqual) à `attendu`. La collection est vide au départ.
 
@@ -86,7 +86,7 @@ export const EXEMPLES_OPERATEURS = {
 };
 
 // Opérateurs disponibles à l'identique de MongoDB 4.4 à 8 : ceux dont les exemples ci-dessus passent sur les deux.
-export const OPERATEURS_4_4_ET_8 = Object.keys(EXEMPLES_OPERATEURS);
+export const OPERATEURS_ADMIS = Object.keys(EXEMPLES_OPERATEURS);
 
 /** Exécute tous les exemples sur `db` (une collection jetable par exemple) ; renvoie les écarts (vide si tout passe). */
 export async function verifierOperateurs(db) {

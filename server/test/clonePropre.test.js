@@ -1,5 +1,5 @@
 // Commande unique « npm run test:docker » sur une copie neuve (poste WSL2 compris) : scripts en LF avec droit
-// d'exécution, aucune variable obligatoire (fichier .env facultatif), healthcheck MongoDB 8 par mongosh.
+// d'exécution, aucune variable obligatoire (fichier .env facultatif), healthcheck MongoDB 4.4.29 par le client « mongo ».
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -119,10 +119,10 @@ describe('docker-compose.test.yml : fonctionne sans fichier .env', () => {
     }
   });
 
-  it('MongoDB 8 sondé par mongosh --quiet (le shell « mongo » n’existe plus), image inchangée', () => {
+  it('MongoDB 4.4.29 sondé par le client « mongo » --quiet, image figée', () => {
     const { mongo } = parse(contenu).services;
-    expect(mongo.image).toBe('mongo:8');
-    expect(mongo.healthcheck.test).toEqual(['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping')"]);
+    expect(mongo.image).toBe('mongo:4.4.29');
+    expect(mongo.healthcheck.test).toEqual(['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"]);
   });
 
   it('lanceurs invoqués par bash (droit d’exécution perdu sans effet)', () => {

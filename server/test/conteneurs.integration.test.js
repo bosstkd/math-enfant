@@ -1,5 +1,5 @@
 // Services démarrés par docker-compose.test.yml (service « tests ») : l'API répond sur sa route de santé avec
-// MongoDB 8 connecté, le front construit est servi par nginx et relaie /api/ vers l'API, et une progression
+// MongoDB 4.4.29 connecté, le front construit est servi par nginx et relaie /api/ vers l'API, et une progression
 // écrite par l'API est relue depuis la base. Ailleurs (URL_API_TEST / URL_FRONT_TEST absentes) : sauté.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
@@ -16,7 +16,7 @@ describe.skipIf(!API)('API démarrée (conteneur api)', () => {
     expect(await reponse.json()).toEqual({ statut: 'ok', base: 'connectee' });
   });
 
-  it('enregistre puis relit une progression dans MongoDB 8', async () => {
+  it('enregistre puis relit une progression dans MongoDB 4.4.29', async () => {
     const cle = randomBytes(32).toString('hex');
     const profil = profilDepuisCle(cle);
     const entetes = { 'Content-Type': 'application/json', 'X-Cle-Parent': cle };

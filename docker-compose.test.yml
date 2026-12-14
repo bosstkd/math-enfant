@@ -3,9 +3,9 @@
 #   npm run test:docker   (scripts/tests-conteneurs.sh, projet « lmej-test » : down -v, construction, up --build --wait,
 #                          run du service tests, puis down -v par trap, code de sortie des tests conservé)
 #   Étapes séparées, mêmes commandes en CI : npm run test:docker:construire|demarrer|tester|nettoyer
-# Démarrage ordonné : mongo (mongo:8) et mongo-compat (mongo:4.4) prêts (ping) → api prête (/api/sante, base
-# connectée) → front construit et servi → tests (toute la suite Vitest, server/ puis client/, contre ce MongoDB 8 et
-# cette API ; les opérateurs MongoDB admis sont en plus exécutés sur mongo-compat : vérifiés en 4.4 ET en 8).
+# Démarrage ordonné : mongo et mongo-compat (tous deux mongo:4.4.29, seule version du dépôt) prêts (ping) → api prête
+# (/api/sante, base connectée) → front construit et servi → tests (toute la suite Vitest, server/ puis client/, contre
+# ce MongoDB et cette API ; les opérateurs MongoDB admis sont en plus exécutés sur la seconde base mongo-compat).
 # Code de sortie = celui du service « tests » : 0 si tous les tests passent, différent de 0 sinon.
 # Base jetable sans authentification, jamais publiée : aucun port publié, un seul réseau interne (sans accès à
 # l'hôte ni à Internet) ; un MongoDB local sur 27017 ne gêne donc pas. Aucun secret. Aucun volume déclaré (données
@@ -20,19 +20,19 @@ networks:
 services:
   mongo:
     networks: [interne]
-    image: mongo:8
+    image: mongo:4.4.29
     healthcheck:
-      # mongosh (le shell « mongo » n'existe plus depuis MongoDB 6).
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      # Client « mongo » de MongoDB 4.4.
+      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 5s
       timeout: 5s
       retries: 12
       start_period: 20s
-  # Base de compatibilité : chaque opérateur MongoDB admis dans le code (server/test/operateursMongo.js) y est
-  # exécuté, pour qu'il soit vérifié sur MongoDB 4.4 (tests locaux sans AVX) comme sur MongoDB 8 (production).
+  # Seconde base (même version 4.4.29) : chaque opérateur MongoDB admis dans le code (server/test/operateursMongo.js)
+  # y est exécuté sur une instance neuve, sans les données des autres tests.
   mongo-compat:
     networks: [interne]
-    image: mongo:4.4
+    image: mongo:4.4.29
     healthcheck:
       test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 5s
@@ -82,11 +82,11 @@ services:
       context: .
       dockerfile: tests/Dockerfile
     environment:
-      # Tests d'intégration MongoDB sur ce mongo:8 : obligatoires (jamais sautés) et en version de production.
+      # Tests d'intégration MongoDB sur ce mongo:4.4.29 : obligatoires (jamais sautés) et en version de production.
       MONGODB_URI_TEST: ${MONGODB_URI_TEST:-mongodb://mongo:27017/maths-en-jouant-test}
       MONGO_OBLIGATOIRE: "1"
       MONGO_VERSION_OBLIGATOIRE: "1"
-      # Opérateurs MongoDB exécutés aussi sur MongoDB 4.4 (service mongo-compat) : obligatoire.
+      # Opérateurs MongoDB exécutés aussi sur la seconde base (service mongo-compat) : obligatoire.
       MONGODB_URI_TEST_COMPAT: ${MONGODB_URI_TEST_COMPAT:-mongodb://mongo-compat:27017/maths-en-jouant-compat}
       MONGO_COMPAT_OBLIGATOIRE: "1"
       # Réseau interne vérifié par une exécution réelle (server/test/reseauInterne.integration.test.js) : services

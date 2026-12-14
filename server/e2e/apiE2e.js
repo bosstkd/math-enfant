@@ -2,31 +2,31 @@
 // et le même dépôt MongoDB (`creerDepotMongo`, limites de requêtes comprises) que la production, sur une vraie base.
 // Lancée par Playwright (client/playwright.config.js, `webServer`) à côté de « vite preview », qui relaie
 // <préfixe>api/… vers elle (client/vite.config.js) : les tests qui n'interceptent pas /api/** l'appellent réellement.
-// Base : MONGODB_URI_E2E (base existante) sinon un mongod temporaire (mongodb-memory-server-core, version de
-// production ; CPU sans AVX : variables de scripts/preparer-mongodb.sh). Impossible : dépôt en mémoire avec
-// avertissement (routes, validation, clé du profil et limites restent réelles) ; E2E_MONGO_OBLIGATOIRE=1 → échec.
+// Base : MONGODB_URI_E2E (base existante, ex. conteneur mongo:4.4.29) sinon un mongod temporaire
+// (e2e/mongoTemporaire.js : mongodb-memory-server-core figé en MongoDB 4.4.29 ; libssl1.1 : scripts/preparer-mongodb.sh).
+// Binaire 4.4 impossible à démarrer (libssl1.1 absente) : ÉCHEC, message en français demandant MONGODB_URI_E2E.
+// Autre impossibilité (téléchargement…) : dépôt en mémoire avec avertissement (routes, validation, clé du profil et
+// limites restent réelles) ; E2E_MONGO_OBLIGATOIRE=1 → échec.
 // L'API n'écoute qu'une fois la base prête (Playwright attend /api/sante).
 import { pathToFileURL } from 'node:url';
 import { creerApp } from '../src/app.js';
 import { baseJoignable, connecter, fermer } from '../src/db.js';
 import { creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
+import { echecBibliotheque, lancerMongoTemporaire } from './mongoTemporaire.js';
 
 export const PORT_API_E2E = 4180;
 export const BASE_E2E = 'maths-en-jouant-e2e';
 
-async function lancerMongoTemporaire() {
-  const { MongoMemoryServer } = await import('mongodb-memory-server-core');
-  const instance = await MongoMemoryServer.create();
-  return { uri: instance.getUri(BASE_E2E), arreter: () => instance.stop() };
-}
+const lancerMongoE2e = () => lancerMongoTemporaire({ base: BASE_E2E, variable: 'MONGODB_URI_E2E' });
 
-/** Base des tests : `uri` fournie, sinon mongod temporaire ; null (dépôt en mémoire) si impossible et non obligatoire. */
-export async function preparerBase({ uri, obligatoire = false, lancerMongo = lancerMongoTemporaire, journal = console.warn } = {}) {
+/** Base des tests : `uri` fournie, sinon mongod 4.4.29 temporaire ; null (dépôt en mémoire) si impossible et non obligatoire (libssl1.1 absente : toujours un échec). */
+export async function preparerBase({ uri, obligatoire = false, lancerMongo = lancerMongoE2e, journal = console.warn } = {}) {
   if (uri) return { uri, nature: 'base fournie (MONGODB_URI_E2E)', arreter: async () => {} };
   try {
     const instance = await lancerMongo();
     return { ...instance, nature: 'mongod temporaire (mongodb-memory-server)' };
   } catch (err) {
+    if (echecBibliotheque(err)) throw err; // message français de mongoTemporaire.js : MONGODB_URI_E2E à fournir
     if (obligatoire) throw new Error(`MongoDB impossible à lancer pour les tests e2e et E2E_MONGO_OBLIGATOIRE=1 : ${err.message}`);
     journal(`AVERTISSEMENT : MongoDB impossible à lancer (${err.message}) : API e2e sur dépôt en mémoire (E2E_MONGO_OBLIGATOIRE=1 pour l'exiger).`);
     return null;

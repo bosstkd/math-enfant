@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { PORT_API_E2E, demarrerApiE2e, preparerBase } from '../e2e/apiE2e.js';
+import { VERSION_MONGO, echecBibliotheque, lancerMongoTemporaire, messageBinaireImpossible } from '../e2e/mongoTemporaire.js';
+import { versionMongoProduction } from './versionMongo.js';
 
 const racine = join(import.meta.dirname, '..', '..');
 const echec = async () => {
@@ -29,6 +31,39 @@ describe('API e2e : base des tests', () => {
     expect(await preparerBase({ lancerMongo: echec, journal })).toBeNull();
     expect(journal).toHaveBeenCalledWith(expect.stringMatching(/^AVERTISSEMENT : .*dépôt en mémoire/));
     await expect(preparerBase({ lancerMongo: echec, obligatoire: true })).rejects.toThrow(/E2E_MONGO_OBLIGATOIRE=1/);
+  });
+
+  it('libssl1.1 absente : échec en français demandant MONGODB_URI_E2E, même sans E2E_MONGO_OBLIGATOIRE', async () => {
+    const libssl = new Error('Instance failed to start because a library is missing or cannot be opened: "libcrypto.so.1.1"');
+    const creer = async () => {
+      throw libssl;
+    };
+    const journal = vi.fn();
+    const lancerMongo = () => lancerMongoTemporaire({ variable: 'MONGODB_URI_E2E', creer });
+    const echecBase = preparerBase({ lancerMongo, journal });
+    await expect(echecBase).rejects.toThrow(/ne peut pas démarrer .*libssl1\.1 absente.*Fournissez MONGODB_URI_E2E vers le conteneur mongo 4\.4/);
+    expect(journal).not.toHaveBeenCalled();
+  });
+});
+
+describe('mongod temporaire figé en MongoDB 4.4.29 (e2e/mongoTemporaire.js)', () => {
+  it('version = FROM de mongo/Dockerfile, demandée explicitement à mongodb-memory-server (et dans server/package.json)', async () => {
+    expect(VERSION_MONGO).toBe(versionMongoProduction());
+    const creer = vi.fn(async () => ({ getUri: (b) => `mongodb://127.0.0.1:1/${b}`, stop: async () => {} }));
+    const base = await lancerMongoTemporaire({ base: 'x', creer });
+    expect(creer).toHaveBeenCalledWith({ binary: { version: VERSION_MONGO } });
+    expect(base.uri).toBe('mongodb://127.0.0.1:1/x');
+    const paquet = JSON.parse(readFileSync(join(racine, 'server/package.json'), 'utf8'));
+    expect(paquet.config.mongodbMemoryServer.version).toBe(VERSION_MONGO);
+  });
+
+  it('reconnaît l’échec faute de libssl1.1 ; les autres erreurs sont transmises telles quelles', async () => {
+    expect(echecBibliotheque(new Error('Instance failed to start because a library is missing or cannot be opened: "libcrypto.so.1.1"'))).toBe(true);
+    expect(echecBibliotheque(new Error('mongod: error while loading shared libraries: libssl.so.1.1'))).toBe(true);
+    expect(echecBibliotheque(new Error('getaddrinfo ENOTFOUND fastdl.mongodb.org'))).toBe(false);
+    const reseau = new Error('getaddrinfo ENOTFOUND fastdl.mongodb.org');
+    await expect(lancerMongoTemporaire({ creer: async () => { throw reseau; } })).rejects.toBe(reseau);
+    expect(messageBinaireImpossible('MONGODB_URI_TEST', new Error('x'))).toMatch(/Fournissez MONGODB_URI_TEST vers le conteneur mongo 4\.4/);
   });
 });
 

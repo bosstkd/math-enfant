@@ -6,7 +6,7 @@
 #  2. Base neuve : l'entrypoint officiel crée le compte administrateur et lance mongod --auth.
 #  3. Base existante créée sans authentification : mongod démarre avec --auth, puis le compte est créé via
 #     l'exception « localhost » (possible tant qu'aucun compte n'existe ; sinon refusée et sans effet).
-# Le mot de passe n'apparaît jamais en ligne de commande (lu par mongosh dans son environnement).
+# Le mot de passe n'apparaît jamais en ligne de commande (lu par le client « mongo » 4.4 dans son environnement, _getEnv).
 set -euo pipefail
 
 donnees=${DOSSIER_DONNEES_MONGO:-/data/db}
@@ -34,14 +34,14 @@ pid=$!
 trap 'kill -TERM "$pid" 2>/dev/null || true' TERM INT
 
 if [ "$existante" = 1 ]; then
-  until mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok' >/dev/null 2>&1; do
+  until mongo --quiet --eval 'db.adminCommand({ ping: 1 }).ok' >/dev/null 2>&1; do
     kill -0 "$pid" 2>/dev/null || break
     sleep 1
   done
   if kill -0 "$pid" 2>/dev/null; then
-    mongosh admin --quiet --eval '
+    mongo admin --quiet --eval '
 try {
-  db.createUser({ user: process.env.MONGO_INITDB_ROOT_USERNAME, pwd: process.env.MONGO_INITDB_ROOT_PASSWORD, roles: [{ role: "root", db: "admin" }] });
+  db.createUser({ user: _getEnv("MONGO_INITDB_ROOT_USERNAME"), pwd: _getEnv("MONGO_INITDB_ROOT_PASSWORD"), roles: [{ role: "root", db: "admin" }] });
   print("Authentification activée sur la base existante : compte administrateur créé.");
 } catch (e) {
   print("Compte administrateur déjà présent.");

@@ -49,8 +49,8 @@ Ou tout vérifier d'un coup (tests + build) : `./devpilot-verify.sh`.
 
 ## Lancer les tests en conteneurs
 
-Toute la suite Vitest (serveur et client) tourne dans des conteneurs, contre une vraie base MongoDB 8
-(image `mongo:8`), sans rien installer d'autre que Docker. La CI GitHub Actions (job `tests`) lance la même
+Toute la suite Vitest (serveur et client) tourne dans des conteneurs, contre une vraie base MongoDB 4.4.29
+(image `mongo:4.4.29`, seule version du dépôt, démarre sans AVX), sans rien installer d'autre que Docker. La CI GitHub Actions (job `tests`) lance la même
 commande, `./scripts/tests-conteneurs.sh`, et aucune autre commande Vitest. Les tests Playwright (vrais navigateurs)
 tournent à part, dans le job CI séparé `e2e` (hors conteneurs, voir « Tests » ci-dessus).
 
@@ -107,8 +107,7 @@ Toujours garder `-p lmej-test -f docker-compose.test.yml` : sans eux, `docker co
 (`docker-compose.yml`) et effacerait ses données.
 
 Sous Windows (WSL2) : les scripts `.sh` gardent des fins de ligne LF et leur droit d'exécution (`.gitattributes`),
-à condition de cloner depuis le terminal WSL. MongoDB 8 exige un processeur avec AVX : sans AVX, le diagnostic le
-signale.
+à condition de cloner depuis le terminal WSL. MongoDB 4.4.29 démarre aussi sur un processeur sans AVX.
 
 Preuves à joindre (poste WSL2 ou Linux dont Docker est utilisable) : `./scripts/preuves-docker.sh` clone le dépôt
 sous `~`, lance la commande deux fois de suite puis une troisième fois avec un MongoDB local sur 27017, et range

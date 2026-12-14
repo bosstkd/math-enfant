@@ -65,6 +65,9 @@ arreter_up() {
       kill -TERM "$pid_up" 2>/dev/null || true
     fi
     wait "$pid_up" 2>/dev/null || true
+    # Course : groupe pas encore créé lors du premier signal (setsid en cours) → ses enfants nés entre-temps
+    # y restent après la mort du chef ; le groupe est visé de nouveau.
+    kill -TERM -- "-$pid_up" 2>/dev/null || true
     pid_up=
   fi
 }
@@ -261,19 +264,19 @@ attendre_base 120 || echec "API restée non prête après le retour de la base"
 relire || echec "progression perdue après le retour de la base"
 
 echo "8/8 Authentification MongoDB active par défaut ; base existante sans compte convertie au redémarrage"
-dc exec -T mongo mongosh --quiet --eval 'db.getSiblingDB("maths-en-jouant").progressions.countDocuments()' >/dev/null 2>&1 &&
+dc exec -T mongo mongo --quiet --eval 'db.getSiblingDB("maths-en-jouant").progressions.countDocuments()' >/dev/null 2>&1 &&
   echec "MongoDB accepte des requêtes sans identifiants"
 dc exec -T api test -s /secrets/mongo-motdepasse || echec "mot de passe généré absent du volume secrets-mongo"
 # Base existante sans compte (comme une base créée avant l'authentification) : compte supprimé puis mongo
 # redémarré → le compte est recréé automatiquement (mongo/demarrer-mongo.sh), l'API se reconnecte seule.
-dc exec -T mongo mongosh admin --quiet --eval '
-const utilisateur = process.env.MONGO_INITDB_ROOT_USERNAME;
-db.auth(utilisateur, require("fs").readFileSync("/secrets/mongo-motdepasse", "utf8").trim());
+dc exec -T mongo mongo admin --quiet --eval '
+const utilisateur = _getEnv("MONGO_INITDB_ROOT_USERNAME");
+db.auth(utilisateur, cat("/secrets/mongo-motdepasse").trim());
 db.dropUser(utilisateur);
 ' >/dev/null || echec "suppression du compte MongoDB impossible"
 dc restart mongo >/dev/null || echec "redémarrage de mongo impossible"
 attendre_base 120 || echec "API sans base après conversion de la base existante"
-dc exec -T mongo mongosh --quiet --eval 'db.getSiblingDB("maths-en-jouant").progressions.countDocuments()' >/dev/null 2>&1 &&
+dc exec -T mongo mongo --quiet --eval 'db.getSiblingDB("maths-en-jouant").progressions.countDocuments()' >/dev/null 2>&1 &&
   echec "MongoDB accepte des requêtes sans identifiants après conversion"
 relire || echec "progression perdue après conversion de la base existante"
 

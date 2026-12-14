@@ -122,10 +122,11 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
     expect(JSON.stringify(ci.jobs.tests.steps)).not.toContain('test:e2e');
   });
 
-  it('précise MongoDB 8, la version de docker-compose.test.yml', () => {
-    const majeure = /^mongo:(\d+)/.exec(compose.services.mongo.image)?.[1];
-    expect(section).toContain(`MongoDB ${majeure}`);
-    expect(section).toContain(`mongo:${majeure}`);
+  it('précise MongoDB 4.4.29, la version de docker-compose.test.yml', () => {
+    const version = /^mongo:([\d.]+)$/.exec(compose.services.mongo.image)?.[1];
+    expect(version).toBe('4.4.29');
+    expect(section).toContain(`MongoDB ${version}`);
+    expect(section).toContain(`mongo:${version}`);
   });
 
   it('indique que la CI lance la même commande (job « tests »), et les étapes existent', () => {
@@ -168,7 +169,7 @@ describe('docs/ : limites connues', () => {
     ['WebKit n’est pas Safari iOS', /WebKit n'est pas Safari iOS[\s\S]*vrai appareil/],
     ['vocabulaire fermé à maintenir', /Vocabulaire fermé[\s\S]*vocabulaireEnfant\.js/],
     ['CI de main constatée seulement après l’envoi', /CI de `main` constatée seulement après l'envoi[\s\S]*constater-ci-main\.sh/],
-    ['MongoDB 8 sans AVX (limite matérielle)', /MongoDB 8 sans AVX[\s\S]*compatibiliteMongo\.test\.js/],
+    ['MongoDB 4.4 en fin de vie (dette)', /MongoDB 4\.4 en fin de vie[\s\S]*05-dette-technique\.md/],
   ])('docs/03-architecture.md signale : %s', (_nom, motif) => {
     expect(limites).toMatch(motif);
   });

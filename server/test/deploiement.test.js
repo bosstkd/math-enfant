@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
-import { majeureImage, majeureMongoProduction } from './versionMongo.js';
+import { versionImage, versionMongoProduction } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -143,7 +143,7 @@ describe.each(COMPOSE)('%s : healthchecks et ordre de démarrage', (fichier) => 
   });
 
   it.each([
-    ['mongo', ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping')"]],
+    ['mongo', ['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"]],
     ['api', ['CMD', 'node', 'src/verifierSante.js']],
     ['web', ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/']],
   ])('%s a un healthcheck', (nom, commande) => {
@@ -210,31 +210,36 @@ describe('Dockerfiles et contrôles de santé', () => {
   });
 });
 
-// Une seule version majeure de MongoDB : production (Compose), CI et mongod temporaire des tests locaux.
-// Seule exception : processeur sans AVX (MongoDB ≥ 5 impossible) → 4.4, signalée par le test d'intégration.
-describe('Version de MongoDB alignée sur la production', () => {
-  it('source unique : FROM mongo:<majeure> de mongo/Dockerfile (8), construite par les deux fichiers Compose', () => {
-    expect(majeureMongoProduction()).toBe(8);
+// Une seule version de MongoDB, 4.4.29 : production (Compose), image des tests, CI et mongod temporaire des tests
+// (toute autre référence est refusée par test/referencesMongo.test.js).
+describe('Version de MongoDB unique : 4.4.29', () => {
+  it('source unique : FROM mongo:4.4.29 de mongo/Dockerfile (en tête), construite par les deux fichiers Compose', () => {
+    expect(versionMongoProduction()).toBe('4.4.29');
+    expect(lire('mongo/Dockerfile').split('\n').find((l) => l.trim() && !l.startsWith('#'))).toBe('FROM mongo:4.4.29');
     for (const fichier of COMPOSE) {
       const { services } = parse(lire(fichier));
       expect(services.mongo.build, fichier).toEqual({ context: '.', dockerfile: 'mongo/Dockerfile' });
       expect(services.mongo.image, fichier).toBeUndefined();
     }
-    expect(majeureImage('mongo:8.0.4')).toBe(8);
-    expect(majeureImage('mongo:latest')).toBeNull();
+    expect(versionImage(['mongo', '4.4'].join(':'))).toBeNull(); // tag partiel : jamais admis
+    expect(versionImage(['mongo', 'latest'].join(':'))).toBeNull();
   });
 
-  it('la CI n’a aucun MongoDB propre : seulement celui de docker-compose.test.yml (même majeure)', () => {
+  it('la CI n’a aucun MongoDB propre : seulement ceux de docker-compose.test.yml (même version)', () => {
     const ci = parse(lire('.github/workflows/ci.yml'));
     for (const [nom, job] of Object.entries(ci.jobs)) expect(job.services, nom).toBeUndefined();
-    expect(majeureImage(parse(lire('docker-compose.test.yml')).services.mongo.image)).toBe(majeureMongoProduction());
+    const { services } = parse(lire('docker-compose.test.yml'));
+    for (const nom of ['mongo', 'mongo-compat']) expect(versionImage(services[nom].image), nom).toBe(versionMongoProduction());
   });
 
-  it('tests locaux (processeur avec AVX) : mongod temporaire par défaut de la même majeure', async () => {
-    const { DEFAULT_VERSION } = await import('mongodb-memory-server-core/lib/util/resolveConfig.js');
-    expect(Number(DEFAULT_VERSION.split('.')[0])).toBe(majeureMongoProduction());
-    // preparer-mongodb.sh ne fixe une autre version que sans AVX
-    expect(lire('scripts/preparer-mongodb.sh')).toMatch(/grep -qw avx "\$cpuinfo".*exit 0/);
+  it('mongod temporaire des tests : version figée (code, server/package.json, preparer-mongodb.sh), jamais la version par défaut', async () => {
+    const { VERSION_MONGO } = await import('../e2e/mongoTemporaire.js');
+    expect(VERSION_MONGO).toBe(versionMongoProduction());
+    expect(JSON.parse(lire('server/package.json')).config.mongodbMemoryServer.version).toBe(versionMongoProduction());
+    expect(lire('scripts/preparer-mongodb.sh')).toContain(`VERSION_MONGO=${versionMongoProduction()}\n`);
+    expect(lire('server/e2e/apiE2e.js')).toContain("from './mongoTemporaire.js'");
+    expect(lire('server/test/mongo.integration.test.js')).toContain("from '../e2e/mongoTemporaire.js'");
+    for (const f of ['server/e2e/apiE2e.js', 'server/test/mongo.integration.test.js']) expect(lire(f), f).not.toMatch(/MongoMemoryServer\.create\(/);
   });
 });
 
@@ -295,7 +300,7 @@ describe('Images Docker rejouées sans Docker (disposition des fichiers)', () =>
   });
 });
 
-// Suite de tests conteneurisée en une commande (docker-compose.test.yml) : mongo:8 → api → front → tests.
+// Suite de tests conteneurisée en une commande (docker-compose.test.yml) : mongo → api → front → tests.
 describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', () => {
   const contenu = lire('docker-compose.test.yml');
   const { services, volumes } = parse(contenu);
@@ -304,18 +309,17 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(Object.keys(services).sort()).toEqual(['api', 'front', 'mongo', 'mongo-compat', 'tests']);
   });
 
-  it('mongo-compat : image mongo:4.4 (opérateurs vérifiés en 4.4 et en 8), healthcheck ping, exigée par les tests', () => {
-    expect(services['mongo-compat'].image).toBe('mongo:4.4');
+  it('mongo-compat : même image mongo:4.4.29 (seconde base des opérateurs), healthcheck ping, exigée par les tests', () => {
+    expect(services['mongo-compat'].image).toBe(`mongo:${versionMongoProduction()}`);
     expect(services['mongo-compat'].healthcheck.test).toEqual(['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"]);
     expect(services.tests.environment.MONGODB_URI_TEST_COMPAT).toBe('${MONGODB_URI_TEST_COMPAT:-mongodb://mongo-compat:27017/maths-en-jouant-compat}');
     expect(services.tests.environment.MONGO_COMPAT_OBLIGATOIRE).toBe('1');
   });
 
-  it('mongo : image mongo:8 (version fixée, de la majeure de production, jamais latest) et healthcheck ping', () => {
-    expect(services.mongo.image).toBe('mongo:8');
-    expect(majeureImage(services.mongo.image)).toBe(majeureMongoProduction());
+  it('mongo : image mongo:4.4.29 (version de production complète, jamais latest) et healthcheck ping du client mongo', () => {
+    expect(services.mongo.image).toBe(`mongo:${versionMongoProduction()}`);
     expect(contenu).not.toMatch(/:latest\b/);
-    expect(services.mongo.healthcheck.test).toEqual(['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping')"]);
+    expect(services.mongo.healthcheck.test).toEqual(['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"]);
   });
 
   it.each([
@@ -357,7 +361,7 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(lire('.env.example')).toMatch(/^MONGODB_URI=mongodb:\/\/mongo:27017\//m);
   });
 
-  it('suite Vitest contre MongoDB 8 : tests d’intégration obligatoires, version de production exigée, services vérifiés', () => {
+  it('suite Vitest contre MongoDB 4.4.29 : tests d’intégration obligatoires, version de production exigée, services vérifiés', () => {
     const env = services.tests.environment;
     expect(env.MONGO_OBLIGATOIRE).toBe('1');
     expect(env.MONGO_VERSION_OBLIGATOIRE).toBe('1');

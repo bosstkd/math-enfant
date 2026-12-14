@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { imageMongoProduction } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -49,10 +50,10 @@ describe('mongo/demarrer-mongo.sh (authentification MongoDB active par défaut)'
   const entrypoint = `printf '%s|%s|%s\n' "$MONGO_INITDB_ROOT_USERNAME" "$MONGO_INITDB_ROOT_PASSWORD" "\${MONGO_INITDB_ROOT_PASSWORD_FILE-absent}" > "$(dirname "$0")/env.txt"
 sleep \${DUREE_MONGOD:-0.3}
 exit \${CODE_MONGOD:-0}`;
-  // mongosh simulé : ne répond qu'une fois mongod (entrypoint simulé) démarré, comme le vrai.
-  const mongosh = '[ -e "$(dirname "$0")/env.txt" ]';
+  // Client « mongo » 4.4 simulé : ne répond qu'une fois mongod (entrypoint simulé) démarré, comme le vrai.
+  const mongo = '[ -e "$(dirname "$0")/env.txt" ]';
   function demarrer({ existante = false, env = {}, secret } = {}) {
-    const sim = simuler({ 'docker-entrypoint.sh': entrypoint, mongosh });
+    const sim = simuler({ 'docker-entrypoint.sh': entrypoint, mongo });
     const donnees = dossierTemporaire();
     const secrets = dossierTemporaire();
     const fichier = join(secrets, 'mongo-motdepasse');
@@ -98,10 +99,10 @@ exit \${CODE_MONGOD:-0}`;
     const lancement = appels.indexOf('docker-entrypoint.sh mongod --auth');
     expect(lancement).toBeGreaterThanOrEqual(0);
     expect(appels.filter((a) => a.startsWith('docker-entrypoint.sh'))).toHaveLength(1);
-    expect(appels.some((a) => /^mongosh --quiet --eval db\.adminCommand\(\{ ping: 1 \}\)/.test(a))).toBe(true);
+    expect(appels.some((a) => /^mongo --quiet --eval db\.adminCommand\(\{ ping: 1 \}\)/.test(a))).toBe(true);
     const creation = appels.find((a) => a.includes('createUser'));
     expect(appels.indexOf(creation)).toBeGreaterThan(lancement); // compte créé une fois mongod --auth prêt
-    expect(creation).toMatch(/^mongosh admin --quiet --eval .*pwd: process\.env\.MONGO_INITDB_ROOT_PASSWORD/);
+    expect(creation).toMatch(/^mongo admin --quiet --eval .*pwd: _getEnv\("MONGO_INITDB_ROOT_PASSWORD"\)/);
     expect(readFileSync(sim.journal, 'utf8')).not.toContain(readFileSync(fichier, 'utf8'));
   });
 
@@ -111,7 +112,8 @@ exit \${CODE_MONGOD:-0}`;
 
   it('image mongo/ : mongo officiel + ce script en point d’entrée', () => {
     const dockerfile = lire('mongo/Dockerfile');
-    expect(dockerfile).toMatch(/^FROM mongo:\d+$/m);
+    expect(dockerfile).toMatch(new RegExp(`^FROM ${imageMongoProduction().replaceAll('.', '\\.')}$`, 'm'));
+    expect(imageMongoProduction()).toBe(['mongo', '4.4.29'].join(':'));
     expect(dockerfile).toMatch(/^COPY mongo\/demarrer-mongo\.sh \/usr\/local\/bin\/demarrer-mongo\.sh$/m);
     expect(dockerfile).toMatch(/^ENTRYPOINT \["demarrer-mongo\.sh"\]$/m);
     expect(dockerfile).toMatch(/^CMD \["mongod"\]$/m);
@@ -198,7 +200,7 @@ describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Dock
   *" logs --no-color --tail 15 "*) printf 'ligne 1 de %s\\nligne 2 à 100%%\\n' "\${a##* }" ;;
   *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf "\${CONF:-${conf}}\\n" ;;
   *" logs api"*) [ "\${SANS_REESSAI:-0}" = 1 ] || printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
-  *"exec -T mongo mongosh --quiet --eval db.getSiblingDB"*) exit \${SANS_AUTH:-1} ;;
+  *"exec -T mongo mongo --quiet --eval db.getSiblingDB"*) exit \${SANS_AUTH:-1} ;;
   *"exec -T web wget"*api/sante*) echo "\${SANTE:-{\\"statut\\":\\"ok\\",\\"base\\":\\"connectee\\"}}" ;;
   *"exec -T web wget"*assets*) exit 0 ;;
   *"exec -T web wget"*) echo '${html}' ;;
@@ -280,13 +282,13 @@ esac`;
     const { r, appels } = lancer();
     expect(r.status, r.stderr).toBe(0);
     const sans = sansDc(appels);
-    const refus = sans.findIndex((a) => /^exec -T mongo mongosh --quiet --eval db\.getSiblingDB/.test(a));
+    const refus = sans.findIndex((a) => /^exec -T mongo mongo --quiet --eval db\.getSiblingDB/.test(a));
     expect(refus).toBeGreaterThan(sans.indexOf('start mongo'));
     expect(sans).toContain('exec -T api test -s /secrets/mongo-motdepasse');
-    const suppression = sans.findIndex((a) => /exec -T mongo mongosh admin .*dropUser/.test(a));
+    const suppression = sans.findIndex((a) => /exec -T mongo mongo admin .*dropUser/.test(a));
     expect(suppression).toBeGreaterThan(refus);
     expect(sans.indexOf('restart mongo')).toBeGreaterThan(suppression);
-    expect(sans.findLast((a) => /exec -T mongo mongosh --quiet --eval db\.getSiblingDB/.test(a))).toBeDefined();
+    expect(sans.findLast((a) => /exec -T mongo mongo --quiet --eval db\.getSiblingDB/.test(a))).toBeDefined();
     expect(sans.findLast((a) => /exec -T .*api node/.test(a))).toMatch(/process\.env\.PROFIL/);
     // Ni activation manuelle ni mot de passe en ligne de commande.
     expect(appels.join('\n')).not.toMatch(/activer-auth|--force-recreate|(?<![0-9a-f])[0-9a-f]{48}(?![0-9a-f])/);
@@ -304,6 +306,8 @@ esac`;
     expect(script).toMatch(/^SERVICES=\(mongo api web\)$/m);
     expect(script).toContain(`docker inspect --format '{{.State.Health.Status}} {{.State.Status}}'`);
     expect(script).toMatch(/^trap a_la_sortie EXIT$/m);
+    // Groupe du up visé de nouveau après « wait » (enfants nés pendant la création du groupe par setsid).
+    expect(script).toMatch(/wait "\$pid_up" 2>\/dev\/null \|\| true\n(?:\s*#.*\n)*\s*kill -TERM -- "-\$pid_up" 2>\/dev\/null \|\| true\n/);
     expect(script).toMatch(/^trap 'interrompre INT 130' INT$/m);
     expect(script).toMatch(/^trap 'interrompre TERM 143' TERM$/m);
     // Services du fichier = services attendus (ordre de démarrage depends_on : mongo → api → web).
@@ -476,7 +480,7 @@ describe('scripts/forcer-panne-mongo-devpilot.sh (panne de mongo forcée, D543)'
   *"exec -T web wget"*) echo '<div id="root"></div><script src="/test/les-maths-en-jouant/assets/i.js"></script>' ;;
   *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf 'proxy_pass http://api:3000;\\nproxy_set_header Host $host;\\n' ;;
   *" logs api"*) printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
-  *"exec -T mongo mongosh --quiet --eval db.getSiblingDB"*) exit 1 ;;
+  *"exec -T mongo mongo --quiet --eval db.getSiblingDB"*) exit 1 ;;
   *profilDepuisCle*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
   *) exit 0 ;;
 esac`;
@@ -554,7 +558,7 @@ tar -czf "$sortie" -C "$t" "$a"`;
     return { r, sim, cwd };
   }
 
-  it('télécharge l’archive ubuntu2004 4.4.29 (base de l’image mongo:4.4), garde mongo et mongod en cache, une seule fois', () => {
+  it('télécharge l’archive ubuntu2004 4.4.29 (base de l’image mongo:4.4.29), garde mongo et mongod en cache, une seule fois', () => {
     const { r, sim, cwd } = preparer();
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toBe(`export MONGO_COMPAT_BIN="${join(cwd, 'cache')}/bin"\n`);
@@ -610,35 +614,27 @@ describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)'
   const curl = 'while [ $# -gt 0 ]; do [ "$1" = -o ] && { shift; touch "$1"; }; shift; done';
   const dpkgDeb = 'mkdir -p "$3/usr/lib/x86_64-linux-gnu" && touch "$3/usr/lib/x86_64-linux-gnu/libcrypto.so.1.1"';
   const ldconfigVide = 'echo "0 libs found"';
-  function preparer(cpu, commandes, env = {}) {
+  function preparer(commandes, env = {}) {
     const cwd = dossierTemporaire();
-    writeFileSync(join(cwd, 'cpuinfo'), `processor : 0\nflags : fpu sse4_2 ${cpu}\n`);
     const sim = simuler(commandes);
     const r = executer('scripts/preparer-mongodb.sh', [], {
       bin: sim.bin,
       cwd,
-      env: { MATHS_CPUINFO: join(cwd, 'cpuinfo'), MATHS_CACHE_LIBS_MONGO: join(cwd, 'cache'), ...env },
+      env: { MATHS_ARCHITECTURE: 'x86_64', MATHS_CACHE_LIBS_MONGO: join(cwd, 'cache'), ...env },
     });
     return { r, sim, cwd };
   }
 
-  it('processeur avec AVX : rien à préparer (version récente par défaut)', () => {
-    const { r, sim } = preparer('avx avx2', { curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
-    expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toBe('');
-    expect(sim.appels()).toEqual([]);
-  });
-
-  it('base fournie (MONGODB_URI_TEST, CI) : rien à préparer', () => {
-    const { r } = preparer('', { curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide }, { MONGODB_URI_TEST: 'mongodb://127.0.0.1/t' });
+  it('base fournie (MONGODB_URI_TEST, image des tests) : rien à préparer', () => {
+    const { r } = preparer({ curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide }, { MONGODB_URI_TEST: 'mongodb://127.0.0.1/t' });
     expect(r.status).toBe(0);
     expect(r.stdout).toBe('');
   });
 
-  it('sans AVX : MongoDB 4.4 et libssl1.1 extraite dans le cache utilisateur (sans sudo)', () => {
-    const { r, sim, cwd } = preparer('', { curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
+  it('toujours MongoDB 4.4.29 (version unique, aucun binaire récent) et libssl1.1 extraite dans le cache utilisateur (sans sudo)', () => {
+    const { r, sim, cwd } = preparer({ curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain('export MONGOMS_VERSION=4.4.');
+    expect(r.stdout).toContain('export MONGOMS_VERSION=4.4.29\n');
     expect(r.stdout).toContain('export MONGOMS_DISTRO=debian-11');
     expect(r.stdout).toContain(`export LD_LIBRARY_PATH="${join(cwd, 'cache')}/racine/usr/lib/x86_64-linux-gnu`);
     const appels = sim.appels();
@@ -651,21 +647,33 @@ describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)'
     const r2 = executer('scripts/preparer-mongodb.sh', [], {
       bin: sim2.bin,
       cwd,
-      env: { MATHS_CPUINFO: join(cwd, 'cpuinfo'), MATHS_CACHE_LIBS_MONGO: join(cwd, 'cache') },
+      env: { MATHS_ARCHITECTURE: 'x86_64', MATHS_CACHE_LIBS_MONGO: join(cwd, 'cache') },
     });
     expect(r2.status).toBe(0);
     expect(sim2.appels().filter((a) => a.startsWith('curl'))).toEqual([]);
   });
 
-  it('sans AVX, libssl1.1 déjà installée : pas de téléchargement', () => {
-    const { r, sim } = preparer('', { curl, 'dpkg-deb': dpkgDeb, ldconfig: 'echo "\tlibcrypto.so.1.1 (libc6,x86-64) => /usr/lib/libcrypto.so.1.1"' });
+  it('même version que le FROM de mongo/Dockerfile', () => {
+    expect(lire('scripts/preparer-mongodb.sh')).toContain(`VERSION_MONGO=${imageMongoProduction().split(':')[1]}\n`);
+  });
+
+  it('libssl1.1 déjà installée : pas de téléchargement', () => {
+    const { r, sim } = preparer({ curl, 'dpkg-deb': dpkgDeb, ldconfig: 'echo "\tlibcrypto.so.1.1 (libc6,x86-64) => /usr/lib/libcrypto.so.1.1"' });
     expect(r.status).toBe(0);
     expect(r.stdout).not.toContain('LD_LIBRARY_PATH');
     expect(sim.appels().filter((a) => a.startsWith('curl'))).toEqual([]);
   });
 
+  it('autre architecture : version figée seule, conseil vers le conteneur mongo 4.4.29', () => {
+    const { r, sim } = preparer({ curl, 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide }, { MATHS_ARCHITECTURE: 'aarch64' });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toBe('export MONGOMS_VERSION=4.4.29\n');
+    expect(r.stderr).toContain('MONGODB_URI_E2E');
+    expect(sim.appels()).toEqual([]);
+  });
+
   it('échoue si le téléchargement est impossible', () => {
-    const { r } = preparer('', { curl: 'exit 6', 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
+    const { r } = preparer({ curl: 'exit 6', 'dpkg-deb': dpkgDeb, ldconfig: ldconfigVide });
     expect(r.status).not.toBe(0);
   });
 
@@ -673,7 +681,7 @@ describe('scripts/preparer-mongodb.sh (MongoDB des tests d’intégration)'
     expect(lire('devpilot-verify.sh')).toContain('./scripts/preparer-mongodb.sh');
     expect(lire('.github/workflows/ci.yml')).toContain('run: ./scripts/tests-conteneurs.sh');
     const compose = lire('docker-compose.test.yml');
-    expect(compose).toMatch(/image: mongo:8/);
+    expect(compose).toContain('image: mongo:4.4.29\n');
     expect(compose).toMatch(/MONGO_OBLIGATOIRE: "1"/);
   });
 });
@@ -1169,7 +1177,7 @@ describe('scripts/etat-docker.sh (diagnostic de Docker sur la machine)', () => {
 const dockerTests = `etape=""
 # Version du démon (« docker version --format … ») : VERSION_DOCKER (vide = démon muet).
 [ "$1" = version ] && { echo "\${VERSION_DOCKER-27.5.1}"; exit 0; }
-# MongoDB local de scripts/preuves-docker.sh (« docker run -d … mongo:4.4 », « docker rm -f ») : MONGO_LOCAL_SIMULE=1
+# MongoDB local de scripts/preuves-docker.sh (« docker run -d … mongo:4.4.29 », « docker rm -f ») : MONGO_LOCAL_SIMULE=1
 # ouvre réellement PORT_MONGO_LOCAL (petit serveur TCP Node) jusqu'au « rm -f ».
 pid_mongo="$(dirname "$0")/mongo-local.pid"
 if [ "$1" = run ] && [ "$2" = -d ]; then
@@ -1472,17 +1480,6 @@ describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, même
     expect(r.stderr).toContain('Docker inutilisable (injoignable)');
   });
 
-  it('demarrer : avertit si le processeur n’a pas AVX (exigé par MongoDB 8), sans bloquer', () => {
-    const cpu = join(dossierTemporaire(), 'cpuinfo');
-    writeFileSync(cpu, 'flags\t\t: fpu sse sse2 sse4_2\n');
-    const sans = lancer(['demarrer'], { FICHIER_CPU: cpu });
-    expect(sans.r.status, sans.r.stderr).toBe(0);
-    expect(sans.r.stderr).toContain('processeur sans AVX');
-    writeFileSync(cpu, 'flags\t\t: fpu sse avx avx2\n');
-    expect(lancer(['demarrer'], { FICHIER_CPU: cpu }).r.stderr).not.toContain('AVX');
-    writeFileSync(cpu, 'flags\t\t: fpu sse\n');
-    expect(lancer(['demarrer'], { FICHIER_CPU: cpu, DOCKER_HOST: 'tcp://autre:2375' }).r.stderr).not.toContain('AVX'); // démon distant
-  });
 });
 
 describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', () => {
@@ -1526,15 +1523,6 @@ describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', 
     expect(r.stderr).toContain('Services en échec : front');
   });
 
-  it('mongo arrêté faute d’AVX : cause nommée sous les logs', () => {
-    const { r } = diagnostiquer(['docker-compose.test.yml', 'mongo'], {
-      ETAT_MONGO: 'exited', LOGS_TEXTE: 'WARNING: MongoDB 5.0+ requires a CPU with AVX support, and your current system does not appear to have that!',
-    });
-    expect(r.status).toBe(1);
-    expect(r.stdout).toContain('requires a CPU with AVX');
-    expect(r.stderr).toContain('Cause : processeur sans AVX, exigé par MongoDB 8 (service mongo)');
-    expect(diagnostiquer(['docker-compose.test.yml', 'mongo'], { ETAT_MONGO: 'exited' }).r.stderr).not.toContain('AVX');
-  });
 
   it('annotation GitHub Actions du conteneur en cause', () => {
     const { r } = diagnostiquer(['docker-compose.test.yml', 'api'], { ETAT_API: 'exited', GITHUB_ACTIONS: 'true' });
@@ -1643,7 +1631,7 @@ describe('scripts/forcer-echecs-conteneurs.sh (échecs forcés rejoués sur une 
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(preuve('sante-mongo')).toContain('ÉCHEC : service mongo (état : running, santé : unhealthy)');
     expect(preuve('sante-mongo')).toMatch(/code de sortie : [1-9]/);
-    expect(lire('docker-compose.test.yml')).toContain('"mongosh", "--quiet"'); // dépôt intact
+    expect(lire('docker-compose.test.yml')).toContain('"mongo", "--quiet"'); // dépôt intact
   });
 
   it.skipIf(!enGit)('build-api : build du serveur cassé dans la copie → « ÉCHEC : service api »', () => {

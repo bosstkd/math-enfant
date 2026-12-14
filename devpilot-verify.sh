@@ -4,23 +4,20 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 echo "=== server : préparation de MongoDB pour les tests d'intégration ==="
-# Vrai mongod temporaire (mongodb-memory-server) de la version de production (8) ; CPU sans AVX : MongoDB 4.4
-# (compatibilité, signalée) + libssl1.1 en cache utilisateur. MONGO_VERSION_OBLIGATOIRE=1 exige la version de production.
-# Impossible ici : tests d'intégration sautés avec avertissement (exécutés par la CI) ; MONGO_OBLIGATOIRE=1 → échec.
+# Vrai mongod temporaire (mongodb-memory-server) figé en MongoDB 4.4.29, seule version du dépôt (MONGOMS_VERSION,
+# server/e2e/mongoTemporaire.js) + libssl1.1 en cache utilisateur ; sert aussi à l'API des tests navigateur.
+# libssl1.1 impossible à obtenir : les tests MongoDB échouent en demandant MONGODB_URI_TEST / MONGODB_URI_E2E.
 if exports=$(./scripts/preparer-mongodb.sh); then
   eval "$exports"
-  if [ -n "${MONGOMS_VERSION:-}" ]; then
-    echo "AVERTISSEMENT : processeur sans AVX, tests d'intégration sur MongoDB $MONGOMS_VERSION (compatibilité) ; MongoDB 8 (production) est vérifié par la CI." >&2
-  fi
 elif [ "${MONGO_OBLIGATOIRE:-0}" = 1 ]; then
   echo "ÉCHEC : MongoDB impossible à préparer et MONGO_OBLIGATOIRE=1" >&2
   exit 1
 else
-  echo "AVERTISSEMENT : MongoDB impossible à préparer ici, tests d'intégration MongoDB sautés." >&2
+  echo "AVERTISSEMENT : libssl1.1 impossible à préparer ici : sans base fournie (MONGODB_URI_TEST, MONGODB_URI_E2E vers un conteneur mongo:4.4.29), les tests MongoDB échoueront avec la marche à suivre." >&2
 fi
 
-echo "=== server : MongoDB 4.4 du service mongo-compat (contrôle de santé exécuté sans Docker) ==="
-# Shell « mongo » + mongod 4.4 (archive officielle ubuntu2004 = base de l'image mongo:4.4, en cache utilisateur) :
+echo "=== server : MongoDB 4.4.29 du service mongo-compat (contrôle de santé exécuté sans Docker) ==="
+# Client « mongo » + mongod 4.4.29 (archive officielle ubuntu2004 = base de l'image mongo:4.4.29, en cache utilisateur) :
 # server/test/santeMongoCompat.integration.test.js exécute la commande du healthcheck de docker-compose.test.yml
 # contre un vrai mongod 4.4. Impossible ici : test sauté avec avertissement ; MONGO_COMPAT_SANTE_OBLIGATOIRE=1 → échec.
 if exports=$(./scripts/preparer-mongo-compat.sh); then

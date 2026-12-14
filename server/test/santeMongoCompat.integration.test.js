@@ -1,10 +1,10 @@
-// Contrôle de santé du service « mongo-compat » (docker-compose.test.yml, image mongo:4.4) EXÉCUTÉ pour de vrai,
+// Contrôle de santé du service « mongo-compat » (docker-compose.test.yml, image mongo:4.4.29) EXÉCUTÉ pour de vrai,
 // sans Docker : la commande du healthcheck (shell « mongo » de MongoDB 4.4) est lue dans le fichier Compose et
 // lancée contre un vrai mongod 4.4 (binaires de scripts/preparer-mongo-compat.sh, variable MONGO_COMPAT_BIN), puis
 // contre une base arrêtée. Sans ces binaires : sauté avec avertissement ; MONGO_COMPAT_SANTE_OBLIGATOIRE=1 → échec.
 // Seule adaptation : « --port » ajouté (dans le conteneur, le shell vise le port par défaut 27017 du même conteneur).
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -48,8 +48,8 @@ const ouvert = (port) =>
   });
 
 describe('commande du contrôle de santé de mongo-compat (lecture)', () => {
-  it('image mongo:4.4, shell « mongo » (absent des images MongoDB ≥ 6), délais lisibles', () => {
-    expect(service.image).toBe('mongo:4.4');
+  it('image mongo:4.4.29, client « mongo », délais lisibles', () => {
+    expect(service.image).toBe('mongo:4.4.29');
     const [programme, ...args] = commandeSante(service.healthcheck.test);
     expect(programme).toBe('mongo');
     expect(args).toEqual(['--quiet', '--eval', "db.adminCommand('ping')"]);
@@ -114,4 +114,79 @@ describe.skipIf(!disponible)('contrôle de santé de mongo-compat exécuté cont
     expect(r.status).not.toBe(0);
     expect(r.duree).toBeLessThan(delai);
   });
+});
+
+// Scripts JavaScript du client « mongo » 4.4 (création du compte de mongo/demarrer-mongo.sh, suppression du compte de
+// scripts/verifier-compose-devpilot.sh, requête sans identifiants) EXÉCUTÉS contre un vrai mongod 4.4 --auth : ils
+// n'emploient que des fonctions de ce client (_getEnv, cat), sans le shell moderne absent de l'image mongo:4.4.29.
+describe.skipIf(!disponible)('scripts du client mongo exécutés contre un vrai mongod 4.4 --auth', () => {
+  let mongod;
+  let port;
+  let dossier;
+  const utilisateur = 'maths-en-jouant';
+  const motDePasse = 'valeur-fictive-mot-de-passe-mongo';
+  const extraire = (fichier, debut, fin) => {
+    const texte = readFileSync(join(racine, fichier), 'utf8');
+    const i = texte.indexOf(debut);
+    expect(i, `${fichier} : « ${debut} »`).toBeGreaterThanOrEqual(0);
+    return texte.slice(i + debut.length, texte.indexOf(fin, i + debut.length));
+  };
+  const client = (base, js, env = {}) =>
+    spawnSync(join(bin, 'mongo'), [base, '--port', String(port), '--quiet', '--eval', js], {
+      encoding: 'utf8',
+      timeout: 20_000,
+      env: { ...process.env, MONGO_INITDB_ROOT_USERNAME: utilisateur, MONGO_INITDB_ROOT_PASSWORD: motDePasse, ...env },
+    });
+  const creation = disponible ? extraire('mongo/demarrer-mongo.sh', "mongo admin --quiet --eval '", "' || true") : '';
+  const requeteAnonyme = "db.getSiblingDB(\"maths-en-jouant\").progressions.countDocuments()";
+
+  const lancer = async () => {
+    mongod = spawn(join(bin, 'mongod'), ['--auth', '--dbpath', dossier, '--port', String(port), '--bind_ip', '127.0.0.1'], { stdio: 'ignore' });
+    const fin = Date.now() + 30_000;
+    while (!(await ouvert(port))) {
+      if (mongod.exitCode !== null) throw new Error(`mongod 4.4 arrêté (code ${mongod.exitCode})`);
+      if (Date.now() > fin) throw new Error('mongod 4.4 injoignable après 30 s');
+      await new Promise((r) => { setTimeout(r, 200); });
+    }
+  };
+
+  beforeAll(async () => {
+    dossier = mkdtempSync(join(tmpdir(), 'mongo-auth-'));
+    port = await portLibre();
+    await lancer();
+  }, 40_000);
+
+  afterAll(() => {
+    mongod?.kill();
+    rmSync(dossier, { recursive: true, force: true });
+  });
+
+  it('demarrer-mongo.sh : compte créé (exception localhost) avec les identifiants lus dans l’environnement', () => {
+    expect(creation).toContain('_getEnv("MONGO_INITDB_ROOT_PASSWORD")');
+    const r = client('admin', creation);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('compte administrateur créé');
+    const auth = client('admin', `print(db.auth("${utilisateur}", _getEnv("MONGO_INITDB_ROOT_PASSWORD")))`);
+    expect(auth.stdout.trim()).toBe('1');
+    expect(client('admin', creation).stdout).toContain('Compte administrateur déjà présent.');
+  });
+
+  it('verifier-compose-devpilot.sh : requête sans identifiants refusée, puis compte supprimé (mot de passe lu par cat)', async () => {
+    const refus = client('admin', requeteAnonyme);
+    expect(refus.status).not.toBe(0);
+    expect(readFileSync(join(racine, 'scripts/verifier-compose-devpilot.sh'), 'utf8')).toContain(`dc exec -T mongo mongo --quiet --eval '${requeteAnonyme}'`);
+    const fichier = join(dossier, 'mongo-motdepasse');
+    writeFileSync(fichier, `${motDePasse}\n`);
+    const suppression = extraire('scripts/verifier-compose-devpilot.sh', "dc exec -T mongo mongo admin --quiet --eval '", "' >/dev/null").replace(
+      '/secrets/mongo-motdepasse',
+      fichier,
+    );
+    const r = client('admin', suppression);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    // Base existante sans compte puis « restart mongo » : l'exception localhost permet de nouveau la création.
+    mongod.kill();
+    await new Promise((r2) => { mongod.once('exit', r2); });
+    await lancer();
+    expect(client('admin', creation).stdout).toContain('compte administrateur créé');
+  }, 40_000);
 });

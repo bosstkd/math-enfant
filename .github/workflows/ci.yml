@@ -5,7 +5,7 @@ on:
   pull_request:
 
 jobs:
-  # Suite Vitest (serveur + client) dans les conteneurs de docker-compose.test.yml (mongo:8 → api → front → tests) :
+  # Suite Vitest (serveur + client) dans les conteneurs de docker-compose.test.yml (mongo:4.4.29 → api → front → tests) :
   # exactement le script du poste local, sans .env. Il nettoie d'abord les restes, puis toujours à la fin (trap),
   # et nomme le service en panne (« ÉCHEC : service <nom> ») avant de nettoyer. Seule commande Vitest de la CI.
   # Garde-fou : le script limite déjà le démarrage (DELAI_DEMARRAGE, 300 s) ; timeout-minutes borne le reste.
@@ -52,6 +52,10 @@ jobs:
           BASE_HREF: /test/les-maths-en-jouant/
       - name: Navigateur Playwright et ses dépendances système
         run: npx playwright install --with-deps ${{ matrix.navigateur }}
+      # API réelle des tests (server/e2e/apiE2e.js) : mongod temporaire figé en MongoDB 4.4.29 (seule version du dépôt)
+      # et sa libssl1.1, absente d'Ubuntu 24.04, extraite sans sudo ; variables transmises aux étapes suivantes.
+      - name: MongoDB 4.4.29 des tests (MONGOMS_VERSION, libssl1.1)
+        run: eval "$(../scripts/preparer-mongodb.sh)" && env | grep -E '^(MONGOMS_[A-Z_]+|LD_LIBRARY_PATH)=' >> "$GITHUB_ENV"
       - run: npm run test:e2e
         env:
           E2E_NAVIGATEURS: ${{ matrix.navigateur }}

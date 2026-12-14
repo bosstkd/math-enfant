@@ -51,7 +51,7 @@ services:
       start_period: 15s
     restart: unless-stopped
   mongo:
-    # mongo:8 + authentification active par défaut (mongo/demarrer-mongo.sh : mot de passe généré dans le volume
+    # mongo:4.4.29 (mongo/Dockerfile) + authentification active par défaut (mongo/demarrer-mongo.sh : mot de passe généré dans le volume
     # secrets-mongo au premier démarrage, compte créé aussi sur une base existante sans authentification).
     build:
       context: .
@@ -66,7 +66,7 @@ services:
     healthcheck:
       # Ping sans identifiants (autorisé même avec --auth). Délais larges pour WSL2 (disque /mnt lent, 1er démarrage
       # qui initialise la base et crée le compte) : 60 s de grâce puis 12 essais espacés de 10 s.
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 10s
       retries: 12

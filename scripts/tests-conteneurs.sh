@@ -49,15 +49,6 @@ verifier_docker() {
   echec "Docker inutilisable ($etat) : $conseil"
 }
 
-# MongoDB 5+ (donc mongo:8) exige un processeur avec AVX : sans AVX, le conteneur « mongo » s'arrête aussitôt
-# (« Illegal instruction », code 132). Simple avertissement : le démon Docker peut tourner sur une autre machine.
-avertir_avx() {
-  local cpu=${FICHIER_CPU:-/proc/cpuinfo}
-  [ -z "${DOCKER_HOST:-}" ] && [ -r "$cpu" ] || return 0
-  grep -qw avx "$cpu" && return 0
-  echo "Attention : processeur sans AVX (WSL2 : AVX masqué par l'hyperviseur ?) : MongoDB 8 ne pourra pas démarrer." >&2
-}
-
 construire() {
   echo "=== Construction des images ($FICHIER, projet $PROJET) ==="
   for service in "${IMAGES_TELECHARGEES[@]}"; do
@@ -106,7 +97,6 @@ diagnostiquer() {
 
 demarrer() {
   [[ "$DELAI_DEMARRAGE" =~ ^[1-9][0-9]*$ ]] || echec "DELAI_DEMARRAGE invalide ($DELAI_DEMARRAGE) : nombre de secondes attendu"
-  avertir_avx
   echo "=== Démarrage : ${SERVICES_DEMARRES[*]} (attente des contrôles de santé, $DELAI_DEMARRAGE s au plus) ==="
   local code=0
   avec_delai "$DELAI_DEMARRAGE" "${COMPOSE[@]}" up --detach --build --wait "${SERVICES_DEMARRES[@]}" || code=$?

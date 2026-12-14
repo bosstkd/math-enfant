@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prépare, sans Docker ni sudo, les binaires MongoDB 4.4 (shell « mongo » + « mongod ») du service « mongo-compat »
-# de docker-compose.test.yml (image mongo:4.4, Ubuntu 20.04) : server/test/santeMongoCompat.integration.test.js y
+# de docker-compose.test.yml (image mongo:4.4.29, Ubuntu 20.04) : server/test/santeMongoCompat.integration.test.js y
 # exécute RÉELLEMENT son contrôle de santé (commande « mongo --quiet --eval … » lue dans le fichier Compose)
 # contre un vrai mongod 4.4, au lieu d'une simple analyse.
 # Affiche des lignes « export … » à évaluer : eval "$(./scripts/preparer-mongo-compat.sh)"
@@ -37,10 +37,10 @@ if [ ! -x "$cache/bin/mongo" ] || [ ! -x "$cache/bin/mongod" ]; then
   mv "$partiel" "$cache"
 fi
 
-# libssl1.1 (absente des distributions récentes) : celle de preparer-mongodb.sh, forcé en mode « sans AVX ».
+# libssl1.1 (absente des distributions récentes) : celle extraite par preparer-mongodb.sh.
 bibliotheques=""
 if ! grep -q 'libcrypto\.so\.1\.1 ' < <(ldconfig -p 2>/dev/null); then
-  bibliotheques=$(MATHS_CPUINFO=/dev/null MONGODB_URI_TEST='' bash "$dossier_scripts/preparer-mongodb.sh" | grep '^export LD_LIBRARY_PATH=' || true)
+  bibliotheques=$(MONGODB_URI_TEST='' bash "$dossier_scripts/preparer-mongodb.sh" | grep '^export LD_LIBRARY_PATH=' || true)
   [ -n "$bibliotheques" ] || { echo "MongoDB $VERSION_MONGO_COMPAT : libssl1.1 introuvable." >&2; exit 1; }
 fi
 
