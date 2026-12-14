@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { EXEMPLES_OPERATEURS, OPERATEURS_ADMIS } from './operateursMongo.js';
+import { EXEMPLES_OPERATEURS, OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES } from './operateursMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -53,5 +53,57 @@ describe('Opérateurs MongoDB vérifiés sur MongoDB 4.4.29', () => {
   it('la liste ne garde aucun opérateur qui n’est plus employé', () => {
     const employes = new Set(sources.flatMap((f) => operateursEmployes(readFileSync(f, 'utf8'))));
     expect(OPERATEURS_ADMIS.filter((op) => !employes.has(op))).toEqual([]);
+  });
+});
+
+// Story #216 : code compatible avec un serveur MongoDB 4.4.
+const lireJson = (chemin) => JSON.parse(readFileSync(join(racine, chemin), 'utf8'));
+
+// Versions retenues (verrou npm) : driver npm `mongodb` 7.x (6.x admis), aucun Mongoose. Ces deux branches du driver
+// acceptent un serveur 4.4 ; l'exécution réelle sur 4.4.29 est vérifiée par mongo.integration.test.js.
+const MAJEURES_DRIVER_ADMISES = [6, 7];
+
+
+/** Options des appels `createIndex(clé, { options })` d'un source : [{ cle, options: [noms] }]. */
+function declarationsIndex(code) {
+  return [...code.matchAll(/createIndex\(\s*(\{[^}]*\})\s*(?:,\s*\{([\s\S]*?)\})?\s*\)/g)].map((m) => {
+    let options = m[2] ?? '';
+    while (/\{[^{}]*\}/.test(options)) options = options.replace(/\{[^{}]*\}/g, ''); // valeurs imbriquées retirées
+    return { cle: m[1], options: options.split(',').map((o) => o.split(':')[0].trim().replace(/['"]/g, '')).filter(Boolean) };
+  });
+}
+
+const sourcesServeur = [...sources, ...readdirSync(join(racine, 'server', 'e2e')).map((f) => join(racine, 'server', 'e2e', f))].filter((f) =>
+  f.endsWith('.js'),
+);
+
+describe('Compatibilité MongoDB 4.4 : versions, index, collations (story #216)', () => {
+  it('driver npm mongodb du verrou en version majeure 6 ou 7 (accepte un serveur 4.4), package.json concordant', () => {
+    const verrou = lireJson('server/package-lock.json');
+    const version = verrou.packages['node_modules/mongodb']?.version;
+    expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(MAJEURES_DRIVER_ADMISES).toContain(Number(version.split('.')[0]));
+    const plage = lireJson('server/package.json').dependencies.mongodb;
+    expect(plage).toMatch(new RegExp(`^\\^${version.split('.')[0]}\\.`));
+  });
+
+  it('aucun Mongoose (ni dépendance ni verrou) : le driver est employé directement', () => {
+    for (const fichier of ['server/package.json', 'server/package-lock.json', 'client/package.json', 'client/package-lock.json', 'package.json']) {
+      expect(readFileSync(join(racine, fichier), 'utf8'), fichier).not.toMatch(/mongoose/i);
+    }
+  });
+
+  it('repère les options d’index déclarées', () => {
+    expect(declarationsIndex("c.createIndex({ a: 1 }, { unique: true, 'collation': { locale: 'fr' } }); c.createIndex({ b: 1 })")).toEqual([
+      { cle: '{ a: 1 }', options: ['unique', 'collation'] },
+      { cle: '{ b: 1 }', options: [] },
+    ]);
+  });
+
+  it('index déclarés avec les seules options admises, aucune collation dans le code serveur', () => {
+    const declarations = sourcesServeur.flatMap((f) => declarationsIndex(readFileSync(f, 'utf8')));
+    expect(declarations.length).toBeGreaterThanOrEqual(4);
+    expect(declarations.flatMap((d) => d.options).filter((o) => !OPTIONS_INDEX_ADMISES.includes(o))).toEqual([]);
+    for (const f of sourcesServeur) expect(readFileSync(f, 'utf8'), f).not.toMatch(/collation/i);
   });
 });

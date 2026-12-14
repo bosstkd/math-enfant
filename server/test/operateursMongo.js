@@ -85,6 +85,11 @@ export const EXEMPLES_OPERATEURS = {
   ],
 };
 
+// Options d'index admises (story #216) : connues de MongoDB 4.4 et employées par le code (compatibiliteMongo.test.js).
+// Toute autre (collation, index cluster, option récente…) doit d'abord être vérifiée sur 4.4 : mongo.integration.test.js
+// relit les index créés par initialiser() sur la vraie base et n'y accepte que ces options.
+export const OPTIONS_INDEX_ADMISES = ['unique', 'expireAfterSeconds'];
+
 // Opérateurs disponibles à l'identique de MongoDB 4.4 à 8 : ceux dont les exemples ci-dessus passent sur les deux.
 export const OPERATEURS_ADMIS = Object.keys(EXEMPLES_OPERATEURS);
 
