@@ -29,9 +29,11 @@ docker compose up --build
 
 Ouvrir ensuite l'application dans le navigateur : <http://localhost:8080>
 
-Ports de l'hôte réglables dans `.env` : `PORT_FRONT` (interface, 8080) et `PORT_SERVEUR` (API, 3000). MongoDB n'est jamais publié : un MongoDB déjà lancé sur le port 27017 du poste ne gêne pas. Relancer `docker compose up --build` sans `down` préalable fonctionne.
+Ports de l'hôte réglables dans `.env` : `APP_PORT` (application, 8080 ; vide = ancien `PORT_FRONT`) et `PORT_SERVEUR` (API, 3000). MongoDB n'est jamais publié : un MongoDB déjà lancé sur le port 27017 du poste ne gêne pas. Relancer `docker compose up --build` sans `down` préalable fonctionne.
 
-Arrêt : `Ctrl+C`, puis `docker compose down` (les données restent dans le volume `donnees-mongo`).
+Projet Compose fixe `maths-en-jouant-app` (volumes `maths-en-jouant-app_donnees-mongo` et `maths-en-jouant-app_secrets-mongo`), distinct des projets de test (`lmej-test`, `lmej-e2e`) : lancer les tests ne touche jamais l'application ni ses données. Les trois services (`mongo`, `api`, `web`) ont `restart: unless-stopped` : ils repartent seuls après un redémarrage de Docker ou du poste, sauf s'ils ont été arrêtés volontairement.
+
+Arrêt : `Ctrl+C`, puis `docker compose down` (les données restent dans le volume `maths-en-jouant-app_donnees-mongo`).
 
 ## Démarrer l'application (contrôles préalables)
 
@@ -61,18 +63,18 @@ attend qu'ils soient sains (« healthy ») et interroge `/api/sante` :
 ```
 
 L'application est alors ouverte sur <http://localhost:8080> (code de retour `0`). Les services restent démarrés ;
-arrêt sans perdre les données : `docker compose -p math-enfant -f docker-compose.yml down` (le projet Compose
-porte le nom du dossier du clone, affiché par le script).
+arrêt sans perdre les données : `docker compose -p maths-en-jouant-app -f docker-compose.yml down` (nom de
+projet fixé par `name:` dans `docker-compose.yml`, affiché par le script).
 
 Remise à zéro unique du volume. Quand : seulement si le script s'arrête avec le message « le volume … a été créé
 par une version plus récente de MongoDB » (code 62, journal `featureCompatibilityVersion`) : ce volume vient d'une
 ancienne installation (la version 8 de MongoDB) que MongoDB 4.4.29 ne sait pas ouvrir. Avant de démarrer, le script
 lance MongoDB 4.4.29 en lecture seule sur le volume : il n'efface jamais rien lui-même et affiche la commande exacte
-pour ce poste. Pour un clone dans `math-enfant` :
+pour ce poste :
 
 ```bash
-docker compose -p math-enfant -f docker-compose.yml down
-docker volume rm math-enfant_donnees-mongo
+docker compose -p maths-en-jouant-app -f docker-compose.yml down
+docker volume rm maths-en-jouant-app_donnees-mongo
 ./scripts/demarrer-dev.sh
 ```
 

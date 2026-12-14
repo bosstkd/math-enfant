@@ -13,8 +13,9 @@
 #   5. GET /api/sante à travers web (nginx → api → mongo) : 200 exigé ; adresse de l'application affichée.
 # Les services restent démarrés (arrêt : docker compose -p <projet> -f <fichier> down, SANS -v pour garder les données).
 # Variables : FICHIER_COMPOSE (défaut docker-compose.yml ; docker-compose.devpilot.yml possible), PROJET_DEV (défaut :
-#   nom du dossier du dépôt normalisé comme Compose, donc le même projet qu'un « docker compose up » lancé ici),
-#   DELAI_SANTE (défaut 300), PAUSE_SANTE (défaut 2), PORT_FRONT (défaut 8080, adresse affichée).
+#   « name: » du fichier Compose — maths-en-jouant-app pour docker-compose.yml —, sinon nom du dossier normalisé
+#   comme Compose : le même projet qu'un « docker compose up » lancé ici),
+#   DELAI_SANTE (défaut 300), PAUSE_SANTE (défaut 2), APP_PORT puis PORT_FRONT (défaut 8080, adresse affichée).
 # Codes : 0 prêt ; 1 échec (construction, santé, /api/sante) ; 2 paramètre invalide ; 3 Docker inutilisable ;
 #         62 volume incompatible ; 132 « Illegal instruction ».
 set -uo pipefail
@@ -28,7 +29,10 @@ SERVICES=(mongo api web)
 
 # Nom de projet par défaut de Compose : nom du dossier en minuscules, seuls [a-z0-9_-] gardés.
 nom_projet() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-'; }
-projet=${PROJET_DEV:-$(nom_projet "$(basename "$racine")")}
+# Projet : « name: » du fichier Compose (docker-compose.yml : maths-en-jouant-app), sinon nom du dossier.
+projet_compose() { sed -nE 's/^name:[[:space:]]*"?([a-z0-9_-]+)"?[[:space:]]*$/\1/p' "$1" 2>/dev/null | head -n 1; }
+projet=${PROJET_DEV:-$(projet_compose "$fichier")}
+projet=${projet:-$(nom_projet "$(basename "$racine")")}
 volume="${projet}_donnees-mongo"
 image_mongo="${projet}-mongo"
 
@@ -124,7 +128,7 @@ if ! sante=$(dc exec -T web wget -q -O - http://127.0.0.1:8080/api/sante 2>&1); 
 fi
 echo "/api/sante : 200 $sante"
 if [ "$fichier" = docker-compose.yml ]; then
-  echo "Application prête : http://localhost:${PORT_FRONT:-8080}/"
+  echo "Application prête : http://localhost:${APP_PORT:-${PORT_FRONT:-8080}}/"
 else
   echo "Services prêts (projet $projet) : http://web:8080/ sur le réseau Compose."
 fi

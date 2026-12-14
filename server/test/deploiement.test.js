@@ -92,19 +92,25 @@ describe.each(COMPOSE)('%s', (fichier) => {
   });
 });
 
-// Interpolation de Compose (forme ${VAR:-défaut} seulement) : rend le fichier tel que « docker compose config »
-// le verrait sur un clone neuf, sans .env.
+// Interpolation de Compose (forme ${VAR:-défaut} seulement, défauts imbriqués compris, du plus intérieur au plus
+// extérieur) : rend le fichier tel que « docker compose config » le verrait sur un clone neuf, sans .env.
 function interpoler(texte, env = {}) {
-  return texte.replace(/\$\{([A-Z_][A-Z0-9_]*)(?::-([^}]*))?\}/g, (_, nom, defaut) => (env[nom] ? env[nom] : (defaut ?? '')));
+  let avant;
+  let rendu = texte;
+  do {
+    avant = rendu;
+    rendu = rendu.replace(/\$\{([A-Z_][A-Z0-9_]*)(?::-([^${}]*))?\}/g, (_, nom, defaut) => (env[nom] ? env[nom] : (defaut ?? '')));
+  } while (rendu !== avant);
+  return rendu;
 }
 
 describe('docker-compose.yml : démarrage sur un clone neuf (sans .env) et rejouable', () => {
   const contenu = lire('docker-compose.yml');
   const ports = (env) => Object.fromEntries(Object.entries(parse(interpoler(contenu, env)).services).map(([n, s]) => [n, s.ports]));
 
-  it('ports publiés du front et du serveur lus dans PORT_FRONT / PORT_SERVEUR (valeurs par défaut)', () => {
+  it('ports publiés du front et du serveur lus dans APP_PORT (sinon PORT_FRONT) / PORT_SERVEUR (valeurs par défaut)', () => {
     const { services } = parse(contenu);
-    expect(services.web.ports).toEqual(['${PORT_FRONT:-8080}:8080']);
+    expect(services.web.ports).toEqual(['${APP_PORT:-${PORT_FRONT:-8080}}:8080']);
     expect(services.api.ports).toEqual(['${PORT_SERVEUR:-3000}:${PORT:-3000}']);
   });
 
@@ -117,12 +123,20 @@ describe('docker-compose.yml : démarrage sur un clone neuf (sans .env) et rejou
     expect(ports({ PORT_FRONT: '18080', PORT_SERVEUR: '13000' })).toEqual({ web: ['18080:8080'], api: ['13000:3000'], mongo: undefined });
   });
 
+  it('story #222 : APP_PORT choisit le port de l’application (prioritaire sur PORT_FRONT ; vide = PORT_FRONT)', () => {
+    expect(ports({ APP_PORT: '18081' }).web).toEqual(['18081:8080']);
+    expect(ports({ APP_PORT: '18081', PORT_FRONT: '18080' }).web).toEqual(['18081:8080']);
+    expect(ports({ APP_PORT: '', PORT_FRONT: '18080' }).web).toEqual(['18080:8080']);
+  });
+
   it('chaque variable a une valeur par défaut et figure dans .env.example avec une valeur fictive', () => {
     const exemple = lire('.env.example');
     for (const [, nom, defaut] of contenu.matchAll(/\$\{([A-Z_][A-Z0-9_]*)(:-[^}]*)?\}/g)) {
       expect(defaut, nom).toBeDefined();
       expect(exemple, nom).toMatch(new RegExp(`^${nom}=`, 'm'));
     }
+    for (const nom of ['APP_PORT', 'PORT_FRONT']) expect(exemple).toMatch(new RegExp(`^${nom}=`, 'm')); // défaut imbriqué
+    expect(exemple).toMatch(/^APP_PORT=8080$/m);
     expect(exemple).toMatch(/^PORT_FRONT=8080$/m);
     expect(exemple).toMatch(/^PORT_SERVEUR=3000$/m);
   });
@@ -512,6 +526,75 @@ describe('Image des tests (tests/Dockerfile)', () => {
       const contenuDockerfile = lire(f);
       for (const m of contenuDockerfile.matchAll(/^FROM (node:\S+)/gm)) expect(m[1], f).toMatch(/^node:22\.\d+\.\d+-alpine3\.\d+$/);
       expect(contenuDockerfile, f).toMatch(/RUN npm ci/);
+    }
+  });
+});
+
+// Story #222 : Compose applicatif résilient (redémarrage automatique) et cloisonné (base jamais publiée, projet et
+// volumes distincts de ceux des tests).
+describe('docker-compose.yml : application résiliente et cloisonnée (story #222)', () => {
+  const contenu = lire('docker-compose.yml');
+  const app = parse(contenu);
+  const PROJET_APP = 'maths-en-jouant-app';
+  // Projets Compose des tests et vérifications (fichiers « name: » ou « -p » fixes des scripts).
+  const projetsTests = () => ({
+    'docker-compose.test.yml': parse(lire('docker-compose.test.yml')).name,
+    'scripts/tests-conteneurs.sh': /^PROJET=(\S+)$/m.exec(lire('scripts/tests-conteneurs.sh'))?.[1],
+    'scripts/mongo-e2e.sh': /lmej-e2e/.exec(lire('scripts/mongo-e2e.sh'))?.[0],
+    'scripts/verifier-clone-docker.sh': /maths-clone/.exec(lire('scripts/verifier-clone-docker.sh'))?.[0],
+    'scripts/verifier-compose-devpilot.sh': /les-maths-en-jouant/.exec(lire('scripts/verifier-compose-devpilot.sh'))?.[0],
+  });
+
+  it('api, web (nginx) et mongo redémarrent d’eux-mêmes : restart: unless-stopped', () => {
+    expect(Object.keys(app.services).sort()).toEqual(['api', 'mongo', 'web']);
+    for (const [nom, s] of Object.entries(app.services)) expect(s.restart, nom).toBe('unless-stopped');
+  });
+
+  // Le shell moderne (absent de l'image 4.4.29) est refusé dans tout le dépôt, CI comprise, par referencesMongo.test.js.
+  it('healthcheck de mongo par le shell « mongo » de MongoDB 4.4, identique à celui du mongo de la CI', () => {
+    const attendu = ['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"];
+    expect(app.services.mongo.healthcheck.test).toEqual(attendu);
+    expect(parse(lire('docker-compose.test.yml')).services.mongo.healthcheck.test).toEqual(attendu); // service mongo de la CI
+  });
+
+  it('mongo n’a aucune section ports ni expose vers l’hôte, aucun réseau hôte ; 27017 n’apparaît dans aucun port publié', () => {
+    const { mongo } = app.services;
+    expect(mongo.ports).toBeUndefined();
+    expect(mongo.network_mode).toBeUndefined();
+    for (const [nom, s] of Object.entries(app.services)) {
+      for (const p of s.ports ?? []) expect(interpoler(String(p)), nom).not.toMatch(/27017/);
+    }
+    for (const f of ['docker-compose.override.yml', 'compose.override.yml']) expect(existsSync(join(racine, f)), f).toBe(false);
+  });
+
+  it('nom de projet fixe, distinct de tous les projets de test et de DevPilot', () => {
+    expect(app.name).toBe(PROJET_APP);
+    const tests = projetsTests();
+    for (const [source, projet] of Object.entries(tests)) {
+      expect(projet, source).toBeTruthy();
+      expect(projet, source).not.toBe(PROJET_APP);
+    }
+    expect(parse(lire('docker-compose.devpilot.yml')).name).toBeUndefined(); // projet fixé par -p les-maths-en-jouant
+  });
+
+  it('volumes de l’application (préfixés par le projet) distincts de ceux des tests ; aucun nom de volume figé partagé', () => {
+    const volumesApp = Object.entries(app.volumes).map(([cle, v]) => v?.name ?? `${PROJET_APP}_${cle}`);
+    expect(volumesApp.sort()).toEqual([`${PROJET_APP}_donnees-mongo`, `${PROJET_APP}_secrets-mongo`]);
+    expect(parse(lire('docker-compose.test.yml')).volumes).toBeUndefined();
+    expect(parse(lire('docker-compose.e2e.yml')).volumes).toBeUndefined();
+    for (const projet of Object.values(projetsTests())) {
+      for (const v of volumesApp) expect(v.startsWith(`${projet}_`), `${projet} / ${v}`).toBe(false);
+    }
+  });
+
+  it('lancer les tests ne vise jamais le projet de l’application, et l’application ne vise jamais un projet de test', () => {
+    const scriptsTests = ['scripts/tests-conteneurs.sh', 'scripts/mongo-e2e.sh', 'scripts/verifier-clone-docker.sh', 'scripts/verifier-compose-devpilot.sh',
+      'scripts/forcer-echecs-conteneurs.sh', 'scripts/preuves-docker.sh', 'scripts/preuve-mongodb-44.sh', 'scripts/verifier-readme-tests-docker.sh', '.github/workflows/ci.yml'];
+    for (const f of scriptsTests) expect(lire(f), f).not.toContain(PROJET_APP);
+    for (const f of ['demarrer-app.sh', 'scripts/demarrer-dev.sh']) {
+      const script = lire(f);
+      for (const projet of Object.values(projetsTests())) expect(script, `${f} / ${projet}`).not.toMatch(new RegExp(`-p ${projet}\\b`));
+      expect(script, f).not.toMatch(/down -v/);
     }
   });
 });

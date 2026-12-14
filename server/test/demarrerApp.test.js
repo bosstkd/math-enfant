@@ -83,7 +83,7 @@ case "$*" in
   "volume ls -q "*) cat "$v" ;;
   "volume rm "*) grep -vxF "$3" "$v" > "$v.n"; mv "$v.n" "$v" ;;
   compose\\ *\\ build) exit "\${BUILD_CODE:-0}" ;;
-  compose\\ *\\ "up -d") echo "PORT_FRONT=$PORT_FRONT" >> "${journal}"; touch "$cree"; exit "\${UP_CODE:-0}" ;;
+  compose\\ *\\ "up -d") echo "PORT_FRONT=$PORT_FRONT APP_PORT=$APP_PORT" >> "${journal}"; touch "$cree"; exit "\${UP_CODE:-0}" ;;
   compose\\ *"ps -a -q") [ -e "$cree" ] && printf 'id-mongo\\nid-api\\nid-web\\n'; [ -n "\${RESTES:-}" ] && echo "$RESTES"; true ;;
   compose\\ *"ps -a -q "*) [ -e "$cree" ] && echo "id-\${@: -1}"; true ;;
   compose\\ *\\ ps) for s in mongo api web; do echo "${PROJET}-$s-1   $s   Up 1 minute (healthy)"; done ;;
@@ -154,7 +154,7 @@ describe('./demarrer-app.sh : démarrage normal', () => {
     expect(r.stdout).toMatch(/Services sains : mongo api web/);
     expect(sortie).not.toMatch(/ÉCHEC|AVERTISSEMENT/);
     expect(lancees(/ up -d$/)).toEqual([`docker compose -p ${PROJET} -f docker-compose.yml up -d`]);
-    expect(sim.appels()).toContain(`PORT_FRONT=${PORT}`); // port retenu transmis au Compose
+    expect(sim.appels()).toContain(`PORT_FRONT=${PORT} APP_PORT=${PORT}`); // port retenu transmis au Compose
     expect(sim.appels().some((a) => a.includes('docker-compose.test.yml'))).toBe(false);
     const appels = sim.appels();
     const indice = (motif) => appels.findIndex((a) => motif.test(a));
@@ -164,6 +164,13 @@ describe('./demarrer-app.sh : démarrage normal', () => {
     expect(journal).toMatch(/AVX présent/);
     expect(journal).toContain(`Application prête : http://localhost:${PORT}/ (port ${PORT})`);
     expect(journal).toMatch(/Fin du démarrage \(code 0\)/);
+  });
+
+  it('story #222 : sans PROJET_APP, projet = « name: » de docker-compose.yml (maths-en-jouant-app), jamais un projet de test', () => {
+    const { r, sortie, lancees } = demarrer({ env: { PROJET_APP: '' } });
+    expect(r.status, sortie).toBe(0);
+    expect(lancees(/ up -d$/)).toEqual(['docker compose -p maths-en-jouant-app -f docker-compose.yml up -d']);
+    expect(lancees(/lmej-test|lmej-e2e|les-maths-en-jouant |down -v/)).toEqual([]);
   });
 
   it('override de l’application présent et sain : inspecté et ajouté au Compose (comme docker compose up)', () => {
@@ -397,6 +404,6 @@ describe('script versionné', () => {
       expect(lire('devpilot-verify.sh'), f).toContain(f);
     }
     expect(lire('.gitignore')).toMatch(/^\/journaux\/$/m);
-    expect(lire('.env.example')).toMatch(/^APP_PORT=$/m);
+    expect(lire('.env.example')).toMatch(/^APP_PORT=8080$/m);
   });
 });

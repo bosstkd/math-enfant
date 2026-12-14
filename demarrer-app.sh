@@ -20,7 +20,7 @@
 #      contenant « featureCompatibilityVersion » (volume créé par la version 8 de MongoDB) → explication et commande
 #      exacte « docker volume rm <volume> » affichée, jamais exécutée, code 62 ;
 #   7. « Application prête : http://localhost:<port>/ (port <port>) ».
-# Variables : APP_PORT, PROJET_APP (défaut : nom du dossier normalisé comme Compose), DELAI_SANTE (300), PAUSE_SANTE (2),
+# Variables : APP_PORT, PROJET_APP (défaut : « name: » de docker-compose.yml, maths-en-jouant-app), DELAI_SANTE (300), PAUSE_SANTE (2),
 #   JOURNAL_DEMARRAGE (défaut journaux/demarrage-app.log, ignoré par Git) ; pour les tests : FICHIER_CPUINFO,
 #   FICHIER_VERSION_NOYAU (/proc/version), FICHIER_WSL_CONF (/etc/wsl.conf).
 # Codes : 0 prêt ; 1 service non sain ou construction en échec ; 2 paramètre invalide ; 3 Docker inutilisable ;
@@ -40,7 +40,10 @@ SERVICES=(mongo api web)
 OVERRIDES=(compose.override.yml compose.override.yaml docker-compose.override.yml docker-compose.override.yaml)
 
 nom_projet() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-'; }
-projet=${PROJET_APP:-$(nom_projet "$(basename "$racine")")}
+# Nom du projet = « name: » de docker-compose.yml (maths-en-jouant-app, fixe : distinct des projets de test).
+projet_compose() { sed -nE 's/^name:[[:space:]]*"?([a-z0-9_-]+)"?[[:space:]]*$/\1/p' "$1" 2>/dev/null | head -n 1; }
+projet=${PROJET_APP:-$(projet_compose "$FICHIER_APP")}
+projet=${projet:-$(nom_projet "$(basename "$racine")")}
 
 # ------------------------------------------------------------------ journal
 mkdir -p "$(dirname "$JOURNAL_DEMARRAGE")" 2>/dev/null || true
@@ -72,8 +75,8 @@ if [ -z "$projet" ] || [ ! -f "$FICHIER_APP" ]; then
   alerter "ÉCHEC : projet « $projet » ou fichier Compose « $FICHIER_APP » introuvable (lancer ./demarrer-app.sh depuis le clone)."
   exit 2
 fi
-# Le Compose de l'application publie web sur PORT_FRONT : on lui transmet le port retenu.
-export PORT_FRONT=$port
+# Le Compose de l'application publie web sur APP_PORT (sinon PORT_FRONT) : on lui transmet le port retenu.
+export APP_PORT=$port PORT_FRONT=$port
 
 fichiers_compose=(-f "$FICHIER_APP")
 for o in docker-compose.override.yml docker-compose.override.yaml; do

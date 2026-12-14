@@ -49,7 +49,7 @@ describe('README.md', () => {
   });
 
   it('l’URL du navigateur correspond au port publié par docker-compose.yml', () => {
-    const port = /-\s*"\$\{PORT_FRONT:-(\d+)\}:8080"/.exec(lire('docker-compose.yml'))?.[1];
+    const port = /-\s*"\$\{APP_PORT:-\$\{PORT_FRONT:-(\d+)\}\}:8080"/.exec(lire('docker-compose.yml'))?.[1];
     expect(port).toBeDefined();
     expect(readme).toContain(`http://localhost:${port}`);
   });
@@ -168,10 +168,11 @@ describe('README.md : « Démarrer en développement »', () => {
     expect(statSync(join(racine, 'scripts/demarrer-dev.sh')).mode & 0o111).not.toBe(0);
   });
 
-  it('remise à zéro : quand (code 62, featureCompatibilityVersion), commandes du clone math-enfant, effacement annoncé', () => {
+  it('remise à zéro : quand (code 62, featureCompatibilityVersion), commandes du projet fixe de l’application, effacement annoncé', () => {
     expect(section).toMatch(/Quand : seulement si[\s\S]*code 62[\s\S]*featureCompatibilityVersion/);
-    const dossier = /^cd (\S+)$/m.exec(readme)[1];
-    expect(blocs[1]).toEqual([`docker compose -p ${dossier} -f docker-compose.yml down`, `docker volume rm ${dossier}_donnees-mongo`, './scripts/demarrer-dev.sh']);
+    const projet = parse(lire('docker-compose.yml')).name;
+    expect(projet).toBe('maths-en-jouant-app');
+    expect(blocs[1]).toEqual([`docker compose -p ${projet} -f docker-compose.yml down`, `docker volume rm ${projet}_donnees-mongo`, './scripts/demarrer-dev.sh']);
     expect(section).toMatch(/efface les progressions enregistrées localement/);
     expect(section).toMatch(/une seule fois/);
     // Le volume nommé du README existe bien dans docker-compose.yml.

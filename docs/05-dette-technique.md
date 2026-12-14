@@ -8,6 +8,8 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Preuve MongoDB 4.4 du poste WSL2 non produite | Story #218 | Avant de clore #209 |
 | Ouverte | Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite | Story #219 | Avant de clore #219 |
 | Ouverte | Démarrage avec contrôles préalables non constaté sur le poste WSL2 | Story #221 | Avant de clore #221 |
+| Ouverte | Compose applicatif résilient et cloisonné non constaté avec le vrai Docker | Story #222 | Avant de clore #222 |
+| Ouverte | Volumes d'une installation antérieure au projet fixe non repris automatiquement | Story #222 | Avant la prochaine mise à jour d'un poste déjà installé |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -31,6 +33,18 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Constat** : `./demarrer-app.sh` (story #221) n'a été exécuté qu'avec `docker` et `systemctl` simulés (`server/test/demarrerApp.test.js`) : l'environnement de développement n'a ni Docker utilisable ni systemd.
 - **Risque** : sortie réelle de `docker info --format '{{.OperatingSystem}}'` sous Docker Desktop, libellé exact du journal de mongo sur un vrai volume de la version 8 de MongoDB, port publié par Docker Desktop vu depuis WSL non observés.
 - **Fermeture** : lancer `./demarrer-app.sh` sur le poste WSL2 (cas normal, port occupé, volume incompatible) et joindre `journaux/demarrage-app.log` à la story.
+
+## Compose applicatif résilient et cloisonné non constaté avec le vrai Docker
+
+- **Constat** : `docker-compose.yml` fixe le projet `maths-en-jouant-app`, donne `restart: unless-stopped` à `mongo`, `api` et `web`, ne publie pas `mongo` et lit le port dans `APP_PORT`. C'est vérifié sans Docker par `server/test/deploiement.test.js` (fichier analysé et interpolé, projets et volumes comparés à ceux des tests et des scripts), `demarrerApp.test.js` et `demarrageDev.test.js` (Docker simulé). L'environnement de développement n'a pas Docker.
+- **Risque** : un comportement réel non observé (redémarrage effectif après arrêt de Docker Desktop, `docker compose port mongo 27017` vide, `ss -ltn` sans 27017).
+- **Fermeture** : sur le poste WSL2, `./demarrer-app.sh`, puis `docker compose port mongo 27017` (aucune sortie), `ss -ltn | grep 27017` (aucune ligne), redémarrage de Docker Desktop (les trois services repartent « healthy »), `./scripts/tests-conteneurs.sh` (les conteneurs et volumes `maths-en-jouant-app` restent intacts : `docker volume ls`).
+
+## Volumes d'une installation antérieure au projet fixe non repris automatiquement
+
+- **Constat** : avant le nom de projet fixe, les volumes portaient le nom du dossier du clone (ex. `math-enfant_donnees-mongo`). Le projet `maths-en-jouant-app` démarre sur des volumes neufs ; les anciens restent sur le poste, jamais effacés, mais ne sont plus lus.
+- **Risque** : sur un poste déjà installé, les progrès enregistrés côté serveur semblent perdus (le navigateur de l'enfant garde sa copie locale et la renvoie).
+- **Fermeture** : reprise manuelle documentée (`docs/02-installation.md` : `mongodump` sur l'ancien projet, `mongorestore` sur le nouveau), ou script de reprise si plusieurs postes sont concernés.
 
 ## Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite
 

@@ -227,6 +227,15 @@ describe('scripts/demarrer-dev.sh (une commande, docker simulé)', () => {
     expect(sim.volumes()).toEqual([VOLUME]);
   });
 
+  it('story #222 : sans PROJET_DEV, projet = « name: » de docker-compose.yml (volume maths-en-jouant-app_donnees-mongo), adresse sur APP_PORT', () => {
+    const appli = 'maths-en-jouant-app_donnees-mongo';
+    const { r, sim, sortie } = demarrer({ PROJET_DEV: '', APP_PORT: '18085' }, [appli]);
+    expect(r.status, sortie).toBe(0);
+    expect(sim.appels()).toContain(`docker run --rm --network none -v ${appli}:/data/db:ro --entrypoint sonder-volume.sh maths-en-jouant-app-mongo`);
+    expect(sim.appels()).toContain('docker compose -p maths-en-jouant-app -f docker-compose.yml up -d');
+    expect(sortie).toMatch(/Application prête : http:\/\/localhost:18085\//);
+  });
+
   it('pré-vérification non concluante : démarrage normal (pas de blocage)', () => {
     const { r, sortie } = demarrer({ SONDE_CODE: '100' }, [VOLUME]);
     expect(r.status, sortie).toBe(0);

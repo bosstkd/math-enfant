@@ -26,8 +26,8 @@ cp .env.example .env
 | Variable | Où | Rôle | Défaut |
 | --- | --- | --- | --- |
 | `PORT` | serveur, Compose (`api` et relais nginx de `web`) | Port d'écoute de l'API ; sous Compose, nginx relaie `/api/` vers ce même port | `3000` |
-| `PORT_FRONT` | `docker-compose.yml` (`web`) | Port de l'hôte où l'interface est publiée (`http://localhost:<PORT_FRONT>`) | `8080` |
-| `APP_PORT` | `./demarrer-app.sh` | Port de l'application vérifié puis publié par le script (prioritaire sur `PORT_FRONT`) ; à changer si le script signale ce port occupé | vide (= `PORT_FRONT`, sinon `8080`) |
+| `APP_PORT` | `docker-compose.yml` (`web`), `./demarrer-app.sh` | Port de l'hôte où l'application est publiée (`http://localhost:<APP_PORT>`) ; vérifié libre par `./demarrer-app.sh`, à changer si le script le signale occupé | `8080` (vide = `PORT_FRONT`) |
+| `PORT_FRONT` | `docker-compose.yml` (`web`) | Ancien nom du port de l'interface, lu seulement si `APP_PORT` est vide | `8080` |
 | `PORT_SERVEUR` | `docker-compose.yml` (`api`) | Port de l'hôte où l'API est publiée directement (elle reste aussi relayée sous `/api/` par `web`) | `3000` |
 | `MONGODB_URI` | serveur | Adresse de la base MongoDB (ex. `mongodb://mongo:27017/maths-en-jouant`) | hors Compose : aucune, l'API démarre sans base ; avec Compose : `mongodb://mongo:27017/maths-en-jouant` |
 | `BASE_HREF` | build du client | Préfixe d'URL sous lequel l'interface est publiée (ex. `/test/les-maths-en-jouant/`) | `/` |
@@ -51,7 +51,7 @@ Choisir son propre mot de passe : renseignez `MONGO_INITDB_ROOT_PASSWORD` (et é
 
 **Données créées par une version plus récente** (par exemple la version 8 de MongoDB, utilisée auparavant) : MongoDB 4.4.29 refuse de les ouvrir et le service `mongo` ne démarre pas (journal : `docker compose logs mongo`). Purger le volume puis relancer : `docker compose down -v` puis `docker compose up --build` (environnement DevPilot : `docker compose -p les-maths-en-jouant -f docker-compose.devpilot.yml down -v`). Les progrès enregistrés côté serveur sont effacés, le navigateur garde sa copie locale.
 
-Les volumes `donnees-mongo` et `secrets-mongo` vont ensemble : supprimer `secrets-mongo` seul (sans `.env` renseigné) génère un nouveau mot de passe que la base existante refuse. Dans ce cas, renseignez l'ancien mot de passe dans `.env`, ou supprimez les deux volumes (`docker compose down -v`, données perdues).
+Les volumes `donnees-mongo` et `secrets-mongo` (noms complets `maths-en-jouant-app_donnees-mongo` et `maths-en-jouant-app_secrets-mongo`) vont ensemble : supprimer `secrets-mongo` seul (sans `.env` renseigné) génère un nouveau mot de passe que la base existante refuse. Dans ce cas, renseignez l'ancien mot de passe dans `.env`, ou supprimez les deux volumes (`docker compose down -v`, données perdues).
 
 Hors Compose (développement : `npm start`), l'API accepte une base sans authentification (`MONGO_AUTH_OBLIGATOIRE` vaut `0` par défaut) et l'indique par un avertissement.
 
@@ -59,7 +59,7 @@ Hors Compose (développement : `npm start`), l'API accepte une base sans authent
 
 - Aucun mot de passe, jeton ni chaîne de connexion avec identifiants n'est écrit dans le dépôt : le code lit `process.env` (serveur) et la configuration Vite (client) ; les fichiers Compose utilisent des variables `${VAR}`.
 - Le fichier `.gitignore` exclut les dépendances (`node_modules/`), les résultats de build (`dist/`, `build/`, `coverage/`), les fichiers `.env` et `.env.*` (sauf `.env.example`) et les dossiers de données locales MongoDB (`/data/`, `/mongo-data/`, à la racine uniquement). Le fichier `.dockerignore` (racine) exclut aussi des images les `.env`, les dépendances, les builds et `.git`.
-- Les données MongoDB sont stockées dans le volume Docker nommé `donnees-mongo`, et le mot de passe MongoDB généré dans le volume `secrets-mongo`, jamais dans un dossier du dépôt.
+- Les données MongoDB sont stockées dans le volume Docker nommé `donnees-mongo` (`maths-en-jouant-app_donnees-mongo`), et le mot de passe MongoDB généré dans le volume `secrets-mongo`, jamais dans un dossier du dépôt.
 - Contrôle : `bash scripts/gitleaks.sh` lance `gitleaks detect --no-git --source .` (fichiers) puis `gitleaks detect --source .` (historique Git **complet**, refusé sur un clone superficiel) ; aucun secret ne doit remonter (code 0). gitleaks est pris dans le `PATH`, sinon la version figée 8.30.1 est téléchargée une fois dans `~/.cache/maths-en-jouant/`. Le même script est lancé par la CI (job `secrets`, clone complet `fetch-depth: 0`) et par `./devpilot-verify.sh` (gitleaks impossible à obtenir hors ligne ou historique absent : avertissement, échec si `GITLEAKS_OBLIGATOIRE=1`). Codes : 0 aucun secret, 1 secret trouvé, 3 gitleaks indisponible, 4 historique absent ou incomplet. Le test `server/test/secrets.test.js` vérifie en plus ces règles à chaque exécution des tests.
 - Règles : `.gitleaks.toml` (racine), passé explicitement par le script (`--config`) : règles par défaut de gitleaks, plus **une seule exception, indépendante des commits** : une valeur de la forme `valeur-fictive-<suffixe>` (minuscules, chiffres, tirets) placée dans `server/test/` ou `client/test/` n'est pas signalée (règle `generic-api-key`, chemin **et** valeur exigés). Un test qui a besoin d'une valeur ressemblant à un secret (mot de passe, jeton) emploie ce marqueur ; on n'ajoute jamais d'empreinte de commit (pas de `.gitleaksignore`). Cette exception ne vaut **que pour la règle `generic-api-key`** : une valeur fictive au format précis d'un jeton (jeton GitHub ou GitLab, clé AWS, jeton Slack, Stripe ou npm, JWT, clé privée) serait signalée par sa propre règle, même marquée ; un test qui en a besoin l'obtient de `server/test/jetonsFictifs.js` (`jetonFictif(regle)` / `exempleFictif(regle)`), qui le construit à l'exécution depuis l'expression de la règle — aucun jeton reconnu par **l'une des quelque 220 règles par défaut de gitleaks** n'est jamais écrit en littéral dans le dépôt, contrôlé sans gitleaks par `secrets.test.js` sur tous les fichiers texte. Ces règles sont la recopie exacte de la configuration embarquée dans gitleaks `VERSION_GITLEAKS` (`server/test/defaut.gitleaks.toml`, que gitleaks ignore par son nom), rejouées en JavaScript par `scripts/regles-gitleaks.mjs` (traduction des expressions Go, mots-clés, entropie, exceptions). Après une montée de version de gitleaks dans `scripts/gitleaks.sh`, régénérer ce fichier : `node scripts/regles-gitleaks.mjs <binaire gitleaks> <version>` (si le binaire est présent, `secrets.test.js` exige que le fichier soit identique à sa configuration et que gitleaks signale chaque exemple par sa propre règle). C'est aussi ce marqueur qui couvre le mot de passe fictif d'un ancien test de script resté dans l'historique (story #182). L'historique de `main` n'est jamais réécrit. `server/test/secrets.test.js` vérifie la configuration, l'absence de `.gitleaksignore`, que le marqueur n'apparaît que dans les dossiers de tests et, si gitleaks est présent sur le poste, son effet réel (valeur marquée ignorée dans un test, signalée ailleurs ; toute autre valeur signalée ; chaque jeton au format précis signalé par sa propre règle, même à côté du marqueur).
 - Si un vrai secret est découvert (dans un fichier ou dans l'historique), prévenez l'équipe : il doit être considéré comme compromis, révoqué et remplacé par un nouveau ; le retirer du dépôt ne suffit pas.
@@ -272,13 +272,17 @@ Ne publiez jamais le fichier `.env`. Il est facultatif : chaque variable de `doc
 
 Poste Windows/WSL2 : le fichier `.gitattributes` impose des fins de ligne LF aux scripts (`*.sh eol=lf`, crochets `.githooks/`, `*.awk`) ; un clone fait avec `core.autocrlf=true` les exécute donc sans erreur `$'\r'` (vérifié par `server/test/clonePropre.test.js` sur un vrai clone).
 
-Ports publiés : seuls l'interface (`PORT_FRONT`, défaut 8080) et l'API (`PORT_SERVEUR`, défaut 3000) le sont. **MongoDB n'est jamais publié** : l'API le joint par le réseau Compose (service `mongo`, `mongodb://mongo:27017/…`), un `mongod` déjà lancé sur le port 27017 du poste ne gêne donc pas. Si 8080 ou 3000 est déjà pris, choisissez un autre port dans `.env` (ex. `PORT_FRONT=18080`). Relancer `docker compose up --build` sans `down` préalable réutilise les conteneurs du projet.
+Ports publiés : seuls l'application (`APP_PORT`, défaut 8080 ; vide = `PORT_FRONT`) et l'API (`PORT_SERVEUR`, défaut 3000) le sont. **MongoDB n'est jamais publié** (aucune section `ports` sur `mongo`) : l'API le joint par le réseau Compose (service `mongo`, `mongodb://mongo:27017/…`), un `mongod` déjà lancé sur le port 27017 du poste ne gêne donc pas. Contrôle sur le poste : `docker compose port mongo 27017` ne renvoie rien et `ss -ltn | grep 27017` n'affiche aucune écoute. Si 8080 ou 3000 est déjà pris, choisissez un autre port dans `.env` (ex. `APP_PORT=18080`).
+
+**Projet et volumes propres à l'application.** `docker-compose.yml` fixe le nom de projet `maths-en-jouant-app` (`name:`) : conteneurs `maths-en-jouant-app-<service>-1`, volumes `maths-en-jouant-app_donnees-mongo` et `maths-en-jouant-app_secrets-mongo`. Les tests utilisent d'autres projets (`lmej-test`, `lmej-e2e`, `maths-clone`, et `les-maths-en-jouant` pour l'environnement DevPilot) : leurs `down -v` ne touchent jamais l'application ni ses données, et démarrer l'application ne touche pas les tests. Une ancienne installation (antérieure à ce nom fixe) avait ses volumes au nom du dossier du clone (ex. `math-enfant_donnees-mongo`) : ils ne sont plus utilisés ni effacés ; pour en reprendre les données, voir « Sauvegarde » (`mongodump` sur l'ancien projet `-p math-enfant`, puis `mongorestore` sur le nouveau).
+
+**Redémarrage automatique.** `mongo`, `api` et `web` ont `restart: unless-stopped` : après un redémarrage de Docker ou du poste (Docker lancé au démarrage de WSL, contrôlé par `./demarrer-app.sh`), ils repartent seuls dans l'ordre des contrôles de santé ; un service arrêté volontairement (`docker compose stop` ou `down`) reste arrêté. Relancer `docker compose up --build` sans `down` préalable réutilise les conteneurs du projet.
 
 L'application est alors disponible sur `http://localhost:8080`. Trois services sont lancés :
 
 - `web` : nginx sur le port 8080, sert l'interface et relaie `/api/` vers `api` ;
 - `api` : serveur Node.js sur le port `PORT` (3000 par défaut) ; le relais nginx suit automatiquement cette valeur ;
-- `mongo` : base MongoDB 4.4.29 (image `mongo:4.4.29` figée par son digest `sha256` dans `mongo/Dockerfile`), données dans le volume nommé `donnees-mongo`.
+- `mongo` : base MongoDB 4.4.29 (image `mongo:4.4.29` figée par son digest `sha256` dans `mongo/Dockerfile`), données dans le volume nommé `donnees-mongo` (`maths-en-jouant-app_donnees-mongo`).
 
 Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` attend que `mongo` réponde au `ping` (`mongo --quiet --eval "db.adminCommand('ping')"`, toutes les 10 s, 60 s de grâce au démarrage puis 12 essais : marge pour un premier démarrage lent sous WSL2), puis `web` attend que `api` soit prête (`node src/verifierSante.js` : `/api/sante` répond avec la base connectée — ou l'API seule si `MONGODB_URI` est vide). `docker compose ps` affiche l'état `healthy` de chaque service ; `docker compose up -d --wait` rend la main une fois tout prêt. Si la base est absente au démarrage (ou s'arrête avant la première connexion), l'API **réessaie sans limite**, avec une attente croissante (1 s, 2 s, 4 s… jusqu'à 30 s) : elle reste « non prête » (`503`, contrôle de santé en échec) puis le redevient d'elle-même dès que MongoDB répond, sans redémarrage manuel. Une fois connectée, le pilote MongoDB rétablit seul la connexion après une coupure.
 
@@ -361,3 +365,14 @@ Pour restaurer :
 ```bash
 docker compose exec -T mongo mongorestore --archive < sauvegarde.archive
 ```
+
+Reprise des données d'une installation antérieure au projet fixe `maths-en-jouant-app` (volumes au nom du dossier du clone, ici `math-enfant`) : démarrer seulement l'ancienne base, l'exporter, l'arrêter (sans `-v`), puis restaurer dans l'application démarrée :
+
+```bash
+docker compose -p math-enfant up -d mongo
+docker compose -p math-enfant exec mongo mongodump --archive > reprise.archive
+docker compose -p math-enfant stop mongo
+docker compose exec -T mongo mongorestore --archive < reprise.archive
+```
+
+Les anciens volumes ne sont jamais effacés par l'application ; une fois la reprise vérifiée, `docker volume rm math-enfant_donnees-mongo math-enfant_secrets-mongo` les supprime.

@@ -34,10 +34,12 @@ done
 
 FICHIER=docker-compose.yml
 nom_projet() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-'; }
-projet=${PROJET_DEV:-$(nom_projet "$(basename "$racine")")}
+projet_compose() { sed -nE 's/^name:[[:space:]]*"?([a-z0-9_-]+)"?[[:space:]]*$/\1/p' "$1" 2>/dev/null | head -n 1; }
+projet=${PROJET_DEV:-$(projet_compose "$FICHIER")}
+projet=${projet:-$(nom_projet "$(basename "$racine")")}
 export PROJET_DEV=$projet FICHIER_COMPOSE=$FICHIER
 volume="${projet}_donnees-mongo"
-url="http://localhost:${PORT_FRONT:-8080}/"
+url="http://localhost:${APP_PORT:-${PORT_FRONT:-8080}}/"
 NAVIGATEURS=${E2E_NAVIGATEURS:-chromium}
 sortie_preuve=${SORTIE_PREUVE:-$racine/docs/preuves/demarrage-wsl2-mongo44.md}
 capture=${CAPTURE_ACCUEIL:-$racine/docs/preuves/demarrage-wsl2-accueil.png}

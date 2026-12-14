@@ -2,6 +2,12 @@
 # Démarrage ordonné : mongo prêt (ping) → api prête (/api/sante, base connectée) → web.
 # MongoDB avec authentification par défaut (mot de passe généré, jamais versionné, volume secrets-mongo).
 # Configuration : variables d'environnement ou fichier .env (modèle : .env.example). Aucun secret ici.
+# Projet Compose FIXE « maths-en-jouant-app » (volumes maths-en-jouant-app_donnees-mongo / _secrets-mongo), distinct
+# des projets de test (lmej-test, lmej-e2e, maths-clone) et de DevPilot (les-maths-en-jouant) : lancer les tests ne
+# touche ni ces conteneurs ni ces volumes, et inversement. Les trois services redémarrent d'eux-mêmes
+# (restart: unless-stopped : après un redémarrage de Docker ou du poste, sauf arrêt volontaire).
+name: maths-en-jouant-app
+
 services:
   web:
     build:
@@ -10,8 +16,8 @@ services:
       args:
         BASE_HREF: ${BASE_HREF:-/}
     ports:
-      # Port de l'hôte : PORT_FRONT (défaut 8080). MongoDB n'est jamais publié (réseau Compose seulement).
-      - "${PORT_FRONT:-8080}:8080"
+      # Port de l'hôte : APP_PORT, sinon PORT_FRONT, sinon 8080. MongoDB n'est jamais publié (réseau Compose seulement).
+      - "${APP_PORT:-${PORT_FRONT:-8080}}:8080"
     environment:
       API_PORT: ${PORT:-3000}
     depends_on:
@@ -23,6 +29,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    restart: unless-stopped
   api:
     build:
       context: .
@@ -50,6 +57,7 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
+    restart: unless-stopped
   mongo:
     # mongo:4.4.29 (mongo/Dockerfile) + authentification active par défaut (mongo/demarrer-mongo.sh : mot de passe généré dans le volume
     # secrets-mongo au premier démarrage, compte créé aussi sur une base existante sans authentification).
@@ -71,6 +79,7 @@ services:
       timeout: 10s
       retries: 12
       start_period: 60s
+    restart: unless-stopped
 
 volumes:
   donnees-mongo:
