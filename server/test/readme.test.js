@@ -168,6 +168,7 @@ describe('docs/ : limites connues', () => {
     ['WebKit local contourné, joué sans reprise', /WebKit local contourné[\s\S]*LD_LIBRARY_PATH[\s\S]*sans aucune reprise/],
     ['WebKit n’est pas Safari iOS', /WebKit n'est pas Safari iOS[\s\S]*vrai appareil/],
     ['vocabulaire fermé à maintenir', /Vocabulaire fermé[\s\S]*vocabulaireEnfant\.js/],
+    ['CI de main constatée seulement après l’envoi', /CI de `main` constatée seulement après l'envoi[\s\S]*constater-ci-main\.sh/],
     ['MongoDB 8 sans AVX (limite matérielle)', /MongoDB 8 sans AVX[\s\S]*compatibiliteMongo\.test\.js/],
   ])('docs/03-architecture.md signale : %s', (_nom, motif) => {
     expect(limites).toMatch(motif);

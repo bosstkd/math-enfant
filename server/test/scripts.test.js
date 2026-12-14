@@ -1631,15 +1631,27 @@ describe('scripts/gitleaks.sh (fichiers + historique Git complet, même script e
   function lancer(dossier, commandes, env = {}) {
     const sim = simuler(commandes);
     const r = executer('scripts/gitleaks.sh', [dossier], { bin: sim.bin, cwd: dossier, env: { XDG_CACHE_HOME: dossierTemporaire(), ...env } });
-    return { r, appels: sim.appels().map((a) => a.replace(dossier, '<dépôt>')) };
+    return { r, appels: sim.appels().map((a) => a.replace(dossier, '<dépôt>').replace(racine, '<racine>')) };
   }
+
+  it('configuration du projet (.gitleaks.toml) toujours passée ; absente → échec, aucune analyse', () => {
+    const copie = dossierTemporaire();
+    mkdirSync(join(copie, 'scripts'));
+    writeFileSync(join(copie, 'scripts/gitleaks.sh'), lire('scripts/gitleaks.sh'));
+    const sim = simuler({ gitleaks });
+    const d = depot();
+    const r = spawnSync('bash', [join(copie, 'scripts/gitleaks.sh'), d], { cwd: d, env: { PATH: `${sim.bin}:${process.env.PATH}`, HOME: process.env.HOME }, encoding: 'utf8' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`configuration gitleaks absente : ${copie}/.gitleaks.toml`);
+    expect(sim.appels()).toEqual([]);
+  });
 
   it('fichiers puis historique complet (sans --no-git) : code 0', () => {
     const { r, appels } = lancer(depot(), { gitleaks });
     expect(r.status, r.stderr).toBe(0);
     expect(appels).toEqual([
-      'gitleaks detect --no-git --source <dépôt> --redact --no-banner',
-      'gitleaks detect --source <dépôt> --redact --no-banner',
+      'gitleaks detect --no-git --source <dépôt> --config <racine>/.gitleaks.toml --redact --no-banner',
+      'gitleaks detect --source <dépôt> --config <racine>/.gitleaks.toml --redact --no-banner',
     ]);
     expect(r.stdout).toContain('historique Git complet (2 commits)');
   });
@@ -1702,5 +1714,147 @@ t=$(mktemp -d); printf '#!/usr/bin/env bash\\necho "gitleaks $*" >> "${'$'}{JOUR
     const verif = lire('devpilot-verify.sh');
     expect(verif).toContain('./scripts/gitleaks.sh || code_gitleaks=$?');
     expect(verif).toMatch(/GITLEAKS_OBLIGATOIRE/);
+  });
+});
+
+describe('scripts/constater-ci-main.sh (CI de main constatée au vert sur GitHub Actions)', () => {
+  const SHA = 'a'.repeat(40);
+  // API GitHub simulée par curl : réponses par adresse ; l'entrée standard (configuration curl, jeton) est gardée.
+  const curl = [
+    'url="${@: -1}"; cat > "$(dirname "$0")/entree-curl.txt"',
+    '[ -n "${CURL_ECHEC:-}" ] && exit 22',
+    'case "$url" in',
+    '  */branches/*) printf \'{"commit":{"sha":"%s"}}\' "$SHA_SOMMET" ;;',
+    '  */jobs\\?*) printf \'%s\' "$JOBS_JSON" ;;',
+    '  */runs\\?*) printf \'%s\' "$RUNS_JSON" ;;',
+    '  *) exit 22 ;;',
+    'esac',
+  ].join('\n');
+  const run = (attributs = {}) => ({ id: 42, run_number: 7, run_attempt: 1, head_sha: SHA, status: 'completed', conclusion: 'success', html_url: 'https://github.com/o/d/actions/runs/42', ...attributs });
+  const job = (name, conclusion = 'success', status = 'completed') => ({ name, status, conclusion });
+  const VERTS = [job('tests'), job('secrets'), job('e2e (chromium)', 'failure')];
+
+  function constater({ runs = [run()], jobs = VERTS, env = {}, args = ['o/d'] } = {}) {
+    const sim = simuler({ curl });
+    const r = executer('scripts/constater-ci-main.sh', args, {
+      bin: sim.bin,
+      cwd: dossierTemporaire(),
+      env: { SHA_SOMMET: SHA, RUNS_JSON: JSON.stringify({ workflow_runs: runs }), JOBS_JSON: JSON.stringify({ jobs }), ...env },
+    });
+    const entree = existsSync(join(sim.bin, 'entree-curl.txt')) ? readFileSync(join(sim.bin, 'entree-curl.txt'), 'utf8') : '';
+    return { r, appels: sim.appels(), entree };
+  }
+
+  it('tests et secrets au vert sur le sommet de main : code 0 (les autres jobs ne comptent pas)', () => {
+    const { r, appels } = constater();
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('  tests : success\n  secrets : success\n');
+    expect(r.stdout).toContain('OK : CI verte constatée sur main (aaaaaaa, run n°7) : tests secrets au vert. https://github.com/o/d/actions/runs/42');
+    const urls = appels.map((a) => a.split(' ').at(-1));
+    expect(urls).toEqual([
+      'https://api.github.com/repos/o/d/branches/main',
+      `https://api.github.com/repos/o/d/actions/workflows/ci.yml/runs?branch=main&head_sha=${SHA}&event=push&per_page=20`,
+      'https://api.github.com/repos/o/d/actions/runs/42/jobs?filter=latest&per_page=100',
+    ]);
+  });
+
+  it('job requis rouge : code 1, annotation d’erreur en CI, constat écrit (fichier et résumé du run)', () => {
+    const dossier = dossierTemporaire();
+    const fichier = join(dossier, 'constat.md');
+    const resume = join(dossier, 'resume.md');
+    const { r } = constater({
+      jobs: [job('tests'), job('secrets', 'failure')],
+      env: { GITHUB_ACTIONS: 'true', FICHIER_CONSTAT: fichier, GITHUB_STEP_SUMMARY: resume },
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('ÉCHEC : CI rouge sur main (aaaaaaa, run n°7) : tests : success ; secrets : failure.');
+    expect(r.stdout).toContain('::error title=CI de main::ÉCHEC : CI rouge');
+    const constat = readFileSync(fichier, 'utf8');
+    expect(constat).toContain('| Job | État |\n| --- | --- |\n| tests | success |\n| secrets | failure |');
+    expect(constat).toContain(`Commit \`${SHA}\`, run n°7`);
+    expect(readFileSync(resume, 'utf8')).toBe(constat);
+  });
+
+  it('job requis absent ou annulé : code 1', () => {
+    expect(constater({ jobs: [job('secrets')] }).r.status).toBe(1);
+    expect(constater({ jobs: [job('tests', 'cancelled'), job('secrets')] }).r.stderr).toContain('tests : cancelled');
+  });
+
+  it('run en cours : code 2 (pas encore constatable), un rouge l’emporte', () => {
+    const enCours = constater({ runs: [run({ status: 'in_progress', conclusion: null })], jobs: [job('tests', null, 'in_progress'), job('secrets')] });
+    expect(enCours.r.status).toBe(2);
+    expect(enCours.r.stderr).toContain('Pas encore constatable : run n°7 en cours');
+    expect(constater({ jobs: [job('tests', null, 'queued'), job('secrets', 'failure')] }).r.status).toBe(1);
+  });
+
+  it('aucun run de CI pour ce commit (non poussé) : code 2 ; runs d’autres commits ignorés', () => {
+    const { r } = constater({ runs: [run({ head_sha: 'b'.repeat(40) })] });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('aucun run de CI pour o/d@main (aaaaaaa)');
+  });
+
+  it('dernière tentative du run retenue', () => {
+    const { r } = constater({ runs: [run({ id: 41, run_attempt: 1 }), run({ id: 42, run_attempt: 2 })] });
+    expect(r.status).toBe(0);
+  });
+
+  it('SHA_ATTENDU (commit du run CI, workflow_run) : branche non relue ; JOBS_REQUIS modifiable', () => {
+    const { r, appels } = constater({ env: { SHA_ATTENDU: SHA, JOBS_REQUIS: 'tests' }, jobs: [job('tests')] });
+    expect(r.status).toBe(0);
+    expect(appels.some((a) => a.includes('/branches/'))).toBe(false);
+    expect(r.stdout).not.toContain('secrets');
+  });
+
+  it('API injoignable ou commit illisible : code 3', () => {
+    expect(constater({ env: { CURL_ECHEC: '1' } }).r.status).toBe(3);
+    expect(constater({ env: { SHA_ATTENDU: 'pas-un-commit' } }).r.status).toBe(3);
+    expect(constater({ args: ['pas un dépôt'] }).r.status).toBe(3);
+  });
+
+  it('jeton transmis à curl par l’entrée standard, jamais en argument ni affiché', () => {
+    const jeton = 'jeton-de-lecture-fictif';
+    const { r, appels, entree } = constater({ env: { GH_TOKEN: jeton } });
+    expect(r.status).toBe(0);
+    expect(entree).toBe(`header = "Authorization: Bearer ${jeton}"\n`);
+    expect(appels.join('\n')).not.toContain(jeton);
+    expect(r.stdout + r.stderr).not.toContain(jeton);
+    expect(constater().entree).toBe('\n'); // sans jeton : lecture anonyme (dépôt public)
+  });
+
+  it('dépôt déduit du remote origin par défaut', () => {
+    const d = dossierTemporaire();
+    execFileSync('bash', ['-c', 'git init -q && git remote add origin https://github.com/o/d.git'], { cwd: d });
+    const sim = simuler({ curl });
+    const r = executer('scripts/constater-ci-main.sh', [], {
+      bin: sim.bin, cwd: d,
+      env: { SHA_SOMMET: SHA, RUNS_JSON: JSON.stringify({ workflow_runs: [run()] }), JOBS_JSON: JSON.stringify({ jobs: VERTS }) },
+    });
+    expect(r.status, r.stderr).toBe(0);
+    expect(sim.appels()[0]).toMatch(/repos\/o\/d\/branches\/main$/);
+  });
+
+  it('workflow « Constat CI main » : après chaque run de CI sur main, lecture seule, ce script', () => {
+    const wf = parse(lire('.github/workflows/constat-ci.yml'));
+    expect(wf.on.workflow_run).toEqual({ workflows: ['CI'], types: ['completed'], branches: ['main'] });
+    expect(parse(lire('.github/workflows/ci.yml')).name).toBe('CI');
+    expect(wf.permissions).toEqual({ actions: 'read', contents: 'read' });
+    const job = wf.jobs['constat-ci-main'];
+    expect(job['timeout-minutes']).toBeLessThanOrEqual(10);
+    const etape = job.steps.find((e) => e.run);
+    expect(etape.run).toBe('bash scripts/constater-ci-main.sh "$GITHUB_REPOSITORY" main');
+    expect(etape.env).toEqual({ GH_TOKEN: '${{ github.token }}', SHA_ATTENDU: '${{ github.event.workflow_run.head_sha }}' });
+    // Les jobs requis par défaut existent bien dans ci.yml, sous ces noms.
+    const jobsCi = parse(lire('.github/workflows/ci.yml')).jobs;
+    const requis = /JOBS_REQUIS:-([^}]*)\}/.exec(lire('scripts/constater-ci-main.sh'))[1].split(' ');
+    expect(requis).toEqual(['tests', 'secrets']);
+    for (const nom of requis) expect(jobsCi[nom]?.name ?? nom).toBe(nom);
+    expect(jobsCi.tests.steps.at(-1).run).toBe('./scripts/tests-conteneurs.sh');
+    expect(jobsCi.secrets.steps.at(-1).run).toBe('bash scripts/gitleaks.sh');
+  });
+
+  it('devpilot-verify.sh : constat informatif, CONSTAT_CI_OBLIGATOIRE=1 → échec', () => {
+    const verif = lire('devpilot-verify.sh');
+    expect(verif).toContain('./scripts/constater-ci-main.sh || code_constat=$?');
+    expect(verif).toMatch(/CONSTAT_CI_OBLIGATOIRE:-0\}" = 1/);
   });
 });

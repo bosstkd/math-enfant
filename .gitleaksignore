@@ -1,5 +1,0 @@
-# Faux positifs de l'historique Git (gitleaks detect), une empreinte par ligne : commit:fichier:règle:ligne.
-# Seules des valeurs fictives de tests, déjà retirées des fichiers actuels, peuvent figurer ici
-# (contrôlé par server/test/secrets.test.js). Un vrai secret se révoque, il ne s'ignore pas.
-# Story #182 : mot de passe fictif « valeur-fictive-… » d'un test de script supprimé depuis.
-9d5cf33cd8a4379beebd8fbd463ddd4da322212b:server/test/scripts.test.js:generic-api-key:72

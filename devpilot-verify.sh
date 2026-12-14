@@ -94,4 +94,18 @@ elif [ "$code_gitleaks" != 0 ]; then
   exit 1
 fi
 
+echo "=== Constat de la CI de main sur GitHub Actions (jobs tests et secrets) ==="
+# Même script que le workflow « Constat CI main » (lancé après chaque run de CI sur main). Informatif ici :
+# il lit l'état publié de main (pas ce poste) ; rouge, en cours ou API injoignable → avertissement ;
+# CONSTAT_CI_OBLIGATOIRE=1 → échec si la CI de main n'est pas constatée au vert.
+code_constat=0
+./scripts/constater-ci-main.sh || code_constat=$?
+if [ "$code_constat" != 0 ]; then
+  if [ "${CONSTAT_CI_OBLIGATOIRE:-0}" = 1 ]; then
+    echo "ÉCHEC : CI de main non constatée au vert (code $code_constat) et CONSTAT_CI_OBLIGATOIRE=1" >&2
+    exit 1
+  fi
+  echo "AVERTISSEMENT : CI de main non constatée au vert (code $code_constat) : voir le workflow « Constat CI main » après l'envoi sur main." >&2
+fi
+
 echo "=== Vérification OK ==="

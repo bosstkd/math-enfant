@@ -4,13 +4,15 @@
 #   2. historique Git complet (gitleaks detect, sans --no-git) — refusé sur un clone superficiel (historique tronqué).
 # gitleaks est pris dans le PATH, sinon la version figée (VERSION_GITLEAKS) est téléchargée une fois dans
 # ~/.cache/maths-en-jouant/gitleaks-<version>/ (sans sudo).
-# Faux positifs connus de l'historique (valeurs fictives de tests, déjà retirées) : .gitleaksignore (empreintes).
+# Règles : .gitleaks.toml du projet (règles par défaut + exception « valeur-fictive-… » limitée à server|client/test/),
+# passé explicitement (--config), quel que soit le dépôt analysé. Aucune empreinte de commit (.gitleaksignore interdit).
 # Codes : 0 = aucun secret ; 1 = secret trouvé ; 3 = gitleaks indisponible (téléchargement impossible) ;
 # 4 = historique absent ou incomplet (hors Git, clone superficiel), après l'analyse des fichiers.
 set -euo pipefail
 
 VERSION_GITLEAKS=8.30.1
 depot="${1:-.}"
+configuration="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/.gitleaks.toml"
 
 erreur() {
   echo "ÉCHEC : $*" >&2
@@ -40,13 +42,18 @@ obtenir_gitleaks() {
   echo "$dossier/gitleaks"
 }
 
+if [ ! -f "$configuration" ]; then
+  erreur "configuration gitleaks absente : $configuration"
+  exit 1
+fi
+
 if ! binaire=$(obtenir_gitleaks); then
   echo "gitleaks $VERSION_GITLEAKS indisponible (absent du PATH, téléchargement impossible)." >&2
   exit 3
 fi
 
 echo "=== gitleaks : fichiers du projet ==="
-"$binaire" detect --no-git --source "$depot" --redact --no-banner || { erreur "secret trouvé dans les fichiers du projet"; exit 1; }
+"$binaire" detect --no-git --source "$depot" --config "$configuration" --redact --no-banner || { erreur "secret trouvé dans les fichiers du projet"; exit 1; }
 
 if ! git -C "$depot" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   erreur "$depot n'est pas un dépôt Git : historique impossible à analyser"
@@ -57,5 +64,5 @@ if [ "$(git -C "$depot" rev-parse --is-shallow-repository)" = true ]; then
   exit 4
 fi
 echo "=== gitleaks : historique Git complet ($(git -C "$depot" rev-list --count HEAD) commits) ==="
-"$binaire" detect --source "$depot" --redact --no-banner || { erreur "secret trouvé dans l'historique Git"; exit 1; }
+"$binaire" detect --source "$depot" --config "$configuration" --redact --no-banner || { erreur "secret trouvé dans l'historique Git"; exit 1; }
 echo "OK : aucun secret (fichiers et historique complet)"

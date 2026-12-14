@@ -1,7 +1,8 @@
 // Hygiène du dépôt avant publication : aucun secret en dur, fichiers sensibles exclus, configuration documentée.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -128,24 +129,95 @@ describe('fichiers du projet', () => {
   });
 });
 
-describe('.gitleaksignore : seulement des valeurs fictives de tests, déjà retirées', () => {
-  const enGit = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout?.trim() === 'true';
-  const empreintes = lireRacine('.gitleaksignore').split('\n').filter((l) => l.trim() && !l.startsWith('#'));
+describe('gitleaks : faux positifs des tests ignorés par un marqueur, jamais par empreinte de commit', () => {
+  const MARQUEUR = 'valeur-fictive-';
+  const config = lireRacine('.gitleaks.toml');
+  const version = /^VERSION_GITLEAKS=(\S+)$/m.exec(lireRacine('scripts/gitleaks.sh'))[1];
+  /** gitleaks du PATH, sinon celui que scripts/gitleaks.sh a mis en cache ; null si absent (conteneur sans Internet). */
+  const binaire = (() => {
+    if (spawnSync('gitleaks', ['version'], { encoding: 'utf8' }).status === 0) return 'gitleaks';
+    const cache = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'maths-en-jouant', `gitleaks-${version}`, 'gitleaks');
+    return existsSync(cache) ? cache : null;
+  })();
 
-  it('chaque empreinte vise un fichier de test (commit:fichier:règle:ligne)', () => {
-    expect(empreintes.length).toBeGreaterThan(0);
-    for (const e of empreintes) expect(e).toMatch(/^[0-9a-f]{40}:(server|client)\/test\/[^:]+:[a-z0-9-]+:\d+$/);
+  it('aucune liste d’empreintes (.gitleaksignore) : rien ne dépend d’un commit', () => {
+    expect(existsSync(join(racine, '.gitleaksignore'))).toBe(false);
+    expect(config).not.toMatch(/^\s*(commits|stopwords)\s*=/m);
+    expect(lireRacine('scripts/gitleaks.sh')).not.toMatch(/--gitleaks-ignore-path|--baseline-path/);
   });
 
-  it.skipIf(!enGit)('la ligne ignorée contient une valeur « fictive » et a disparu du fichier actuel', () => {
-    for (const e of empreintes) {
-      const [commit, fichier, , ligne] = e.split(':');
-      const r = spawnSync('git', ['show', `${commit}:${fichier}`], { cwd: racine, encoding: 'utf8' });
-      if (r.status !== 0) continue; // commit absent d'un clone partiel : vérifié par la CI (historique complet)
-      const texte = r.stdout.split('\n')[Number(ligne) - 1];
-      const valeur = /'([^']*fictiv[^']*)'/.exec(texte)?.[1];
-      expect(valeur, e).toBeDefined();
-      expect(lireRacine(fichier), e).not.toContain(valeur);
+  it('.gitleaks.toml : règles par défaut + une seule exception, chemin de test ET valeur marquée', () => {
+    const q = "'''";
+    expect(config).toMatch(/^\[extend\]\s*\nuseDefault = true$/m);
+    expect(config.match(/^\[\[[a-z.]*allowlists\]\]$/gm)).toEqual(['[[rules.allowlists]]']);
+    expect(config).toMatch(/^\[\[rules\]\]\nid = "generic-api-key"$/m);
+    expect(config).toMatch(/^condition = "AND"$/m);
+    expect(config).toContain(`paths = [${q}(^|/)(server|client)/test/${q}]`);
+    expect(config).toMatch(/^regexTarget = "secret"$/m);
+    expect(config).toContain(`regexes = [${q}^${MARQUEUR}[a-z0-9-]+$${q}]`);
+  });
+
+  it('le marqueur n’apparaît comme valeur que dans les dossiers de tests', () => {
+    const valeur = new RegExp(`${MARQUEUR}[a-z0-9]`);
+    const hors = fichiersDuProjet().map((f) => relative(racine, f))
+      .filter((f) => !/^(server|client)\/test\//.test(f) && valeur.test(lireRacine(f)));
+    expect(hors).toEqual([]);
+  });
+
+  describe.skipIf(!binaire)('vrai gitleaks avec la configuration du projet', () => {
+    // Valeur non marquée assemblée à l'exécution : jamais écrite telle quelle dans ce fichier.
+    const autre = ['k8Jd93hF', 'q0pLz7Xw'].join('');
+    const ligne = (valeur) => `      env: { MONGO_INITDB_ROOT_USERNAME: 'compte', MONGO_INITDB_ROOT_PASSWORD: '${valeur}' },\n`;
+    function analyser(fichiers) {
+      const d = mkdtempSync(join(tmpdir(), 'maths-gitleaks-'));
+      try {
+        for (const [chemin, contenu] of Object.entries(fichiers)) {
+          mkdirSync(join(d, dirname(chemin)), { recursive: true });
+          writeFileSync(join(d, chemin), contenu);
+        }
+        const rapport = join(tmpdir(), `${relative(tmpdir(), d)}-rapport.json`);
+        spawnSync(binaire, ['detect', '--no-git', '--source', d, '--config', join(racine, '.gitleaks.toml'), '--no-banner',
+          '--report-format', 'json', '--report-path', rapport], { encoding: 'utf8' });
+        const trouves = JSON.parse(readFileSync(rapport, 'utf8'));
+        rmSync(rapport, { force: true });
+        return trouves.map((t) => `${relative(d, resolve(d, t.File))} ${t.Secret}`).sort();
+      } finally {
+        rmSync(d, { recursive: true, force: true });
+      }
     }
+
+    it('valeur marquée ignorée dans les tests seulement ; toute autre valeur signalée', () => {
+      const marquee = `${MARQUEUR}123`;
+      expect(analyser({
+        'server/test/a.test.js': ligne(marquee),
+        'client/test/a.test.js': ligne(`${MARQUEUR}abc-2`),
+        'server/src/a.js': ligne(marquee),
+        'server/test/b.test.js': ligne(autre),
+        'server/test/c.test.js': ligne(`x${marquee}`),
+        'server/test/d.test.js': ligne(`${marquee}-ABC`),
+      })).toEqual([
+        `server/src/a.js ${marquee}`,
+        `server/test/b.test.js ${autre}`,
+        `server/test/c.test.js x${marquee}`,
+        `server/test/d.test.js ${marquee}-ABC`,
+      ]);
+    });
+
+    // Ancien faux positif (story #182, mot de passe fictif d'un test de script supprimé depuis) : autrefois ignoré
+    // par son empreinte de commit, désormais par le marqueur. Sauté si ce commit est absent (clone partiel).
+    const commitHistorique = '9d5cf33cd8a4379beebd8fbd463ddd4da322212b';
+    const present = spawnSync('git', ['cat-file', '-e', `${commitHistorique}^{commit}`], { cwd: racine }).status === 0;
+    it.skipIf(!present)('ancien faux positif de l’historique couvert par le marqueur, sans empreinte', () => {
+      const d = mkdtempSync(join(tmpdir(), 'maths-gitleaks-'));
+      const statut = (configuration) => spawnSync(binaire, ['detect', '--source', racine, '--config', configuration,
+        '--no-banner', '--redact', '--log-opts', `-1 ${commitHistorique}`], { encoding: 'utf8' }).status;
+      try {
+        writeFileSync(join(d, 'defaut.toml'), '[extend]\nuseDefault = true\n');
+        expect(statut(join(d, 'defaut.toml'))).toBe(1); // règles par défaut seules : signalé
+        expect(statut(join(racine, '.gitleaks.toml'))).toBe(0); // configuration du projet : ignoré
+      } finally {
+        rmSync(d, { recursive: true, force: true });
+      }
+    });
   });
 });

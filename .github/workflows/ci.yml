@@ -117,7 +117,8 @@ jobs:
         run: bash scripts/verifier-compose-devpilot.sh
 
   # gitleaks sur les fichiers puis sur l'historique Git complet (sans --no-git), même script qu'en local
-  # (devpilot-verify.sh) ; faux positifs fictifs de l'historique listés dans .gitleaksignore.
+  # (devpilot-verify.sh) ; règles .gitleaks.toml (valeurs fictives des tests marquées « valeur-fictive-… »).
+  # Jobs « tests » et « secrets » constatés au vert sur main par le workflow « Constat CI main » (constat-ci.yml).
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 10
