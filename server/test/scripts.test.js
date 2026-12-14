@@ -801,21 +801,42 @@ if [ "$1" = ps ] || [ "$1" = volume ]; then
   restes="\${RESTES:-}"; [ "$downs" -ge 2 ] && restes="\${RESTES_FINAL:-$restes}"
   [ -z "$restes" ] || echo "$restes"; exit 0
 fi
-for a in "$@"; do case "$a" in pull|build|up|run|down|ps|logs|config) etape=$a; break ;; esac; done
+for a in "$@"; do case "$a" in pull|build|up|run|down|ps|logs|config|stop) etape=$a; break ;; esac; done
 service="\${@: -1}"
+# Copie cassée volontairement (scripts/forcer-echecs-conteneurs.sh) : build du serveur, healthcheck de mongo.
+build_casse() { grep -q '^RUN .*exit 1' server/Dockerfile 2>/dev/null; }
+sante_cassee() { grep -q 'test: \\["CMD", "false"\\]' docker-compose.test.yml 2>/dev/null; }
 [ "$1" = info ] && [ -n "\${INFO_ERREUR:-}" ] && { echo "$INFO_ERREUR" >&2; exit 1; }
 case "$etape" in
   pull) exit \${PULL_CODE:-0} ;;
-  build) [ "$service" = "\${BUILD_ECHEC:-}" ] && { echo "erreur de build $service" >&2; exit 1; }; exit 0 ;;
-  up) [ -n "\${UP_DUREE:-}" ] && exec sleep "\$UP_DUREE"; exit \${UP_CODE:-0} ;;
-  run) echo "sortie vitest"; exit \${RUN_CODE:-0} ;;
+  build) { [ "$service" = "\${BUILD_ECHEC:-}" ] || { [ "$service" = api ] && build_casse; }; } && { echo "erreur de build $service" >&2; exit 1; }; exit 0 ;;
+  up) [ -n "\${UP_DUREE:-}" ] && exec sleep "\$UP_DUREE"; sante_cassee && exit 1; exit \${UP_CODE:-0} ;;
+  run)
+    echo "sortie vitest"
+    # RUN_ATTEND_ARRET : tests en échec dès qu'un service est arrêté (« docker compose stop ») pendant leur exécution.
+    if [ -n "\${RUN_ATTEND_ARRET:-}" ]; then
+      for _ in $(seq 100); do grep -q ' stop ' "$(dirname "$0")/journal.log" && exit 1; sleep 0.1; done
+    fi
+    exit \${RUN_CODE:-0} ;;
+  stop) exit 0 ;;
   down) [ "$downs" -ge 2 ] && exit \${DOWN_CODE_FINAL:-\${DOWN_CODE:-0}}; exit \${DOWN_CODE:-0} ;;
   config) printf 'mongo\\nmongo-compat\\napi\\nfront\\ntests\\n' ;;
   ps)
     case "$*" in
-      *--format*)
-        v="ETAT_$(echo "$service" | tr a-z- A-Z_)"; etat="\${!v-running healthy}"
-        [ "$etat" = absent ] || echo "$etat" ;;
+      *"--format json"*)
+        # Un objet JSON par conteneur (Compose ≥ 2.21) ; PS_TABLEAU=1 : tableau sur une ligne (anciennes versions).
+        # ETAT_<SERVICE> = « état [santé] » (défaut « running healthy », « absent » = aucun conteneur) ;
+        # service arrêté par « docker compose stop » → exited. Publishers imbriqué (clés homonymes) et accolades dans une chaîne : ignorés.
+        objets=()
+        for s in mongo mongo-compat api front tests; do
+          v="ETAT_$(echo "$s" | tr a-z- A-Z_)"; etat="\${!v-running healthy}"
+          grep -q " stop $s\$" "$(dirname "$0")/journal.log" && etat="exited"
+          if sante_cassee; then case "$s" in mongo) etat="running unhealthy" ;; api|front) etat=created ;; esac; fi
+          [ "$etat" = absent ] && continue
+          read -r st sa <<<"$etat"; code=0; [ "$st" = exited ] && code=\${CODE_SORTIE:-1}
+          objets+=("{\\"ID\\":\\"id-$s\\",\\"Name\\":\\"lmej-test-$s-1\\",\\"Labels\\":\\"note={a},b=}\\",\\"Service\\":\\"$s\\",\\"State\\":\\"$st\\",\\"Health\\":\\"\${sa:-}\\",\\"ExitCode\\":$code,\\"Publishers\\":[{\\"Service\\":\\"autre\\",\\"State\\":\\"faux\\",\\"TargetPort\\":1}]}")
+        done
+        if [ -n "\${PS_TABLEAU:-}" ]; then (IFS=,; echo "[\${objets[*]}]"); else for o in "\${objets[@]}"; do echo "$o"; done; fi ;;
       *) echo "NAME STATUS" ;;
     esac ;;
   logs) echo "journal de $service"; if [ -n "\${LOGS_TEXTE:-}" ]; then echo "$LOGS_TEXTE"; fi ;;
@@ -872,13 +893,14 @@ describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, même
   it('demarrer en échec : conteneur en cause nommé avec ses 50 dernières lignes de logs', () => {
     const { r, appels } = lancer(['demarrer'], { UP_CODE: '1', ETAT_API: 'running unhealthy', ETAT_FRONT: 'created' });
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain('Conteneur en échec : api (état : running, santé : unhealthy)');
+    expect(r.stderr).toContain('ÉCHEC : service api (état : running, santé : unhealthy)');
     expect(r.stderr).toContain('Échec du démarrage des conteneurs');
     expect(r.stdout).toContain('journal de api');
-    expect(appels).toContain(`${F} logs --no-color --tail 50 api`);
-    expect(appels).toContain(`${F} ps --all`);
+    // état lu en JSON, puis ps et logs du service en cause
+    expect(appels.slice(1)).toEqual([`${F} ps --all --format json`, `${F} ps --all`, `${F} logs --no-color --tail=50 api`]);
+    expect(r.stdout).toContain('--- docker compose -p lmej-test ps ---');
     // mongo sain, front jamais lancé (attend api) : pas mis en cause
-    expect(appels.filter((a) => a.includes(' logs '))).toEqual([`${F} logs --no-color --tail 50 api`]);
+    expect(appels.filter((a) => a.includes(' logs '))).toEqual([`${F} logs --no-color --tail=50 api`]);
     expect(r.stdout).toContain('Service front : non démarré (attend ses dépendances)');
   });
 
@@ -888,8 +910,8 @@ describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, même
     expect(Date.now() - debut).toBeLessThan(15000); // bien avant les 60 s du « up » simulé
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('Délai de démarrage dépassé (1 s)');
-    expect(r.stderr).toContain('Conteneur en échec : api (état : running, santé : starting)');
-    expect(appels).toContain(`${F} logs --no-color --tail 50 api`);
+    expect(r.stderr).toContain('ÉCHEC : service api (état : running, santé : starting)');
+    expect(appels).toContain(`${F} logs --no-color --tail=50 api`);
   });
 
   it('demarrer : délai par défaut de 300 s, sans --wait-timeout (absent des anciennes versions de Compose)', () => {
@@ -915,6 +937,18 @@ describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, même
     const ko = lancer(['tester'], { RUN_CODE: '3' });
     expect(ko.r.status).toBe(1);
     expect(ko.r.stderr).toContain('Échec des tests Vitest (code 3)');
+    // services sains : le service « tests » lui-même est mis en cause, avec l'état des conteneurs
+    expect(ko.r.stderr).toContain('ÉCHEC : service tests');
+    expect(ko.appels).toEqual([`${F} run --rm -T tests`, `${F} ps --all --format json`, `${F} ps --all`]);
+  });
+
+  it('tester : service arrêté pendant les tests nommé avec ps et ses logs', () => {
+    const { r, appels } = lancer(['tester'], { RUN_CODE: '1', ETAT_MONGO: 'exited', CODE_SORTIE: '137' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('ÉCHEC : service mongo (état : exited, code 137)');
+    expect(r.stderr).not.toContain('ÉCHEC : service tests');
+    expect(appels).toContain(`${F} logs --no-color --tail=50 mongo`);
+    expect(r.stdout).toContain('journal de mongo');
   });
 
   it('nettoyer : down -v --remove-orphans du projet lmej-test, puis contrôle qu’il ne reste ni conteneur ni volume', () => {
@@ -956,6 +990,30 @@ describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, même
     expect(ko.r.status).toBe(code);
     expect(ko.appels.slice(-3)).toEqual([`${F} down -v --remove-orphans`, ...CONTROLE]);
     expect(ko.r.stdout).toContain('Aucun conteneur ni volume du projet lmej-test.');
+  });
+
+  // Les trois échecs forcés de la story #205 (rejoués avec le vrai Docker par scripts/forcer-echecs-conteneurs.sh).
+  it.each([
+    ['docker compose stop mongo pendant les tests', { RUN_CODE: '1', ETAT_MONGO: 'exited', CODE_SORTIE: '0' }, 'mongo', 'ÉCHEC : service mongo (état : exited, code 0)'],
+    ['healthcheck MongoDB cassé', { UP_CODE: '1', ETAT_MONGO: 'running unhealthy', ETAT_API: 'created', ETAT_FRONT: 'created' }, 'mongo', 'ÉCHEC : service mongo (état : running, santé : unhealthy)'],
+    ['build du serveur cassé', { BUILD_ECHEC: 'api' }, 'api', "ÉCHEC : service api (construction de l'image"],
+  ])('tout, échec forcé (%s) : code ≠ 0, service nommé, diagnostic AVANT le nettoyage du trap', (_, env, service, ligne) => {
+    const { r, appels } = lancer([], env);
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toContain(ligne);
+    expect(r.stderr).toContain(service);
+    const dernierDown = appels.lastIndexOf(`${F} down -v --remove-orphans`);
+    expect(dernierDown).toBeGreaterThan(0);
+    if (service === 'mongo') {
+      const logs = appels.indexOf(`${F} logs --no-color --tail=50 mongo`);
+      expect(logs).toBeGreaterThan(-1);
+      expect(logs).toBeLessThan(dernierDown);
+      expect(appels.indexOf(`${F} ps --all`)).toBeLessThan(logs);
+      // dans la sortie aussi : journal du service avant l'annonce du nettoyage final
+      expect(r.stdout.indexOf('journal de mongo')).toBeLessThan(r.stdout.lastIndexOf('=== Nettoyage'));
+    } else {
+      expect(appels.indexOf(`${F} build api`)).toBeLessThan(dernierDown);
+    }
   });
 
   it('tout : le nettoyage final ne masque pas le code d’un test rouge, même s’il échoue lui-même', () => {
@@ -1042,15 +1100,20 @@ describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', 
     ['exited', 'état : exited'],
     ['restarting', 'état : restarting'],
     ['running starting', 'santé : starting'],
+    ['running unhealthy', 'santé : unhealthy'],
     ['absent', 'état : absent'],
   ])('mongo « %s » : nommé, logs affichés, code 1', (etat, attendu) => {
     const { r, appels } = diagnostiquer(['docker-compose.test.yml', 'mongo', 'api'], { ETAT_MONGO: etat, ETAT_API: 'created' });
     expect(r.status).toBe(1);
-    expect(r.stderr).toContain('Conteneur en échec : mongo');
+    expect(r.stderr).toContain('ÉCHEC : service mongo');
     expect(r.stderr).toContain(attendu);
     expect(r.stderr).toContain('Services en échec : mongo');
     expect(r.stdout).toContain('mongo : 50 dernières lignes de logs');
-    expect(appels).toContain('docker compose -f docker-compose.test.yml logs --no-color --tail 50 mongo');
+    expect(appels).toEqual([
+      'docker compose -f docker-compose.test.yml ps --all --format json',
+      'docker compose -f docker-compose.test.yml ps --all',
+      'docker compose -f docker-compose.test.yml logs --no-color --tail=50 mongo',
+    ]);
   });
 
   it('sans service indiqué : tous les services du fichier ; service sans healthcheck en marche = prêt', () => {
@@ -1072,7 +1135,69 @@ describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', 
 
   it('annotation GitHub Actions du conteneur en cause', () => {
     const { r } = diagnostiquer(['docker-compose.test.yml', 'api'], { ETAT_API: 'exited', GITHUB_ACTIONS: 'true' });
-    expect(r.stdout).toContain('::error title=Démarrage::Conteneur en échec : api (état : exited)');
+    expect(r.stdout).toContain('::error title=Conteneurs::ÉCHEC : service api (état : exited, code 1)');
+  });
+
+  it('ps en tableau JSON (anciennes versions de Compose) : même lecture, objets imbriqués ignorés', () => {
+    const tableau = diagnostiquer(['docker-compose.test.yml', 'mongo', 'api', 'front'], { PS_TABLEAU: '1', ETAT_API: 'exited', ETAT_FRONT: 'created' });
+    expect(tableau.r.status).toBe(1);
+    expect(tableau.r.stderr).toContain('ÉCHEC : service api (état : exited, code 1)');
+    expect(tableau.r.stderr).toContain('Services en échec : api\n');
+    expect(tableau.r.stderr).not.toContain('autre');
+    expect(diagnostiquer(['docker-compose.test.yml', 'mongo', 'api'], { PS_TABLEAU: '1' }).r.status).toBe(0);
+  });
+
+  it('ps --format json illisible ou vide : chaque service est signalé « absent »', () => {
+    const { r } = diagnostiquer(['docker-compose.test.yml', 'mongo'], { ETAT_MONGO: 'absent' });
+    expect(r.stderr).toContain('ÉCHEC : service mongo (état : absent)');
+  });
+});
+
+describe('scripts/forcer-echecs-conteneurs.sh (échecs forcés rejoués sur une copie neuve, docker simulé)', () => {
+  const enGit = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout.trim() === 'true';
+  function forcer(args, env = {}) {
+    const sim = simuler({ docker: dockerTests });
+    const preuves = dossierTemporaire();
+    const r = executer('scripts/forcer-echecs-conteneurs.sh', args, { bin: sim.bin, cwd: dossierTemporaire(), env: { DOSSIER_PREUVES: preuves, ...env } });
+    const preuve = (cas) => readFileSync(join(preuves, `${cas}.log`), 'utf8');
+    return { r, appels: sim.appels(), preuve };
+  }
+  const F = 'docker compose -p lmej-test -f docker-compose.test.yml';
+
+  it.skipIf(!enGit)('arret-mongo : mongo arrêté une fois les tests lancés → code ≠ 0, « ÉCHEC : service mongo », logs avant nettoyage', () => {
+    const { r, appels, preuve } = forcer(['arret-mongo'], { RUN_ATTEND_ARRET: '1' });
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toMatch(/^OK arret-mongo : code 1, ÉCHEC : service mongo \(état : exited/m);
+    expect(appels.indexOf(`${F} stop mongo`)).toBeGreaterThan(appels.indexOf(`${F} run --rm -T tests`));
+    expect(appels.indexOf(`${F} logs --no-color --tail=50 mongo`)).toBeLessThan(appels.lastIndexOf(`${F} down -v --remove-orphans`));
+    expect(preuve('arret-mongo')).toContain('journal de mongo');
+  });
+
+  it.skipIf(!enGit)('sante-mongo : healthcheck cassé dans la copie seulement → « ÉCHEC : service mongo (… santé : unhealthy) »', () => {
+    const { r, preuve } = forcer(['sante-mongo']);
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(preuve('sante-mongo')).toContain('ÉCHEC : service mongo (état : running, santé : unhealthy)');
+    expect(preuve('sante-mongo')).toMatch(/code de sortie : [1-9]/);
+    expect(lire('docker-compose.test.yml')).toContain('"mongosh", "--quiet"'); // dépôt intact
+  });
+
+  it.skipIf(!enGit)('build-api : build du serveur cassé dans la copie → « ÉCHEC : service api »', () => {
+    const { r, preuve } = forcer(['build-api']);
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toContain("OK build-api : code 1, ÉCHEC : service api (construction de l'image");
+    expect(preuve('build-api')).toContain("Échec de construction de l'image api");
+    expect(lire('server/Dockerfile')).not.toContain('exit 1');
+  });
+
+  it.skipIf(!enGit)('échec attendu non obtenu (code 0) : KO, code 1', () => {
+    // Docker simulé dont les tests passent malgré l'arrêt de mongo : code 0 → KO.
+    const { r } = forcer(['arret-mongo']);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('KO arret-mongo : code 0');
+  });
+
+  it('cas inconnu refusé', () => {
+    expect(forcer(['autre']).r.status).toBe(2);
   });
 });
 
@@ -1178,10 +1303,19 @@ describe('.github/workflows/ci.yml : job « tests » rejoué étape par étape (
   });
 
   it('chaque job Docker a une limite de durée (timeout-minutes) bien inférieure aux 6 h par défaut', () => {
-    for (const nom of ['tests', 'readme-tests-docker', 'clone-docker', 'compose-devpilot']) {
+    for (const nom of ['tests', 'readme-tests-docker', 'echecs-forces', 'clone-docker', 'compose-devpilot']) {
       expect(ci.jobs[nom]['timeout-minutes'], nom).toBeGreaterThan(0);
       expect(ci.jobs[nom]['timeout-minutes'], nom).toBeLessThanOrEqual(60);
     }
+  });
+
+  it('job « echecs-forces » : les trois échecs forcés rejoués, sorties gardées en artefact même en échec', () => {
+    const job = ci.jobs['echecs-forces'];
+    expect(job.services).toBeUndefined();
+    expect(job.steps.map((e) => e.run).filter(Boolean)).toEqual(['DOSSIER_PREUVES="$RUNNER_TEMP/preuves-echecs" bash scripts/forcer-echecs-conteneurs.sh']);
+    const artefact = job.steps.find((e) => e.uses?.startsWith('actions/upload-artifact'));
+    expect(artefact.if).toBe('always()');
+    expect(artefact.with.path).toContain('preuves-echecs');
   });
 
   it('job « readme-tests-docker » : procédure du README exécutée à la lettre sur une copie neuve', () => {

@@ -65,6 +65,22 @@ jobs:
       - name: Procédure du README sur une copie neuve
         run: bash scripts/verifier-readme-tests-docker.sh
 
+  # Échecs forcés de la commande de test (mongo arrêté pendant les tests, healthcheck mongo cassé, build du serveur
+  # cassé) : chacun doit donner un code ≠ 0 et « ÉCHEC : service <nom> » ; sorties gardées en artefact (preuves).
+  echecs-forces:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Échecs forcés sur des copies neuves
+        run: DOSSIER_PREUVES="$RUNNER_TEMP/preuves-echecs" bash scripts/forcer-echecs-conteneurs.sh
+      - name: Preuves (sorties complètes)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preuves-echecs-forces
+          path: ${{ runner.temp }}/preuves-echecs
+
   # Déroulé du README sur un clone frais (git clone → cp .env.example .env → docker compose up --build → accueil).
   clone-docker:
     runs-on: ubuntu-latest

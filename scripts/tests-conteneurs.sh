@@ -6,7 +6,9 @@
 #   npm run test:docker:construire   → images construites une à une : « Échec de construction de l'image <service> »
 #   npm run test:docker:demarrer     → up --build --wait de mongo, mongo-compat, api, front (sains) en
 #                                      DELAI_DEMARRAGE secondes au plus (défaut 300) ; sinon diagnostic (service + logs)
-#   npm run test:docker:tester       → toute la suite Vitest (run du service « tests ») ; code ≠ 0 si un test échoue
+#   npm run test:docker:tester       → toute la suite Vitest (run du service « tests ») ; code ≠ 0 si un test échoue,
+#                                      avec diagnostic (service arrêté ou non sain nommé, sinon « tests »)
+# Tout échec affiche « ÉCHEC : service <nom> » (+ ps et logs pour un conteneur) AVANT le nettoyage du trap.
 #   npm run test:docker:nettoyer     → down -v --remove-orphans, puis contrôle : aucun conteneur ni volume du projet
 # Projet Compose fixe « lmej-test » (-p) : chaque lancement retrouve et supprime les restes du précédent (même
 # interrompu), sans toucher aux autres projets. Aucun port publié (réseau interne) : un MongoDB local sur 27017
@@ -62,7 +64,10 @@ construire() {
   done
   for service in "${IMAGES_CONSTRUITES[@]}"; do
     echo "--- image $service ---"
-    "${COMPOSE[@]}" build "$service" || echec "Échec de construction de l'image $service"
+    if ! "${COMPOSE[@]}" build "$service"; then
+      echo "ÉCHEC : service $service (construction de l'image, voir la sortie du build ci-dessus)" >&2
+      echec "Échec de construction de l'image $service"
+    fi
   done
   echo "Images construites : ${IMAGES_TELECHARGEES[*]} ${IMAGES_CONSTRUITES[*]}"
 }
@@ -86,6 +91,18 @@ avec_delai() {
   wait "$pid"
 }
 
+# Diagnostic après un échec (démarrage ou tests), AVANT tout nettoyage (appelé avant « echec », donc avant le trap
+# EXIT) : pour chaque service non sain ou arrêté (lu dans « docker compose ps --format json »),
+# « ÉCHEC : service <nom> », « docker compose -p lmej-test ps » et ses 50 dernières lignes de logs
+# (scripts/diagnostic-conteneurs.sh). Tous sains : le service <par_defaut> (s'il est donné) est mis en cause.
+diagnostiquer() {
+  local par_defaut=${1:-}
+  bash scripts/diagnostic-conteneurs.sh -p "$PROJET" "$FICHIER" "${SERVICES_DEMARRES[@]}" && [ -n "$par_defaut" ] || return 0
+  echo "ÉCHEC : service $par_defaut (services ${SERVICES_DEMARRES[*]} sains ; sortie de $par_defaut ci-dessus)" >&2
+  echo "--- docker compose -p $PROJET ps ---"
+  "${COMPOSE[@]}" ps --all || true
+}
+
 demarrer() {
   [[ "$DELAI_DEMARRAGE" =~ ^[1-9][0-9]*$ ]] || echec "DELAI_DEMARRAGE invalide ($DELAI_DEMARRAGE) : nombre de secondes attendu"
   avertir_avx
@@ -93,7 +110,7 @@ demarrer() {
   local code=0
   avec_delai "$DELAI_DEMARRAGE" "${COMPOSE[@]}" up --detach --build --wait "${SERVICES_DEMARRES[@]}" || code=$?
   if [ "$code" != 0 ]; then
-    bash scripts/diagnostic-conteneurs.sh -p "$PROJET" "$FICHIER" "${SERVICES_DEMARRES[@]}" || true
+    diagnostiquer
     if [ "$code" = "$CODE_DELAI_DEPASSE" ]; then
       echec "Délai de démarrage dépassé ($DELAI_DEMARRAGE s) : conteneurs encore en démarrage (voir le diagnostic ci-dessus)"
     fi
@@ -106,7 +123,11 @@ tester() {
   echo "=== Tests Vitest (service tests) ==="
   local code=0
   "${COMPOSE[@]}" run --rm -T tests || code=$?
-  [ "$code" = 0 ] || echec "Échec des tests Vitest (code $code) : voir la sortie ci-dessus"
+  if [ "$code" != 0 ]; then
+    # Un service arrêté pendant les tests (ex. « docker compose stop mongo ») est nommé ; sinon : service tests.
+    diagnostiquer tests
+    echec "Échec des tests Vitest (code $code) : voir la sortie et le diagnostic ci-dessus"
+  fi
   echo "Tous les tests Vitest passent."
 }
 

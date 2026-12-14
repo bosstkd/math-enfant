@@ -69,7 +69,9 @@ interne) : un MongoDB local déjà démarré sur le port 27017 ne gêne pas. Le 
 pour une machine lente). Cette procédure est exécutée telle quelle par la CI et par `./devpilot-verify.sh` si
 Docker est disponible (`scripts/verifier-readme-tests-docker.sh`).
 
-Si un conteneur échoue, le service en cause et ses 50 dernières lignes de logs sont affichés. Pour relire
+Si un service ne démarre pas ou s'arrête pendant les tests, la commande affiche, avant de tout nettoyer, une
+ligne `ÉCHEC : service <nom>` (état, santé), l'état des conteneurs (`docker compose -p lmej-test ps`) et les 50
+dernières lignes de logs de ce service ; une image qui ne se construit pas est nommée de la même façon. Pour relire
 l'erreur à loisir, lancer les étapes une à une puis lire les logs du service (`mongo`, `api`, `front`) :
 
 ```bash
