@@ -8,8 +8,11 @@ jobs:
   # Suite Vitest (serveur + client) dans les conteneurs de docker-compose.test.yml (mongo:8 → api → front → tests),
   # avec exactement les commandes du poste local (npm run test:docker:*) et le seul .env.example copié en .env.
   # Chaque étape échoue avec un message clair ; les conteneurs sont toujours supprimés à la fin.
+  # Garde-fou : scripts/tests-docker.sh limite déjà le démarrage (DELAI_DEMARRAGE, 300 s) ; timeout-minutes borne
+  # le reste (construction, tests) bien en deçà des 6 h par défaut de GitHub.
   tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Configuration (.env.example copié en .env)
@@ -45,9 +48,20 @@ jobs:
         env:
           E2E_NAVIGATEURS: chromium,firefox,webkit
 
+  # Section « Lancer les tests en conteneurs » du README exécutée à la lettre (cp .env.example .env →
+  # npm run test:docker) sur une copie neuve du dépôt : preuve réelle de la procédure documentée.
+  readme-tests-docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Procédure du README sur une copie neuve
+        run: bash scripts/verifier-readme-tests-docker.sh
+
   # Déroulé du README sur un clone frais (git clone → cp .env.example .env → docker compose up --build → accueil).
   clone-docker:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +73,7 @@ jobs:
   # MongoDB, reconnexion de l'API quand la base revient, et activation réelle de l'authentification.
   compose-devpilot:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Construction et démarrage de docker-compose.devpilot.yml

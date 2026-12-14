@@ -117,6 +117,13 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
     for (const service of ['mongo', 'api', 'front']) expect(compose.services[service], service).toBeDefined();
   });
 
+  it('indique la limite de démarrage et l’exécution réelle de la procédure (CI, devpilot-verify.sh)', () => {
+    expect(section).toMatch(/DELAI_DEMARRAGE=\d+ npm run test:docker/);
+    expect(section).toContain('scripts/verifier-readme-tests-docker.sh');
+    expect(lire('scripts/tests-docker.sh')).toMatch(/DELAI_DEMARRAGE:-300\}/);
+    expect(section).toContain('300 secondes');
+  });
+
   it('explique comment tout arrêter (docker compose down -v sur le fichier de test)', () => {
     expect(blocs[2]).toEqual(['docker compose -f docker-compose.test.yml down -v']);
   });
@@ -129,6 +136,7 @@ describe('docs/ : limites connues', () => {
   it.each([
     ['album ouvert (décision assumée)', /Album ouvert/],
     ['vérifications Docker réelles en attente', /Vérifications Docker réelles[\s\S]*compose-devpilot/],
+    ['tests conteneurisés réels seulement avec Docker', /Tests conteneurisés réels seulement avec Docker[\s\S]*readme-tests-docker/],
     ['WebKit local contourné', /WebKit local contourné[\s\S]*LD_LIBRARY_PATH/],
     ['WebKit n’est pas Safari iOS', /WebKit n'est pas Safari iOS[\s\S]*vrai appareil/],
     ['vocabulaire fermé à maintenir', /Vocabulaire fermé[\s\S]*vocabulaireEnfant\.js/],

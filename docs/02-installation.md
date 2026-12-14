@@ -82,7 +82,7 @@ Le serveur de développement du client relaie `/api` vers `http://localhost:3000
 ./devpilot-verify.sh
 ```
 
-Ce script prépare MongoDB pour les tests d'intégration, installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans de vrais navigateurs (Chromium, Firefox, WebKit) et, si le démon Docker est joignable, construit et vérifie l'environnement `docker-compose.devpilot.yml`. Il s'arrête en erreur au moindre échec. GitHub Actions (`.github/workflows/ci.yml`) exécute à chaque envoi de code la suite Vitest dans les conteneurs de test (job `tests`, voir ci-dessous), le build et les tests navigateurs (job `e2e`), avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
+Ce script prépare MongoDB pour les tests d'intégration, installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans de vrais navigateurs (Chromium, Firefox, WebKit) et, si le démon Docker est joignable, construit et vérifie l'environnement `docker-compose.devpilot.yml` puis exécute pour de vrai la procédure « Lancer les tests en conteneurs » du `README.md` (`scripts/verifier-readme-tests-docker.sh`). Il s'arrête en erreur au moindre échec. GitHub Actions (`.github/workflows/ci.yml`) exécute à chaque envoi de code la suite Vitest dans les conteneurs de test (job `tests`, voir ci-dessous), le build et les tests navigateurs (job `e2e`), avec en plus la procédure du `README.md` exécutée sur une copie neuve (job `readme-tests-docker`), la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
 
 ### Tests dans des conteneurs (une seule commande)
 
@@ -99,11 +99,15 @@ La commande enchaîne quatre étapes, aussi lançables séparément (ce sont exa
 | Étape | Commande | En cas d'échec |
 | --- | --- | --- |
 | Construction des images | `npm run test:docker:construire` (`mongo` téléchargée, puis `api`, `front`, `tests` construites une à une) | « Échec de construction de l'image <service> » |
-| Démarrage | `npm run test:docker:demarrer` (`docker compose up --detach --wait mongo api front` : attend leurs contrôles de santé) | `scripts/diagnostic-conteneurs.sh` affiche `docker compose ps`, puis pour chaque conteneur en cause « Conteneur en échec : <service> (état, santé) » et ses 50 dernières lignes de logs |
+| Démarrage | `npm run test:docker:demarrer` (`docker compose up --detach --wait mongo api front` : attend leurs contrôles de santé, `DELAI_DEMARRAGE` secondes au plus, défaut 300) | délai dépassé : « Délai de démarrage dépassé (n s) » ; dans tous les cas `scripts/diagnostic-conteneurs.sh` affiche `docker compose ps`, puis pour chaque conteneur en cause « Conteneur en échec : <service> (état, santé) » et ses 50 dernières lignes de logs |
 | Tests | `npm run test:docker:tester` (`docker compose run --rm -T tests` : suite Vitest) | « Échec des tests Vitest (code n) », code de sortie non nul |
 | Nettoyage | `npm run test:docker:nettoyer` (`docker compose down -v --remove-orphans`) | toujours exécuté par `npm run test:docker`, même après un échec |
 
 Sous GitHub Actions, ces messages apparaissent aussi en annotation d'erreur dans le résumé du job.
+
+La limite de démarrage est appliquée par le script lui-même (l'option `--wait-timeout` de Compose est absente des anciennes versions) : un service resté « starting » est interrompu, nommé et ses logs affichés. Pour une machine lente : `DELAI_DEMARRAGE=600 npm run test:docker` (variable d'environnement du shell, non lue depuis `.env`). Les jobs CI Docker ont en plus une limite de durée (`timeout-minutes`).
+
+Vérification de la procédure elle-même : `./scripts/verifier-readme-tests-docker.sh` copie le dépôt (fichiers suivis et nouveaux non ignorés, sans `.env` ni dépendances) dans un dossier temporaire, y exécute à la lettre les commandes de la section « Lancer les tests en conteneurs » du `README.md` avec le vrai Docker, puis supprime conteneurs, volumes et copie. `./devpilot-verify.sh` le lance dès que le démon Docker répond, et la CI à chaque envoi (job `readme-tests-docker`).
 
 Pour relire l'erreur d'un conteneur, lancer `npm run test:docker:construire` puis `npm run test:docker:demarrer`, puis `docker compose -f docker-compose.test.yml logs <service>` ; tout arrêter : `docker compose -f docker-compose.test.yml down -v`. Garder `-f docker-compose.test.yml` : sans lui, la commande viserait l'application (`docker-compose.yml`) et `down -v` effacerait ses données.
 

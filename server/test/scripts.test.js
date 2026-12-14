@@ -1,10 +1,11 @@
 // Scripts d'exploitation (scripts/, .githooks/) exécutés avec des commandes simulées (docker, gh, git, curl).
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -647,6 +648,12 @@ describe('devpilot-verify.sh : Docker vérifié dès qu’il est disponible', ()
     expect(verif).toMatch(/DOCKER_OBLIGATOIRE:-0\}" = 1/);
     expect(verif).toMatch(/DOCKER_VERIFICATION:-1\}" = 0/);
   });
+
+  it('puis exécute réellement la procédure du README (tests-docker.sh, diagnostic) sur une copie neuve', () => {
+    const bloc = verif.split(/elif docker info[^\n]*\n/)[1].split(/\nelif /)[0];
+    expect(bloc).toMatch(/^\s*\.\/scripts\/verifier-readme-tests-docker\.sh$/m);
+    expect(bloc.indexOf('verifier-compose-devpilot.sh')).toBeLessThan(bloc.indexOf('verifier-readme-tests-docker.sh'));
+  });
 });
 
 // Docker simulé pour les tests conteneurisés : chaque sous-commande Compose répond selon des variables d'environnement.
@@ -656,7 +663,7 @@ service="\${@: -1}"
 case "$etape" in
   pull) exit \${PULL_CODE:-0} ;;
   build) [ "$service" = "\${BUILD_ECHEC:-}" ] && { echo "erreur de build $service" >&2; exit 1; }; exit 0 ;;
-  up) exit \${UP_CODE:-0} ;;
+  up) [ -n "\${UP_DUREE:-}" ] && exec sleep "\$UP_DUREE"; exit \${UP_CODE:-0} ;;
   run) echo "sortie vitest"; exit \${RUN_CODE:-0} ;;
   down) exit 0 ;;
   config) printf 'mongo\\napi\\nfront\\ntests\\n' ;;
@@ -722,6 +729,32 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
     expect(r.stdout).toContain('Service front : non démarré (attend ses dépendances)');
   });
 
+  it('demarrer bloqué (service resté « starting ») : interrompu après DELAI_DEMARRAGE s, service nommé', () => {
+    const debut = Date.now();
+    const { r, appels } = lancer(['demarrer'], { DELAI_DEMARRAGE: '1', UP_DUREE: '60', ETAT_API: 'running starting', ETAT_FRONT: 'created' });
+    expect(Date.now() - debut).toBeLessThan(15000); // bien avant les 60 s du « up » simulé
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('Délai de démarrage dépassé (1 s)');
+    expect(r.stderr).toContain('Conteneur en échec : api (état : running, santé : starting)');
+    expect(appels).toContain(`${F} logs --no-color --tail 50 api`);
+  });
+
+  it('demarrer : délai par défaut de 300 s, sans --wait-timeout (absent des anciennes versions de Compose)', () => {
+    const script = lire('scripts/tests-docker.sh');
+    expect(script).toMatch(/^DELAI_DEMARRAGE=\$\{DELAI_DEMARRAGE:-300\}$/m);
+    expect(script).not.toContain('--wait-timeout');
+    const { r } = lancer(['demarrer'], { UP_DUREE: '0.2' }); // « up » un peu lent mais dans les temps
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('300 s au plus');
+  });
+
+  it.each(['0', 'abc', '-5'])('demarrer : DELAI_DEMARRAGE=%s refusé avant tout démarrage', (delai) => {
+    const { r, appels } = lancer(['demarrer'], { DELAI_DEMARRAGE: delai });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('DELAI_DEMARRAGE invalide');
+    expect(appels).toEqual([]);
+  });
+
   it('tester : code des tests Vitest transmis', () => {
     const ok = lancer(['tester']);
     expect(ok.r.status).toBe(0);
@@ -741,7 +774,7 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
     const ok = lancer([]);
     expect(ok.r.status, ok.r.stderr).toBe(0);
     expect(ok.appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
-    for (const env of [{ BUILD_ECHEC: 'front' }, { UP_CODE: '1', ETAT_MONGO: 'exited' }, { RUN_CODE: '1' }]) {
+    for (const env of [{ BUILD_ECHEC: 'front' }, { UP_CODE: '1', ETAT_MONGO: 'exited' }, { DELAI_DEMARRAGE: '1', UP_DUREE: '60' }, { RUN_CODE: '1' }]) {
       const ko = lancer([], env);
       expect(ko.r.status, JSON.stringify(env)).toBe(1);
       expect(ko.appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
@@ -846,5 +879,108 @@ describe('README « Lancer les tests en conteneurs » suivi à la lettre sur un 
     expect(appels).toContain('docker compose -f docker-compose.test.yml logs api');
     expect(appels.at(-1)).toBe('docker compose -f docker-compose.test.yml down -v');
     expect(appels.every((a) => a.startsWith('docker compose -f docker-compose.test.yml '))).toBe(true);
+  });
+});
+
+describe('.github/workflows/ci.yml : job « tests » rejoué étape par étape (copie neuve, docker simulé)', () => {
+  const ci = parse(lire('.github/workflows/ci.yml'));
+  const enGit = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout.trim() === 'true';
+
+  /** Sémantique GitHub Actions : après un échec, seules les étapes « if: always() » s'exécutent ; « uses » ignoré. */
+  function rejouerJob(nom, env = {}) {
+    const dossier = dossierTemporaire();
+    execFileSync('bash', ['-c', 'git ls-files --cached --others --exclude-standard -z | while IFS= read -r -d "" f; do [ -e "$f" ] && printf "%s\\0" "$f"; done | tar --null -T - -cf - | tar -C "$1" -xf -', '_', dossier], { cwd: racine });
+    const sim = simuler({ docker: dockerTests });
+    let echoue = false;
+    const etapes = [];
+    for (const etape of ci.jobs[nom].steps.filter((e) => e.run)) {
+      if (echoue && etape.if !== 'always()') {
+        etapes.push([etape.name, 'sautée']);
+        continue;
+      }
+      const r = spawnSync('bash', ['-e', '-c', etape.run], {
+        cwd: dossier,
+        env: { PATH: `${sim.bin}:${process.env.PATH}`, HOME: process.env.HOME, GITHUB_ACTIONS: 'true', ...env },
+        encoding: 'utf8',
+      });
+      etapes.push([etape.name, r.status === 0 ? 'ok' : 'échec']);
+      if (r.status !== 0) echoue = true;
+    }
+    return { etapes, appels: sim.appels(), echoue, dossier };
+  }
+
+  it.skipIf(!enGit)('tout va bien : toutes les étapes réussissent, dans l’ordre construire → démarrer → tester → nettoyer', () => {
+    const { etapes, appels, echoue, dossier } = rejouerJob('tests');
+    expect(echoue).toBe(false);
+    expect(etapes.every(([, etat]) => etat === 'ok')).toBe(true);
+    expect(readFileSync(join(dossier, '.env'), 'utf8')).toBe(lire('.env.example'));
+    expect(appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+  });
+
+  it.skipIf(!enGit)('démarrage bloqué : étape « Démarrage » en échec par délai, « Tests » sautée, « Nettoyage » exécuté', () => {
+    const { etapes, appels } = rejouerJob('tests', { DELAI_DEMARRAGE: '1', UP_DUREE: '60', ETAT_MONGO: 'running starting' });
+    expect(Object.fromEntries(etapes)).toMatchObject({ Démarrage: 'échec', Tests: 'sautée', Nettoyage: 'ok' });
+    expect(appels.at(-1)).toBe('docker compose -f docker-compose.test.yml down -v --remove-orphans');
+  });
+
+  it('chaque job Docker a une limite de durée (timeout-minutes) bien inférieure aux 6 h par défaut', () => {
+    for (const nom of ['tests', 'readme-tests-docker', 'clone-docker', 'compose-devpilot']) {
+      expect(ci.jobs[nom]['timeout-minutes'], nom).toBeGreaterThan(0);
+      expect(ci.jobs[nom]['timeout-minutes'], nom).toBeLessThanOrEqual(60);
+    }
+  });
+
+  it('job « readme-tests-docker » : procédure du README exécutée à la lettre sur une copie neuve', () => {
+    const job = ci.jobs['readme-tests-docker'];
+    expect(job.services).toBeUndefined();
+    expect(job.steps.map((e) => e.run).filter(Boolean)).toEqual(['bash scripts/verifier-readme-tests-docker.sh']);
+  });
+});
+
+describe('scripts/verifier-readme-tests-docker.sh (procédure du README à la lettre, copie neuve)', () => {
+  const enGit = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout.trim() === 'true';
+  function lancer(args, env = {}) {
+    const sim = simuler({ docker: dockerTests });
+    const tmp = dossierTemporaire();
+    const r = executer('scripts/verifier-readme-tests-docker.sh', args, { bin: sim.bin, cwd: dossierTemporaire(), env: { TMPDIR: tmp, ...env } });
+    return { r, appels: sim.appels(), tmp };
+  }
+  const F = 'docker compose -f docker-compose.test.yml';
+
+  it.skipIf(!enGit)('exécute les commandes du README dans la copie, sans toucher au dépôt, puis supprime la copie', () => {
+    const envAvant = existsSync(join(racine, '.env'));
+    const { r, appels, tmp } = lancer([]);
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toContain('$ cp .env.example .env');
+    expect(r.stdout).toContain('$ npm run test:docker');
+    expect(r.stdout).toMatch(/^OK : procédure du README suivie sur une copie neuve \(2 commandes\)/m);
+    expect(appels.slice(0, 7).map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    expect(appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
+    expect(existsSync(join(racine, '.env'))).toBe(envAvant);
+    expect(readdirSync(tmp).filter((n) => n.startsWith('tmp.'))).toEqual([]); // copie (mktemp -d) supprimée
+  });
+
+  it.skipIf(!enGit)('un test en échec : commande du README nommée, code 1, conteneurs supprimés', () => {
+    const { r, appels } = lancer([], { RUN_CODE: '1', GITHUB_ACTIONS: 'true' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/ÉCHEC : « npm run test:docker » a échoué \(code 1\)/);
+    expect(r.stdout).toContain('::error title=Procédure README::');
+    expect(appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
+  });
+
+  it('README sans la section : échec explicite, aucune commande Docker', () => {
+    const depot = dossierTemporaire();
+    execFileSync('git', ['init', '-q', depot]);
+    writeFileSync(join(depot, 'README.md'), '# Projet\n\n## Autre\n\n```bash\nrm -rf /\n```\n');
+    const { r, appels } = lancer([depot]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('aucune commande trouvée dans la section « ## Lancer les tests en conteneurs »');
+    expect(appels).toEqual([]);
+  });
+
+  it('dossier hors Git : refusé', () => {
+    const { r } = lancer([dossierTemporaire()]);
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("n'est pas un dépôt Git");
   });
 });

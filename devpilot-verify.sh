@@ -56,7 +56,7 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
   fi
 )
 
-echo "=== Docker : images, healthchecks, nginx, reconnexion et authentification MongoDB ==="
+echo "=== Docker : images, healthchecks, nginx, reconnexion, authentification MongoDB et tests conteneurisés du README ==="
 # Exécuté dès que le démon Docker est joignable (scripts/verifier-compose-devpilot.sh, comme le job CI
 # « compose-devpilot ») ; sinon sauté avec avertissement. DOCKER_OBLIGATOIRE=1 → échec si Docker manque ;
 # DOCKER_VERIFICATION=0 → étape volontairement désactivée.
@@ -64,11 +64,14 @@ if [ "${DOCKER_VERIFICATION:-1}" = 0 ]; then
   echo "Vérification Docker désactivée (DOCKER_VERIFICATION=0)."
 elif docker info >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   ./scripts/verifier-compose-devpilot.sh
+  # Procédure du README « Lancer les tests en conteneurs » à la lettre sur une copie neuve : vrais conteneurs,
+  # scripts/tests-docker.sh et diagnostic-conteneurs.sh réellement exécutés (comme le job CI « tests »).
+  ./scripts/verifier-readme-tests-docker.sh
 elif [ "${DOCKER_OBLIGATOIRE:-0}" = 1 ]; then
   echo "ÉCHEC : démon Docker injoignable et DOCKER_OBLIGATOIRE=1" >&2
   exit 1
 else
-  echo "AVERTISSEMENT : démon Docker injoignable ici, images et environnement Compose non vérifiés localement (job CI compose-devpilot)." >&2
+  echo "AVERTISSEMENT : démon Docker injoignable ici, images, environnement Compose et tests conteneurisés non vérifiés localement (jobs CI compose-devpilot, tests, readme-tests-docker)." >&2
 fi
 
 echo "=== Recherche de secrets (gitleaks) ==="

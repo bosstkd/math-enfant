@@ -2,7 +2,8 @@
 # Suite de tests conteneurisée (docker-compose.test.yml), même commande en local et en CI :
 #   npm run test:docker              → construire, démarrer, tester, puis nettoyer (toujours)
 #   npm run test:docker:construire   → images construites une à une : « Échec de construction de l'image <service> »
-#   npm run test:docker:demarrer     → mongo, api, front démarrés et sains (--wait) ; sinon diagnostic (service + logs)
+#   npm run test:docker:demarrer     → mongo, api, front démarrés et sains (--wait) en DELAI_DEMARRAGE secondes au plus
+#                                      (défaut 300) ; sinon diagnostic (service + logs)
 #   npm run test:docker:tester       → toute la suite Vitest (service « tests ») ; code ≠ 0 si un test échoue
 #   npm run test:docker:nettoyer     → docker compose down -v (conteneurs, réseau et volumes supprimés)
 # Aucune configuration propre à la CI : seules les valeurs de .env (copié de .env.example) et les défauts du fichier.
@@ -16,6 +17,10 @@ IMAGES_TELECHARGEES=(mongo)
 IMAGES_CONSTRUITES=(api front tests)
 # Services à démarrer et attendre (healthcheck) avant les tests.
 SERVICES_DEMARRES=(mongo api front)
+# Limite de temps du démarrage (secondes), appliquée par le script lui-même : l’option « wait-timeout » de up est absente des
+# anciennes versions de Compose, et un service bloqué en « starting » attendrait sinon la limite du job CI.
+DELAI_DEMARRAGE=${DELAI_DEMARRAGE:-300}
+CODE_DELAI_DEPASSE=124
 
 echec() {
   echo "$1" >&2
@@ -36,10 +41,35 @@ construire() {
   echo "Images construites : ${IMAGES_TELECHARGEES[*]} ${IMAGES_CONSTRUITES[*]}"
 }
 
+# avec_delai <secondes> <commande...> : lance la commande et l'interrompt (code 124) si elle dure plus longtemps.
+# Bash seul (pas de « timeout » de coreutils, absent de macOS).
+avec_delai() {
+  local delai=$1 ecoule=0 pid
+  shift
+  "$@" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$ecoule" -ge "$delai" ]; then
+      kill "$pid" 2>/dev/null
+      wait "$pid" 2>/dev/null
+      return "$CODE_DELAI_DEPASSE"
+    fi
+    sleep 1
+    ecoule=$((ecoule + 1))
+  done
+  wait "$pid"
+}
+
 demarrer() {
-  echo "=== Démarrage : ${SERVICES_DEMARRES[*]} (attente des contrôles de santé) ==="
-  if ! "${COMPOSE[@]}" up --detach --wait "${SERVICES_DEMARRES[@]}"; then
+  [[ "$DELAI_DEMARRAGE" =~ ^[1-9][0-9]*$ ]] || echec "DELAI_DEMARRAGE invalide ($DELAI_DEMARRAGE) : nombre de secondes attendu"
+  echo "=== Démarrage : ${SERVICES_DEMARRES[*]} (attente des contrôles de santé, $DELAI_DEMARRAGE s au plus) ==="
+  avec_delai "$DELAI_DEMARRAGE" "${COMPOSE[@]}" up --detach --wait "${SERVICES_DEMARRES[@]}"
+  local code=$?
+  if [ "$code" != 0 ]; then
     bash scripts/diagnostic-conteneurs.sh "$FICHIER" "${SERVICES_DEMARRES[@]}"
+    if [ "$code" = "$CODE_DELAI_DEPASSE" ]; then
+      echec "Délai de démarrage dépassé ($DELAI_DEMARRAGE s) : conteneurs encore en démarrage (voir le diagnostic ci-dessus)"
+    fi
     echec "Échec du démarrage des conteneurs (voir le diagnostic ci-dessus)"
   fi
   echo "Services prêts : ${SERVICES_DEMARRES[*]}"

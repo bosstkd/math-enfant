@@ -63,7 +63,9 @@ npm run test:docker
 ```
 
 Code de sortie 0 si tous les tests passent. Les conteneurs et leurs volumes sont supprimés à la fin, même en
-cas d'échec.
+cas d'échec. Le démarrage des conteneurs est limité à 300 secondes (`DELAI_DEMARRAGE=600 npm run test:docker`
+pour une machine lente). Cette procédure est exécutée telle quelle par la CI et par `./devpilot-verify.sh` si
+Docker est disponible (`scripts/verifier-readme-tests-docker.sh`).
 
 Si un conteneur échoue, le service en cause et ses 50 dernières lignes de logs sont affichés. Pour relire
 l'erreur à loisir, lancer les étapes une à une puis lire les logs du service (`mongo`, `api`, `front`) :
