@@ -3,6 +3,9 @@
 # une valeur fictive de test s'écrit « valeur-fictive-<suffixe> » (minuscules, chiffres, tirets) dans un dossier
 # server/test/ ou client/test/ (chemin relatif ou absolu selon --source). Tout test qui a besoin d'une valeur
 # ressemblant à un secret emploie ce marqueur, au lieu d'allonger une liste ;
+# Limite : l'exception ne vaut que pour la règle generic-api-key. Une valeur fictive reconnue par une règle à
+# format précis (jeton GitHub, clé AWS, JWT, clé privée…) serait signalée même marquée : elle s'assemble à
+# l'exécution (server/test/jetonsFictifs.js, jetonFictif(regle) ; aucun littéral, contrôlé par secrets.test.js).
 # on n'ajoute jamais d'empreinte (.gitleaksignore interdit, contrôlé par server/test/secrets.test.js).
 # Un vrai secret se révoque, il ne s'ignore pas.
 # Exception portée par la règle « generic-api-key » (seule à viser ces valeurs) : avec gitleaks 8.30.1, une

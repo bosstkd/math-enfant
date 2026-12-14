@@ -5,6 +5,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { FORMATS_JETONS, jetonFictif, jetonsLitteraux } from './jetonsFictifs.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lireRacine = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -107,9 +108,6 @@ describe('docker compose', () => {
 describe('fichiers du projet', () => {
   const MOTIFS = [
     ['chaîne de connexion avec identifiants', /\b[a-z+]+:\/\/[^/\s:@<>"'`]+:[^/\s@<>"'`]+@/i],
-    ['clé privée', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
-    ['jeton GitHub', /\bgh[pousr]_[A-Za-z0-9]{36}\b/],
-    ['clé AWS', /\bAKIA[0-9A-Z]{16}\b/],
     ['mot de passe en dur', /\b(password|passwd|mot_de_passe)\s*[:=]\s*['"][^'"\s]{4,}['"]/i],
   ];
 
@@ -120,6 +118,14 @@ describe('fichiers du projet', () => {
       const contenu = readFileSync(f, 'utf8');
       for (const [libelle, motif] of MOTIFS) if (motif.test(contenu)) trouves.push(`${relative(racine, f)} : ${libelle}`);
     }
+    expect(trouves).toEqual([]);
+  });
+
+  // Exception gitleaks limitée à generic-api-key : un jeton au format précis n'est jamais couvert par le marqueur,
+  // il s'assemble à l'exécution (jetonFictif). Contrôle sans binaire, sur TOUS les fichiers (tests compris).
+  it('aucun jeton au format précis écrit en littéral (même dans les tests : à assembler à l’exécution)', () => {
+    const trouves = fichiersDuProjet().flatMap((f) =>
+      jetonsLitteraux(readFileSync(f, 'utf8')).map((regle) => `${relative(racine, f)} : ${regle}`));
     expect(trouves).toEqual([]);
   });
 
@@ -164,13 +170,30 @@ describe('gitleaks : faux positifs des tests ignorés par un marqueur, jamais pa
     expect(hors).toEqual([]);
   });
 
+  it('jetons au format précis : exemples assemblés à l’exécution, jamais couverts par le marqueur', () => {
+    const marqueur = new RegExp(/regexes = \['''(.*)'''\]/.exec(config)[1]);
+    expect(FORMATS_JETONS.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(FORMATS_JETONS.map((f) => f.regle)).size).toBe(FORMATS_JETONS.length);
+    for (const { regle, motif } of FORMATS_JETONS) {
+      const jeton = jetonFictif(regle);
+      expect(regle).not.toBe('generic-api-key');
+      expect(motif.test(jeton), regle).toBe(true);
+      expect(jetonsLitteraux(jeton), regle).toContain(regle);
+      expect(marqueur.test(jeton), regle).toBe(false);
+      expect(marqueur.test(`${MARQUEUR}${jeton}`), regle).toBe(false);
+    }
+    expect(() => jetonFictif('generic-api-key')).toThrow(/sans exemple/);
+    expect(jetonsLitteraux(`${MARQUEUR}abc-123`)).toEqual([]);
+  });
+
   describe.skipIf(!binaire)('vrai gitleaks avec la configuration du projet', () => {
     // Vrai binaire lancé (deux fois pour l'historique) : > 5 s quand la suite occupe tous les cœurs.
     const DELAI_GITLEAKS_MS = 60_000;
     // Valeur non marquée assemblée à l'exécution : jamais écrite telle quelle dans ce fichier.
     const autre = ['k8Jd93hF', 'q0pLz7Xw'].join('');
     const ligne = (valeur) => `      env: { MONGO_INITDB_ROOT_USERNAME: 'compte', MONGO_INITDB_ROOT_PASSWORD: '${valeur}' },\n`;
-    function analyser(fichiers) {
+    /** Résultats bruts de gitleaks (configuration du projet) sur ces fichiers écrits dans un dossier temporaire. */
+    function detecter(fichiers) {
       const d = mkdtempSync(join(tmpdir(), 'maths-gitleaks-'));
       try {
         for (const [chemin, contenu] of Object.entries(fichiers)) {
@@ -182,11 +205,21 @@ describe('gitleaks : faux positifs des tests ignorés par un marqueur, jamais pa
           '--report-format', 'json', '--report-path', rapport], { encoding: 'utf8' });
         const trouves = JSON.parse(readFileSync(rapport, 'utf8'));
         rmSync(rapport, { force: true });
-        return trouves.map((t) => `${relative(d, resolve(d, t.File))} ${t.Secret}`).sort();
+        return trouves.map((t) => ({ ...t, File: relative(d, resolve(d, t.File)) }));
       } finally {
         rmSync(d, { recursive: true, force: true });
       }
     }
+    const analyser = (fichiers) => detecter(fichiers).map((t) => `${t.File} ${t.Secret}`).sort();
+
+    it('jeton au format précis dans un test, même marqué : signalé par sa propre règle (exception limitée à generic-api-key)', () => {
+      const fichiers = Object.fromEntries(FORMATS_JETONS.map(({ regle }) => [
+        `server/test/${regle}.test.js`,
+        `const marquee = '${MARQUEUR}abc';\nconst jeton = ${JSON.stringify(jetonFictif(regle))};\n`,
+      ]));
+      const regles = detecter(fichiers).map((t) => `${t.File} ${t.RuleID}`).sort();
+      expect(regles).toEqual(FORMATS_JETONS.map(({ regle }) => `server/test/${regle}.test.js ${regle}`).sort());
+    }, DELAI_GITLEAKS_MS);
 
     it('valeur marquée ignorée dans les tests seulement ; toute autre valeur signalée', () => {
       const marquee = `${MARQUEUR}123`;
