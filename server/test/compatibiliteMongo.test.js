@@ -1,12 +1,13 @@
 // Opérateurs MongoDB admis : le code serveur ne doit employer que des opérateurs exécutés pour de vrai sur MongoDB
 // 4.4.29 (seule version du dépôt) : tout nouvel opérateur fait échouer ce test tant qu'il n'a pas reçu un exemple
 // exécutable dans test/operateursMongo.js (EXEMPLES_OPERATEURS), exécuté sur une vraie base par
-// test/mongo.integration.test.js (image des tests : mongo et mongo-compat de docker-compose.test.yml).
+// test/mongo.integration.test.js (image des tests : service mongo de docker-compose.test.yml).
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { EXEMPLES_OPERATEURS, OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES } from './operateursMongo.js';
+import { fichiersDuDepot } from './referencesMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -53,6 +54,57 @@ describe('Opérateurs MongoDB vérifiés sur MongoDB 4.4.29', () => {
   it('la liste ne garde aucun opérateur qui n’est plus employé', () => {
     const employes = new Set(sources.flatMap((f) => operateursEmployes(readFileSync(f, 'utf8'))));
     expect(OPERATEURS_ADMIS.filter((op) => !employes.has(op))).toEqual([]);
+  });
+});
+
+// Story #225 : plus de liste tenue à la main des opérateurs des versions récentes. La liste fermée OPERATEURS_ADMIS (chaque
+// opérateur exécuté sur MongoDB 4.4.29) s'applique à TOUT le JavaScript du dépôt (code, tests, scripts, e2e) : un
+// opérateur nouveau, quelle que soit la version de MongoDB qui l'a introduit, fait échouer ce test tant qu'il n'a
+// pas d'exemple exécuté. Seules exceptions : clés « $… » qui ne sont pas des opérateurs MongoDB.
+export const CLES_DOLLAR_NON_OPERATEURS = {
+  $date: 'Extended JSON des journaux de mongod (server/test/preuveMongo44.test.js)',
+  $HOME: 'variable shell citée dans un texte attendu (server/test/scripts.test.js)',
+};
+
+const estJavaScript = (f) => /\.(?:m?js|jsx)$/.test(f);
+
+/** Opérateurs de chaque fichier JavaScript du dépôt hors liste fermée : « fichier : $op ». */
+export function operateursHorsListe(fichiers, lire) {
+  const admis = new Set([...OPERATEURS_ADMIS, ...Object.keys(CLES_DOLLAR_NON_OPERATEURS)]);
+  return fichiers.filter(estJavaScript).flatMap((f) => [...new Set(operateursEmployes(lire(f)))].filter((op) => !admis.has(op)).map((op) => `${f} : ${op}`));
+}
+
+describe('Opérateurs MongoDB : liste fermée sur tout le JavaScript du dépôt (story #225)', () => {
+  const fichiers = fichiersDuDepot();
+  const lire = (f) => readFileSync(join(racine, f), 'utf8');
+
+  it('signale tout opérateur sans exemple exécuté, quelle que soit sa version (aucune liste de versions à tenir)', () => {
+    const contenus = {
+      'a.js': `db.c.aggregate([{ ${'$'}setWindowFields: {} }, { ${'$'}set: { a: { ${'$'}max: [1, 2] } } }]);`,
+      'b.mjs': `x = { ${'$'}operateurDeDemain: 1, ${'$'}date: '2026' };`,
+      'c.md': `{ ${'$'}dateAdd: 1 }`, // prose : jamais exécutée
+    };
+    expect(operateursHorsListe(Object.keys(contenus), (f) => contenus[f])).toEqual(['a.js : $setWindowFields', 'b.mjs : $operateurDeDemain']);
+  });
+
+  it('parcourt le code serveur, partagé, e2e, les tests et les scripts', () => {
+    for (const f of ['server/src/progression.js', 'partage/niveaux.js', 'server/e2e/apiE2e.js', 'server/test/mongo.integration.test.js', 'scripts/repeter-deploiement.mjs']) {
+      expect(fichiers, f).toContain(f);
+    }
+  });
+
+  it('aucun opérateur hors OPERATEURS_ADMIS dans tout le JavaScript du dépôt', () => {
+    const hors = operateursHorsListe(fichiers, lire);
+    expect(hors, 'opérateur sans exemple exécuté sur MongoDB 4.4 : l’ajouter à EXEMPLES_OPERATEURS (test/operateursMongo.js)').toEqual([]);
+  });
+
+  it('chaque exception est encore employée (aucune exception périmée)', () => {
+    const employes = new Set(fichiers.filter(estJavaScript).flatMap((f) => operateursEmployes(lire(f))));
+    for (const cle of Object.keys(CLES_DOLLAR_NON_OPERATEURS)) expect(employes.has(cle), cle).toBe(true);
+  });
+
+  it('plus de liste d’opérateurs 5.0+ tenue à la main', () => {
+    expect(lire('server/test/referencesMongo.js')).not.toMatch(/OPERATEURS_MONGO_5|setWindowFields/);
   });
 });
 

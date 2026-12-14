@@ -1,7 +1,9 @@
 // Une seule version MongoDB dans tout le dépôt : 4.4.29 (FROM de mongo/Dockerfile). Détecteur des références
 // interdites (test : referencesMongo.test.js) : image mongo d'un autre tag, shell moderne, Stable API, version
-// MongoDB autre que 4.4.29 (en prose, « 4 » et « 4.4 » désignent la même version : préfixes admis), opérateurs et
-// fonctionnalités réservés à MongoDB 5.0 et plus (OPERATEURS_MONGO_5, collections time series… : story #216).
+// MongoDB autre que 4.4.29 (en prose, « 4 » et « 4.4 » désignent la même version : préfixes admis), fonctionnalités
+// réservées à MongoDB 5.0 et plus (collections time series, index cluster… : story #216). Les opérateurs ne sont plus
+// cherchés ici par une liste tenue à la main (story #225) : tout le JavaScript du dépôt est limité à la liste fermée
+// OPERATEURS_ADMIS, dont chaque opérateur est exécuté sur MongoDB 4.4.29 (compatibiliteMongo.test.js).
 // Ce fichier et son test (qui citent les motifs interdits) sont les seuls exclus de la recherche.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -12,23 +14,6 @@ export const VERSION_MONGO = '4.4.29';
 export const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const FICHIERS_EXCLUS = ['server/test/referencesMongo.js', 'server/test/referencesMongo.test.js'];
 const DOSSIERS_IGNORES = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'test-results', 'playwright-report', 'blob-report', '.vite']);
-
-// Opérateurs et étapes apparus avec MongoDB 5.0 ou plus : absents de 4.4, ils ne lèveraient une erreur qu'à
-// l'exécution contre la vraie base (story #216). Recherchés comme « $nom » suivi d'une frontière de mot.
-export const OPERATEURS_MONGO_5 = [
-  // 5.0
-  'setWindowFields', 'dateAdd', 'dateDiff', 'dateSubtract', 'dateTrunc', 'getField', 'setField', 'unsetField',
-  'sampleRate', 'covariancePop', 'covarianceSamp', 'derivative', 'integral', 'expMovingAvg', 'rank', 'denseRank',
-  'documentNumber', 'shift',
-  // 5.1 à 5.3
-  'tsIncrement', 'tsSecond', 'densify', 'documents', 'fill', 'locf', 'linearFill', 'top', 'topN', 'bottom', 'bottomN',
-  'firstN', 'lastN', 'maxN', 'minN', 'sortArray',
-  // 6.0 et plus
-  'bitAnd', 'bitOr', 'bitXor', 'bitNot', 'median', 'percentile', 'changeStreamSplitLargeEvent', 'shardedDataDistribution',
-  'listSampledQueries', 'queryStats', 'vectorSearch', 'toHashedIndexKey', 'toUUID', 'encStrStartsWith', 'encStrEndsWith',
-  'encStrContains', 'encStrNormalizedEq', 'listClusterCatalog',
-];
-const MOTIF_OPERATEURS_5 = new RegExp(`\\$(?:${OPERATEURS_MONGO_5.join('|')})(?![\\w])`, 'g');
 
 const prefixeAdmis = (v) => VERSION_MONGO === v || VERSION_MONGO.startsWith(`${v}.`);
 
@@ -43,7 +28,6 @@ export function referencesInterdites(ligne) {
   }
   for (const m of ligne.matchAll(/mongosh/gi)) trouvees.push({ motif: 'shell mongosh (client « mongo » de MongoDB 4.4 seulement)', extrait: m[0] });
   for (const m of ligne.matchAll(/serverApi|stable[\s_-]?api/gi)) trouvees.push({ motif: 'Stable API (absente de MongoDB 4.4)', extrait: m[0] });
-  for (const m of ligne.matchAll(MOTIF_OPERATEURS_5)) trouvees.push({ motif: `opérateur ${m[0]} (MongoDB 5.0 ou plus)`, extrait: m[0] });
   // Collections time series, index cluster, pré/post-images de flux de modifications (5.0 / 5.3 / 6.0), variable $$USER_ROLES (7.0).
   for (const m of ligne.matchAll(/\btime[\s_-]?series\b|\bclusteredIndex\b|\bchangeStreamPreAndPostImages\b|\$\$USER_ROLES\b/gi)) {
     trouvees.push({ motif: 'fonctionnalité de MongoDB 5.0 ou plus', extrait: m[0] });

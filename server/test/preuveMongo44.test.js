@@ -36,8 +36,8 @@ function depotFactice() {
     'scripts/tests-conteneurs.sh',
     `#!/usr/bin/env bash
 n=$(( $(cat "$SIM_DIR/lancements" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$SIM_DIR/lancements"
-echo "=== Démarrage : mongo mongo-compat api front ==="
-echo "Services prêts : mongo mongo-compat api front"
+echo "=== Démarrage : mongo api front ==="
+echo "Services prêts : mongo api front"
 echo "=== Tests Vitest (service tests) ==="
 for _ in $(seq 100); do grep -q '^docker inspect' "$SIM_DIR/journal.log" && [ "$(grep -c '^docker inspect' "$SIM_DIR/journal.log")" -ge "$n" ] && break; /bin/sleep 0.05; done
 echo "Serveur MongoDB des tests d'intégration : \${VERSION_VITEST:-4.4.29}"
@@ -66,8 +66,8 @@ echo "forcer $*" >>"$SIM_DIR/journal.log"
 mkdir -p "$DOSSIER_PREUVES"
 {
   echo "Docker (serveur) : 29.1.0"
-  echo "=== Démarrage : mongo mongo-compat api front ==="
-  echo "--- mongod suspendu pendant l'attente (échec forcé) : docker kill --signal STOP abc ---"
+  echo "=== Démarrage : mongo api front ==="
+  echo "mongo-1  | mongod suspendu pendant l'attente (échec forcé)"
   echo "ÉCHEC : service \${SERVICE_PANNE:-mongo} (état : running, santé : unhealthy)"
   [ -z "\${DELAI_PANNE:-}" ] || echo "Délai de démarrage dépassé (300 s)"
   echo "journal de mongo"
@@ -235,5 +235,24 @@ describe(`${PREUVE} (preuve versionnée, pièce jointe de #209)`, () => {
   it('aucun dossier personnel ni identifiant de connexion dans les sorties', () => {
     expect(preuve).not.toMatch(/\/home\/[^/\s~]+\//);
     expect(preuve).not.toMatch(/:\/\/[^/\s:@]+:[^/\s@]+@/);
+  });
+});
+
+// Story #225 : le script et le cas attente-mongo rejoués avec le vrai Docker du runner à chaque passage de la CI.
+describe('Preuve MongoDB 4.4 rejouée par la CI (vrai Docker du runner)', () => {
+  const ci = readFileSync(join(racine, '.github/workflows/ci.yml'), 'utf8');
+
+  it('job preuve-mongodb-44 : script réel, fichier produit hors dépôt, artefact gardé même en échec', () => {
+    const bloc = ci.slice(ci.indexOf('\n  preuve-mongodb-44:'), ci.indexOf('\n  preuves-docker:'));
+    expect(bloc).toContain('timeout-minutes: 60');
+    expect(bloc).toContain('run: SORTIE_PREUVE="$RUNNER_TEMP/preuve-mongodb-44.md" bash scripts/preuve-mongodb-44.sh');
+    expect(bloc).toMatch(/if: always\(\)\n\s+uses: actions\/upload-artifact@v4\n\s+with:\n\s+name: preuve-mongodb-44/);
+    expect(bloc).not.toContain(PREUVE); // la preuve versionnée reste celle du poste WSL2
+  });
+
+  it('job echecs-forces : attente-mongo fait partie des cas par défaut et de la relecture --verifier', () => {
+    const script = readFileSync(join(racine, 'scripts/forcer-echecs-conteneurs.sh'), 'utf8');
+    expect(script).toMatch(/^CAS_CONNUS=\(arret-mongo sante-mongo build-api attente-mongo\)$/m);
+    expect(ci).toContain('DOSSIER_PREUVES="$RUNNER_TEMP/preuves-echecs" bash scripts/forcer-echecs-conteneurs.sh\n');
   });
 });

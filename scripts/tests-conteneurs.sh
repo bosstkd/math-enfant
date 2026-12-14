@@ -5,7 +5,7 @@
 #   npm run test:docker              → nettoyer (down -v) avant, construire, up --build --wait, run du service tests ;
 #                                      nettoyage final par trap EXIT, qui conserve le code de sortie d'origine
 #   npm run test:docker:construire   → images construites une à une : « Échec de construction de l'image <service> »
-#   npm run test:docker:demarrer     → up --build --wait de mongo, mongo-compat, api, front (sains) en
+#   npm run test:docker:demarrer     → up --build --wait de mongo, api, front (sains) en
 #                                      DELAI_DEMARRAGE secondes au plus (défaut 300) ; sinon diagnostic (service + logs)
 #   npm run test:docker:tester       → toute la suite Vitest (run du service « tests ») ; code ≠ 0 si un test échoue,
 #                                      avec diagnostic (service arrêté ou non sain nommé, sinon « tests »)
@@ -24,10 +24,10 @@ FICHIER=docker-compose.test.yml
 PROJET=lmej-test
 COMPOSE=(docker compose -p "$PROJET" -f "$FICHIER")
 # Images téléchargées (image:) puis construites (build:) ; testé contre docker-compose.test.yml.
-IMAGES_TELECHARGEES=(mongo mongo-compat)
+IMAGES_TELECHARGEES=(mongo)
 IMAGES_CONSTRUITES=(api front tests)
 # Services à démarrer et attendre (healthcheck) avant les tests.
-SERVICES_DEMARRES=(mongo mongo-compat api front)
+SERVICES_DEMARRES=(mongo api front)
 # Limite de temps du démarrage (secondes), appliquée par le script lui-même : l’option « wait-timeout » de up est absente des
 # anciennes versions de Compose, et un service bloqué en « starting » attendrait sinon la limite du job CI.
 DELAI_DEMARRAGE=${DELAI_DEMARRAGE:-300}

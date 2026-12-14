@@ -99,6 +99,23 @@ jobs:
           name: preuves-echecs-forces
           path: ${{ runner.temp }}/preuves-echecs
 
+  # Preuve MongoDB 4.4 rejouée avec le vrai Docker du runner (story #225) : scripts/preuve-mongodb-44.sh et le cas
+  # attente-mongo testés pour de vrai à chaque passage. Fichier produit gardé en artefact « preuve-mongodb-44 » ; il
+  # ne remplace pas la preuve du poste WSL2 du décideur (docs/preuves/mongodb-44-wsl2.md, « EN ATTENTE »).
+  preuve-mongodb-44:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Preuve MongoDB 4.4 sur le runner
+        run: SORTIE_PREUVE="$RUNNER_TEMP/preuve-mongodb-44.md" bash scripts/preuve-mongodb-44.sh
+      - name: Preuve (fichier produit)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preuve-mongodb-44
+          path: ${{ runner.temp }}/preuve-mongodb-44.md
+
   # Preuves réelles de la commande unique : clone neuf sous ~ (sans .env), deux lancements consécutifs, puis un
   # troisième avec un MongoDB local publié sur 27017 ; chacun doit donner le code 0 et ne laisser aucun conteneur
   # ni volume du projet lmej-test. Sorties, restes et environnement gardés en artefact « preuves-docker ».

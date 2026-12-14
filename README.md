@@ -115,7 +115,7 @@ exécutée telle quelle par la CI et par `./devpilot-verify.sh` si Docker est di
 Lire un message d'échec : chercher la ligne qui commence par `ÉCHEC :` (sortie d'erreur) ; en CI, elle apparaît
 aussi en annotation `::error::` du job `tests`.
 
-- `ÉCHEC : service <nom> (état, code, santé)` : le service nommé (`mongo`, `mongo-compat`, `api`, `front`, `tests`)
+- `ÉCHEC : service <nom> (état, code, santé)` : le service nommé (`mongo`, `api`, `front`, `tests`)
   ne démarre pas ou s'est arrêté ; suivent l'état des conteneurs (`docker compose -p lmej-test ps`) et les 50
   dernières lignes de logs de ce service, affichés avant tout nettoyage.
 - `ÉCHEC : service <nom> (construction de l'image…)` : l'image de ce service ne se construit pas.

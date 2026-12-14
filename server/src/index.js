@@ -4,6 +4,7 @@ import { configurationMongo } from './configuration.js';
 import { baseJoignable, connecter } from './db.js';
 import { creerDepotMongo } from './progression.js';
 import { connecterSansLimite } from './reconnexion.js';
+import { controleVersionServeur } from './versionServeur.js';
 
 const port = Number(process.env.PORT) || 3000;
 const { uri: mongoUri, authentification, partiel, refus } = configurationMongo({
@@ -33,6 +34,14 @@ async function connecterBase() {
   await connecterSansLimite({
     tenter: async () => {
       const db = await connecter(mongoUri);
+      // Dette « MongoDB 4.4 en fin de vie » : refus en production, avertissement ailleurs.
+      const { version } = await db.admin().command({ buildInfo: 1 });
+      const controle = controleVersionServeur(version, { MISE_EN_PRODUCTION: process.env.MISE_EN_PRODUCTION });
+      if (controle.niveau === 'refus') {
+        console.error(controle.message);
+        process.exit(1);
+      }
+      if (controle.niveau === 'avertissement') console.warn(controle.message);
       const nouveau = creerDepotMongo(db);
       await nouveau.initialiser();
       depot = nouveau;

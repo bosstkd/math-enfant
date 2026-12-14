@@ -229,7 +229,7 @@ describe('Version de MongoDB unique : 4.4.29', () => {
     const ci = parse(lire('.github/workflows/ci.yml'));
     for (const [nom, job] of Object.entries(ci.jobs)) expect(job.services, nom).toBeUndefined();
     const { services } = parse(lire('docker-compose.test.yml'));
-    for (const nom of ['mongo', 'mongo-compat']) expect(versionImage(services[nom].image), nom).toBe(versionMongoProduction());
+    expect(versionImage(services.mongo.image)).toBe(versionMongoProduction());
   });
 
   it('mongod temporaire des tests : version figée (code, server/package.json, preparer-mongodb.sh), jamais la version par défaut', async () => {
@@ -305,15 +305,10 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
   const contenu = lire('docker-compose.test.yml');
   const { services, volumes } = parse(contenu);
 
-  it('décrit les services mongo, mongo-compat, api, front et tests', () => {
-    expect(Object.keys(services).sort()).toEqual(['api', 'front', 'mongo', 'mongo-compat', 'tests']);
-  });
-
-  it('mongo-compat : même image mongo:4.4.29 (seconde base des opérateurs), healthcheck ping, exigée par les tests', () => {
-    expect(services['mongo-compat'].image).toBe(`mongo:${versionMongoProduction()}`);
-    expect(services['mongo-compat'].healthcheck.test).toEqual(['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"]);
-    expect(services.tests.environment.MONGODB_URI_TEST_COMPAT).toBe('${MONGODB_URI_TEST_COMPAT:-mongodb://mongo-compat:27017/maths-en-jouant-compat}');
-    expect(services.tests.environment.MONGO_COMPAT_OBLIGATOIRE).toBe('1');
+  it('décrit les services mongo, api, front et tests (story #225 : plus de seconde base mongo-compat)', () => {
+    expect(Object.keys(services).sort()).toEqual(['api', 'front', 'mongo', 'tests']);
+    expect(contenu).not.toMatch(/mongo-compat|MONGODB_URI_TEST_COMPAT|MONGO_COMPAT_OBLIGATOIRE/);
+    expect(lire('.env.example')).not.toMatch(/MONGODB_URI_TEST_COMPAT|MONGO_COMPAT_/);
   });
 
   it('mongo : image mongo:4.4.29 (version de production complète, jamais latest) et healthcheck ping du client mongo', () => {
@@ -329,7 +324,7 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(services[nom].healthcheck.test).toEqual(commande);
   });
 
-  it.each(['mongo', 'mongo-compat', 'api', 'front'])('healthcheck de %s : délais et essais renseignés', (nom) => {
+  it.each(['mongo', 'api', 'front'])('healthcheck de %s : délais et essais renseignés', (nom) => {
     const sante = services[nom].healthcheck;
     for (const cle of ['interval', 'timeout', 'start_period']) expect(sante[cle], cle).toMatch(/^\d+s$/);
     expect(sante.retries).toBeGreaterThanOrEqual(5);
@@ -339,10 +334,8 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(services.mongo.depends_on).toBeUndefined();
     expect(services.api.depends_on).toEqual({ mongo: { condition: 'service_healthy' } });
     expect(services.front.depends_on).toEqual({ api: { condition: 'service_healthy' } });
-    expect(services['mongo-compat'].depends_on).toBeUndefined();
     expect(services.tests.depends_on).toEqual({
       mongo: { condition: 'service_healthy' },
-      'mongo-compat': { condition: 'service_healthy' },
       api: { condition: 'service_healthy' },
       front: { condition: 'service_healthy' },
     });

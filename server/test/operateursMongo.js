@@ -1,7 +1,7 @@
 // Opérateurs MongoDB admis dans server/src et partage/ : chacun est EXÉCUTÉ sur une vraie base, dans chaque contexte
 // où le code l'emploie, avec le résultat attendu (test/mongo.integration.test.js) :
-//   - base principale (image des tests : service mongo de docker-compose.test.yml ; poste : mongod temporaire) ;
-//   - seconde base MONGODB_URI_TEST_COMPAT (service mongo-compat), toutes deux en MongoDB 4.4.29.
+//   base de test MongoDB 4.4.29 (image des tests : service mongo de docker-compose.test.yml ; poste : mongod
+//   temporaire), dans une base neuve propre à ces exemples.
 // Un opérateur n'est donc admis que s'il a un exemple ici, et cet exemple passe sur MongoDB 4.4.29, seule version du
 // dépôt (vérifié par la machine, plus par la lecture de la documentation). La liste OPERATEURS_ADMIS en est déduite.
 //

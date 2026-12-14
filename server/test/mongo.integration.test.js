@@ -17,6 +17,7 @@ import { COLLECTION_ALBUMS } from '../src/album.js';
 import { COLLECTION, COLLECTION_LIMITES, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo, etapeNiveau, niveauRetenu } from '../src/progression.js';
 import { CALCUL_JS, CALCUL_MONGO } from '../../partage/niveaux.js';
 import { LIMITES } from '../src/limiteur.js';
+import { controleVersionServeur } from '../src/versionServeur.js';
 import { OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES, verifierOperateurs } from './operateursMongo.js';
 import { COLLECTION_REGLAGES, empreinteCle } from '../src/reglages.js';
 
@@ -395,6 +396,18 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(await verifierOperateurs(db), `MongoDB ${versionTestee}`).toEqual([]);
   });
 
+  // Story #225 : rôle de l'ancien service mongo-compat (même image) repris ici : exemples rejoués dans une base neuve,
+  // sans index ni données des autres tests.
+  it('opérateurs admis : mêmes résultats dans une base neuve du même serveur', async () => {
+    const neuve = client.db(`maths-en-jouant-operateurs-${randomUUID().slice(0, 8)}`);
+    try {
+      expect(await neuve.listCollections().toArray()).toEqual([]);
+      expect(await verifierOperateurs(neuve), `MongoDB ${versionTestee}`).toEqual([]);
+    } finally {
+      await neuve.dropDatabase().catch(() => {});
+    }
+  });
+
   it('API complète branchée sur la vraie base : PUT puis GET', async () => {
     const cleNavigateur = randomBytes(32).toString('hex');
     const p = profilDepuisCle(cleNavigateur); // profil dérivé de la clé (partage/profil.js)
@@ -421,27 +434,6 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
   });
 });
 
-// Seconde base (service mongo-compat de docker-compose.test.yml, même image mongo:4.4.29) : les exemples d'opérateurs y
-// sont aussi exécutés sur une instance neuve. MONGO_COMPAT_OBLIGATOIRE=1 (image des tests) exige cette base et la
-// version de production.
-const uriCompat = process.env.MONGODB_URI_TEST_COMPAT;
-if (!uriCompat && process.env.MONGO_COMPAT_OBLIGATOIRE === '1') throw new Error('MONGODB_URI_TEST_COMPAT indispensable (MONGO_COMPAT_OBLIGATOIRE=1)');
-
-describe.skipIf(!uriCompat)('Opérateurs sur la seconde base (MONGODB_URI_TEST_COMPAT)', { timeout: 30_000 }, () => {
-  it('chaque exemple d’opérateur donne le même résultat ; même version que la production', async () => {
-    const compat = await MongoClient.connect(uriCompat, { serverSelectionTimeoutMS: 10_000 });
-    const base = compat.db(`maths-en-jouant-compat-${randomUUID().slice(0, 8)}`);
-    try {
-      const version = (await compat.db('admin').command({ buildInfo: 1 })).version;
-      if (process.env.MONGO_COMPAT_OBLIGATOIRE === '1') expect(version, 'seconde base').toBe(versionMongoProduction());
-      expect(await verifierOperateurs(base), `MongoDB ${version}`).toEqual([]);
-    } finally {
-      await base.dropDatabase().catch(() => {});
-      await compat.close();
-    }
-  });
-});
-
 describe('Disponibilité de MongoDB pour les tests d’intégration', () => {
   it('signale clairement un saut', () => {
     if (!disponible) expect(raison).not.toBe('');
@@ -458,5 +450,12 @@ describe('Disponibilité de MongoDB pour les tests d’intégration', () => {
     if (process.env.MONGO_VERSION_OBLIGATOIRE === '1') expect(versionTestee).toBe(versionMongoProduction());
     // mongod temporaire (sans MONGODB_URI_TEST) : toujours la version figée, jamais un binaire récent.
     if (!process.env.MONGODB_URI_TEST) expect(versionTestee).toBe(versionMongoProduction());
+  });
+
+  // Story #225 : garde-fou de la dette « MongoDB 4.4 en fin de vie », sur la version lue comme le fait index.js.
+  // versionTestee = buildInfo lu sur le serveur réel au chargement du fichier.
+  it.skipIf(!disponible)('serveur réel (4.4) : API refusée avec MISE_EN_PRODUCTION=1, avertissement sinon', () => {
+    expect(controleVersionServeur(versionTestee, { MISE_EN_PRODUCTION: '1' }).niveau).toBe('refus');
+    expect(controleVersionServeur(versionTestee, {}).niveau).toBe('avertissement');
   });
 });

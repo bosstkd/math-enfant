@@ -1,7 +1,7 @@
-// Contrôle de santé du service « mongo-compat » (docker-compose.test.yml, image mongo:4.4.29) EXÉCUTÉ pour de vrai,
+// Contrôle de santé du service « mongo » (docker-compose.test.yml, image mongo:4.4.29) EXÉCUTÉ pour de vrai,
 // sans Docker : la commande du healthcheck (shell « mongo » de MongoDB 4.4) est lue dans le fichier Compose et
-// lancée contre un vrai mongod 4.4 (binaires de scripts/preparer-mongo-compat.sh, variable MONGO_COMPAT_BIN), puis
-// contre une base arrêtée. Sans ces binaires : sauté avec avertissement ; MONGO_COMPAT_SANTE_OBLIGATOIRE=1 → échec.
+// lancée contre un vrai mongod 4.4 (binaires de scripts/preparer-mongo-binaires.sh, variable MONGO_BINAIRES), puis
+// contre une base arrêtée. Sans ces binaires : sauté avec avertissement ; MONGO_SANTE_OBLIGATOIRE=1 → échec.
 // Seule adaptation : « --port » ajouté (dans le conteneur, le shell vise le port par défaut 27017 du même conteneur).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,10 +13,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const service = parse(readFileSync(join(racine, 'docker-compose.test.yml'), 'utf8')).services['mongo-compat'];
-const bin = process.env.MONGO_COMPAT_BIN;
+const service = parse(readFileSync(join(racine, 'docker-compose.test.yml'), 'utf8')).services.mongo;
+const bin = process.env.MONGO_BINAIRES;
 const disponible = Boolean(bin) && existsSync(join(bin, 'mongo')) && existsSync(join(bin, 'mongod'));
-const obligatoire = process.env.MONGO_COMPAT_SANTE_OBLIGATOIRE === '1';
+const obligatoire = process.env.MONGO_SANTE_OBLIGATOIRE === '1';
 
 /** Durée Compose (« 5s », « 1m30s ») en millisecondes. */
 export function dureeCompose(texte) {
@@ -47,7 +47,7 @@ const ouvert = (port) =>
     prise.once('error', () => resoudre(false));
   });
 
-describe('commande du contrôle de santé de mongo-compat (lecture)', () => {
+describe('commande du contrôle de santé de mongo (lecture)', () => {
   it('image mongo:4.4.29, client « mongo », délais lisibles', () => {
     expect(service.image).toBe('mongo:4.4.29');
     const [programme, ...args] = commandeSante(service.healthcheck.test);
@@ -59,15 +59,15 @@ describe('commande du contrôle de santé de mongo-compat (lecture)', () => {
   });
 
   it.skipIf(disponible || obligatoire)('binaires MongoDB 4.4 absents : exécution réelle sautée (avertissement)', () => {
-    console.warn('AVERTISSEMENT : MONGO_COMPAT_BIN absent (scripts/preparer-mongo-compat.sh) : contrôle de santé de mongo-compat non exécuté ici.');
+    console.warn('AVERTISSEMENT : MONGO_BINAIRES absent (scripts/preparer-mongo-binaires.sh) : contrôle de santé de mongo non exécuté ici.');
   });
 
-  it.runIf(!disponible && obligatoire)('MONGO_COMPAT_SANTE_OBLIGATOIRE=1 : binaires MongoDB 4.4 exigés', () => {
-    expect.fail(`MONGO_COMPAT_BIN (${bin ?? 'absent'}) ne contient pas mongo et mongod : lancer scripts/preparer-mongo-compat.sh`);
+  it.runIf(!disponible && obligatoire)('MONGO_SANTE_OBLIGATOIRE=1 : binaires MongoDB 4.4 exigés', () => {
+    expect.fail(`MONGO_BINAIRES (${bin ?? 'absent'}) ne contient pas mongo et mongod : lancer scripts/preparer-mongo-binaires.sh`);
   });
 });
 
-describe.skipIf(!disponible)('contrôle de santé de mongo-compat exécuté contre un vrai mongod 4.4', () => {
+describe.skipIf(!disponible)('contrôle de santé de mongo exécuté contre un vrai mongod 4.4', () => {
   let mongod;
   let port;
   let dossier;
@@ -80,7 +80,7 @@ describe.skipIf(!disponible)('contrôle de santé de mongo-compat exécuté cont
   };
 
   beforeAll(async () => {
-    dossier = mkdtempSync(join(tmpdir(), 'mongo-compat-'));
+    dossier = mkdtempSync(join(tmpdir(), 'mongo-sante-'));
     port = await portLibre();
     mongod = spawn(join(bin, 'mongod'), ['--dbpath', dossier, '--port', String(port), '--bind_ip', '127.0.0.1'], { stdio: 'ignore' });
     const fin = Date.now() + 30_000;

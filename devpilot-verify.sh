@@ -16,17 +16,17 @@ else
   echo "AVERTISSEMENT : libssl1.1 impossible à préparer ici : sans base fournie (MONGODB_URI_TEST, MONGODB_URI_E2E vers un conteneur mongo:4.4.29), les tests MongoDB échoueront avec la marche à suivre." >&2
 fi
 
-echo "=== server : MongoDB 4.4.29 du service mongo-compat (contrôle de santé exécuté sans Docker) ==="
+echo "=== server : MongoDB 4.4.29 du service mongo (contrôle de santé exécuté sans Docker) ==="
 # Client « mongo » + mongod 4.4.29 (archive officielle ubuntu2004 = base de l'image mongo:4.4.29, en cache utilisateur) :
-# server/test/santeMongoCompat.integration.test.js exécute la commande du healthcheck de docker-compose.test.yml
-# contre un vrai mongod 4.4. Impossible ici : test sauté avec avertissement ; MONGO_COMPAT_SANTE_OBLIGATOIRE=1 → échec.
-if exports=$(./scripts/preparer-mongo-compat.sh); then
+# server/test/santeMongo.integration.test.js exécute la commande du healthcheck de docker-compose.test.yml
+# contre un vrai mongod 4.4. Impossible ici : test sauté avec avertissement ; MONGO_SANTE_OBLIGATOIRE=1 → échec.
+if exports=$(./scripts/preparer-mongo-binaires.sh); then
   eval "$exports"
-elif [ "${MONGO_COMPAT_SANTE_OBLIGATOIRE:-0}" = 1 ]; then
-  echo "ÉCHEC : MongoDB 4.4 impossible à préparer et MONGO_COMPAT_SANTE_OBLIGATOIRE=1" >&2
+elif [ "${MONGO_SANTE_OBLIGATOIRE:-0}" = 1 ]; then
+  echo "ÉCHEC : MongoDB 4.4 impossible à préparer et MONGO_SANTE_OBLIGATOIRE=1" >&2
   exit 1
 else
-  echo "AVERTISSEMENT : MongoDB 4.4 impossible à préparer ici, contrôle de santé de mongo-compat non exécuté (vérifié par la CI)." >&2
+  echo "AVERTISSEMENT : MongoDB 4.4 impossible à préparer ici, contrôle de santé de mongo non exécuté (vérifié par la CI)." >&2
 fi
 
 for module in server client; do
