@@ -8,6 +8,7 @@ import config, {
   DELAI_ATTENTE_MS,
   DELAI_TEST_MS,
   NAVIGATEURS,
+  cibleE2e,
   commandeServeur,
   facteurDelais,
   navigateursChoisis,
@@ -81,6 +82,19 @@ describe('playwright.config.js : trois moteurs', () => {
     // devpilot-verify.sh vient de construire client/dist avec le préfixe de test : il le réutilise.
     expect(verif).toMatch(/BASE_HREF=\/test\/les-maths-en-jouant\/ npm run build/);
     expect(verif).toContain('E2E_BUILD_FAIT=1');
+  });
+
+  it('E2E_URL : interface déjà démarrée (services Docker relayés) → aucun serveur lancé, adresse validée', () => {
+    expect(cibleE2e('http://127.0.0.1:8090/test/les-maths-en-jouant/', undefined)).toEqual({
+      baseURL: 'http://127.0.0.1:8090/test/les-maths-en-jouant/',
+      webServer: undefined,
+    });
+    const locale = cibleE2e(undefined, '1');
+    expect(locale.baseURL).toBe('http://127.0.0.1:4173/test/les-maths-en-jouant/');
+    expect(locale.webServer).toMatchObject({ command: commandeServeur('1'), url: locale.baseURL, reuseExistingServer: false });
+    expect(cibleE2e('', undefined).webServer.command).toBe(commandeServeur(undefined));
+    for (const v of ['127.0.0.1:8090/', 'http://hote/sans-barre', 'ftp://hote/']) expect(() => cibleE2e(v), v).toThrow(/E2E_URL/);
+    expect(config.webServer).toBeDefined(); // E2E_URL vide pendant les tests unitaires
   });
 
   it('la CI teste les trois moteurs en parallèle : un job par navigateur (durée ≈ celle du plus lent)', () => {

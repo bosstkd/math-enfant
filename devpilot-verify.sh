@@ -61,7 +61,7 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
 echo "=== shellcheck des scripts de démarrage DevPilot ==="
 # Même contrôle que le job CI « compose-devpilot ». shellcheck du PATH, sinon ~/.cache/maths-en-jouant/shellcheck ;
 # absent : avertissement (vérifié par la CI) ; SHELLCHECK_OBLIGATOIRE=1 → échec.
-scripts_shellcheck=(scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh)
+scripts_shellcheck=(scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh)
 shellcheck_bin=$(command -v shellcheck || true)
 [ -n "$shellcheck_bin" ] || [ ! -x "$HOME/.cache/maths-en-jouant/shellcheck" ] || shellcheck_bin=$HOME/.cache/maths-en-jouant/shellcheck
 if [ -n "$shellcheck_bin" ]; then

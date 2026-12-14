@@ -512,11 +512,11 @@ esac`;
     expect(sim.appels()).toEqual([]);
   });
 
-  it('exécuté par la CI après la vérification, avec shellcheck des deux scripts', () => {
+  it('exécuté par la CI après la vérification, avec shellcheck des scripts de démarrage (preuve WSL2 comprise)', () => {
     const job = parse(lire('.github/workflows/ci.yml')).jobs['compose-devpilot'];
     const etapes = job.steps.map((e) => e.run).filter(Boolean);
     expect(etapes).toEqual([
-      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh',
+      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh',
       'bash scripts/verifier-compose-devpilot.sh',
       'bash scripts/forcer-panne-mongo-devpilot.sh',
     ]);

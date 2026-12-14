@@ -68,6 +68,28 @@ export function commandeServeur(buildFait) {
   return buildFait === '1' ? servir : `npx vite build && ${servir}`;
 }
 
+// E2E_URL : adresse (sous le préfixe, terminée par « / ») d'une interface DÉJÀ démarrée, par exemple les services
+// Docker relayés par scripts/relais-prefixe.mjs (scripts/preuve-wsl2-redeploiement.sh) : aucun serveur n'est lancé.
+// Vide : interface construite puis servie par « vite preview » sur 127.0.0.1:4173.
+export function cibleE2e(url, buildFait) {
+  if (url) {
+    if (!/^https?:\/\/[^/\s]+\/(\S*\/)?$/.test(url)) throw new Error(`E2E_URL : adresse http(s) terminée par « / » attendue (${url})`);
+    return { baseURL: url, webServer: undefined };
+  }
+  const locale = `http://127.0.0.1:${PORT}${BASE}`;
+  return {
+    baseURL: locale,
+    webServer: {
+      command: commandeServeur(buildFait),
+      env: { BASE_HREF: BASE },
+      url: locale,
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+  };
+}
+const cible = cibleE2e(process.env.E2E_URL, process.env.E2E_BUILD_FAIT);
+
 export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.js',
@@ -83,17 +105,11 @@ export default defineConfig({
   reporter: 'list',
   outputDir: './test-results',
   use: {
-    baseURL: `http://127.0.0.1:${PORT}${BASE}`,
+    baseURL: cible.baseURL,
   },
   projects: navigateursChoisis(process.env.E2E_NAVIGATEURS).map((nom) => ({
     name: nom,
     use: { ...NAVIGATEURS[nom] },
   })),
-  webServer: {
-    command: commandeServeur(process.env.E2E_BUILD_FAIT),
-    env: { BASE_HREF: BASE },
-    url: `http://127.0.0.1:${PORT}${BASE}`,
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  webServer: cible.webServer,
 });

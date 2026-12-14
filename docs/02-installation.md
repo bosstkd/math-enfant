@@ -252,7 +252,19 @@ Une fois les services sains, il vérifie de l'intérieur du réseau Compose (auc
 
 Panne forcée (vrai Docker) : `./scripts/forcer-panne-mongo-devpilot.sh [panne|delai|tous]` construit les images, puis lance le script avec un fichier Compose de surcharge qui rend faux le healthcheck de `mongo` : cas `panne` (`["CMD", "false"]`, `unhealthy` en quelques secondes) et cas `delai` (contrôle qui ne conclut jamais, `DELAI_SANTE` de 20 s, `DELAI_CAS_DELAI` pour le changer). Il exige un code non nul, une durée d'au plus `DELAI_SANTE` + 10 s, « Le service mongo n'est pas en bonne santé » et les journaux de `mongo`, aucun conteneur restant (`docker ps -a --filter label=com.docker.compose.project=les-maths-en-jouant`) et aucun processus `docker compose` (`pgrep`). Code 3 si Docker ou `pgrep` est indisponible.
 
-La CI l'exécute à chaque envoi (job `compose-devpilot` : `shellcheck` des deux scripts, vérification complète, puis panne forcée), et `devpilot-verify.sh` lance `shellcheck` (s'il est installé) puis la vérification dès que Docker est utilisable (`scripts/etat-docker.sh` : `pret`) ; sinon il affiche la cause et répète le redéploiement sans Docker (`DOCKER_VERIFICATION=0` : étape Docker désactivée, répétition faite ; `DOCKER_OBLIGATOIRE=1` : échec si Docker est inutilisable). Nécessite Docker Compose v2 (toute version). Le diagnostic d'origine sous WSL2 (versions de Docker, texte exact de l'erreur) est consigné dans [diagnostic-wsl2.md](diagnostic-wsl2.md).
+La CI l'exécute à chaque envoi (job `compose-devpilot` : `shellcheck` des scripts de démarrage, vérification complète, puis panne forcée), et `devpilot-verify.sh` lance `shellcheck` (s'il est installé) puis la vérification dès que Docker est utilisable (`scripts/etat-docker.sh` : `pret`) ; sinon il affiche la cause et répète le redéploiement sans Docker (`DOCKER_VERIFICATION=0` : étape Docker désactivée, répétition faite ; `DOCKER_OBLIGATOIRE=1` : échec si Docker est inutilisable). Nécessite Docker Compose v2 (toute version). Le diagnostic d'origine sous WSL2 (versions de Docker, texte exact de l'erreur) est consigné dans [diagnostic-wsl2.md](diagnostic-wsl2.md).
+
+### Preuve sur le poste WSL2 (« Tester l'application »)
+
+Sur le poste du décideur (WSL2, dépôt sous `~/`, Docker Desktop avec intégration WSL, Node.js 22, `curl`) :
+
+```bash
+./scripts/preuve-wsl2-redeploiement.sh
+```
+
+Le script clone le dernier commit sous `~/` avec `core.autocrlf=true` et sans `.env`, lance deux fois « Tester l'application » (`docker compose -p les-maths-en-jouant -f docker-compose.devpilot.yml up -d --build`, sans arrêt entre les deux), attend les trois services `healthy` (`mongo`, `api`, `web`), mesure la durée, relève `docker compose -p les-maths-en-jouant ps` et le code HTTP de l'accueil par `curl`. Le port 8080 de `web` est publié sur `127.0.0.1:8090` par une surcharge temporaire (hors dépôt) et `scripts/relais-prefixe.mjs` sert l'application sous `http://127.0.0.1:8091/test/les-maths-en-jouant/` en retirant le préfixe, comme le proxy DevPilot. Il lance ensuite les tests e2e Playwright contre ces services (`E2E_URL`, Chromium par défaut, `E2E_NAVIGATEURS` pour d'autres), arrête les services, joue la panne simulée de `mongo` (`scripts/forcer-panne-mongo-devpilot.sh panne`) puis relève `docker ps -a`. Il écrit enfin [preuves/wsl2-redeploiement.md](preuves/wsl2-redeploiement.md) (tableau des critères, sorties brutes, dossier personnel remplacé par `~`, refusé si le mot de passe MongoDB y apparaît) : il ne reste qu'à versionner ce fichier.
+
+Variables : `SORTIE_PREUVE` (fichier écrit), `DOSSIER_CLONE` (défaut `$HOME`), `PORT_WEB_PREUVE` (8090), `PORT_RELAIS_PREUVE` (8091), `DELAI_SANTE` (120 s), `E2E_NAVIGATEURS` (`chromium`). Codes : 0 tous critères conformes, 1 au moins un non conforme, 2 `DELAI_SANTE` invalide, 3 Docker inutilisable (rien n'est écrit).
 
 ## Sauvegarde
 
