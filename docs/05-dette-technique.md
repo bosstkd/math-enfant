@@ -6,6 +6,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | --- | --- | --- | --- |
 | Ouverte | MongoDB 4.4 en fin de vie, sans correctif de sécurité : montée de version obligatoire avant toute mise en production | Story #215 | Avant toute mise en production |
 | Ouverte | Service `mongo-compat` redondant | Story #215 | À la prochaine montée de version de MongoDB |
+| Ouverte | Preuve MongoDB 4.4 du poste WSL2 non produite | Story #218 | Avant de clore #209 |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -20,3 +21,9 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Constat** : `docker-compose.test.yml` garde le service `mongo-compat`, autrefois chargé de vérifier les opérateurs MongoDB dans une seconde version. Il utilise désormais la même image `mongo:4.4.29` que `mongo` : il ne sert plus qu'à exécuter les exemples d'opérateurs sur une instance neuve.
 - **Risque** : un conteneur de plus à démarrer à chaque lancement de la suite conteneurisée, sans gain de couverture de version.
 - **Fermeture** : à la montée de version de MongoDB, lui rendre son rôle (ancienne et nouvelle version vérifiées ensemble), ou le retirer avec `MONGODB_URI_TEST_COMPAT`, `MONGO_COMPAT_OBLIGATOIRE` et `scripts/preparer-mongo-compat.sh`.
+
+## Preuve MongoDB 4.4 du poste WSL2 non produite
+
+- **Constat** : `scripts/preuve-mongodb-44.sh` et le cas `attente-mongo` de `scripts/forcer-echecs-conteneurs.sh` ne sont testés qu'avec un `docker` simulé ; `docs/preuves/mongodb-44-wsl2.md` est « EN ATTENTE ». Le cas `attente-mongo` suppose que `mongod` suspendu (SIGSTOP) fasse échouer le contrôle de santé jusqu'à `unhealthy` et que `docker compose up --wait` s'arrête alors ; il espace le contrôle de santé de `mongo` dans sa copie (30 s, 3 essais) pour suspendre `mongod` avant le premier contrôle.
+- **Risque** : un comportement de Docker Desktop différent (état, délai) ne serait découvert qu'au lancement sur le poste.
+- **Fermeture** : lancer `./scripts/preuve-mongodb-44.sh` sur le poste WSL2 du décideur et versionner le fichier au statut CONFORME (sinon corriger le critère signalé).

@@ -536,7 +536,7 @@ esac`;
     const job = parse(lire('.github/workflows/ci.yml')).jobs['compose-devpilot'];
     const etapes = job.steps.map((e) => e.run).filter(Boolean);
     expect(etapes).toEqual([
-      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh',
+      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh',
       'bash scripts/verifier-compose-devpilot.sh',
       'bash scripts/forcer-panne-mongo-devpilot.sh',
     ]);
@@ -1200,11 +1200,19 @@ service="\${@: -1}"
 # Copie cassée volontairement (scripts/forcer-echecs-conteneurs.sh) : build du serveur, healthcheck de mongo.
 build_casse() { grep -q '^RUN .*exit 1' server/Dockerfile 2>/dev/null; }
 sante_cassee() { grep -q 'test: \\["CMD", "false"\\]' docker-compose.test.yml 2>/dev/null; }
+# attente-mongo : mongod suspendu (« docker kill --signal STOP ») pendant « up --wait » → up en échec, mongo unhealthy.
+attente_cassee() { grep -q 'Échec forcé attente-mongo' docker-compose.test.yml 2>/dev/null; }
+suspendu() { grep -q '^docker kill --signal STOP ' "$(dirname "$0")/journal.log"; }
+[ "$1" = inspect ] && { echo true; exit 0; }
+[ "$1" = kill ] && exit 0
 [ "$1" = info ] && [ -n "\${INFO_ERREUR:-}" ] && { echo "$INFO_ERREUR" >&2; exit 1; }
 case "$etape" in
   pull) exit \${PULL_CODE:-0} ;;
   build) { [ "$service" = "\${BUILD_ECHEC:-}" ] || { [ "$service" = api ] && build_casse; }; } && { echo "erreur de build $service" >&2; exit 1; }; exit 0 ;;
-  up) [ -n "\${UP_DUREE:-}" ] && exec sleep "\$UP_DUREE"; sante_cassee && exit 1; exit \${UP_CODE:-0} ;;
+  up)
+    [ -n "\${UP_DUREE:-}" ] && exec sleep "\$UP_DUREE"; sante_cassee && exit 1
+    if attente_cassee; then for _ in $(seq 100); do suspendu && exit 1; sleep 0.1; done; fi
+    exit \${UP_CODE:-0} ;;
   run)
     echo "sortie vitest"
     [ -z "\${RUN_SORTIE:-}" ] || printf '%b\\n' "$RUN_SORTIE"
@@ -1227,11 +1235,13 @@ case "$etape" in
           v="ETAT_$(echo "$s" | tr a-z- A-Z_)"; etat="\${!v-running healthy}"
           grep -q " stop $s\$" "$(dirname "$0")/journal.log" && etat="exited"
           if sante_cassee; then case "$s" in mongo) etat="running unhealthy" ;; api|front) etat=created ;; esac; fi
+          if attente_cassee && suspendu; then case "$s" in mongo) etat="running unhealthy" ;; api|front) etat=created ;; esac; fi
           [ "$etat" = absent ] && continue
           read -r st sa <<<"$etat"; code=0; [ "$st" = exited ] && code=\${CODE_SORTIE:-1}
           objets+=("{\\"ID\\":\\"id-$s\\",\\"Name\\":\\"lmej-test-$s-1\\",\\"Labels\\":\\"note={a},b=}\\",\\"Service\\":\\"$s\\",\\"State\\":\\"$st\\",\\"Health\\":\\"\${sa:-}\\",\\"ExitCode\\":$code,\\"Publishers\\":[{\\"Service\\":\\"autre\\",\\"State\\":\\"faux\\",\\"TargetPort\\":1}]}")
         done
         if [ -n "\${PS_TABLEAU:-}" ]; then (IFS=,; echo "[\${objets[*]}]"); else for o in "\${objets[@]}"; do echo "$o"; done; fi ;;
+      *"ps -q mongo"*) echo id-mongo ;;
       *) echo "NAME STATUS" ;;
     esac ;;
   logs) echo "journal de $service"; if [ -n "\${LOGS_TEXTE:-}" ]; then echo "$LOGS_TEXTE"; fi ;;
@@ -1647,6 +1657,38 @@ describe('scripts/forcer-echecs-conteneurs.sh (échecs forcés rejoués sur une 
     const { r } = forcer(['arret-mongo']);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('KO arret-mongo : code 0');
+  });
+
+  it.skipIf(!enGit)('attente-mongo (story #218) : mongod suspendu pendant « up --wait » → unhealthy, attente arrêtée, mongo nommé, nettoyage', () => {
+    const { r, appels, preuve } = forcer(['attente-mongo']);
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    expect(r.stdout).toContain('OK attente-mongo : code 1, ÉCHEC : service mongo (état : running, santé : unhealthy)');
+    const sortie = preuve('attente-mongo');
+    expect(sortie).toContain("--- mongod suspendu pendant l'attente (échec forcé) : docker kill --signal STOP id-mongo ---");
+    expect(sortie).toContain('Échec du démarrage des conteneurs');
+    expect(sortie).toContain('Aucun conteneur ni volume du projet lmej-test.');
+    // suspendu pendant l'attente (après « up », avant tout « run » des tests), diagnostic avant le nettoyage final
+    const iUp = appels.indexOf(`${F} up --detach --build --wait mongo mongo-compat api front`);
+    const iKill = appels.indexOf('docker kill --signal STOP id-mongo');
+    expect(iUp).toBeGreaterThan(-1);
+    expect(iKill).toBeGreaterThan(iUp);
+    expect(appels.some((a) => a.includes(' run --rm -T tests'))).toBe(false);
+    expect(appels.indexOf(`${F} logs --no-color --tail=50 mongo`)).toBeLessThan(appels.lastIndexOf(`${F} down -v --remove-orphans`));
+    expect(lire('docker-compose.test.yml')).not.toContain('attente-mongo'); // dépôt intact
+  });
+
+  it('attente-mongo : seul le healthcheck de mongo est espacé dans la copie, commande du client mongo inchangée', () => {
+    const script = lire('scripts/forcer-echecs-conteneurs.sh');
+    expect(script).toMatch(/^CAS_CONNUS=\(arret-mongo sante-mongo build-api\)$/m); // --verifier inchangé
+    expect(script).toMatch(/^CAS_SUPPLEMENTAIRES=\(attente-mongo\)$/m);
+    // Transformation awk du script appliquée au vrai docker-compose.test.yml.
+    const awk = /awk '\n([\s\S]*?)\n {6}' "\$copie/.exec(script)[1];
+    const dossier = dossierTemporaire();
+    writeFileSync(join(dossier, 'prog.awk'), awk);
+    const resultat = execFileSync('awk', ['-f', join(dossier, 'prog.awk'), join(racine, 'docker-compose.test.yml')], { encoding: 'utf8' });
+    const services = parse(resultat).services;
+    expect(services.mongo.healthcheck).toMatchObject({ test: ['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"], interval: '30s', retries: 3 });
+    expect(services['mongo-compat'].healthcheck).toEqual(parse(lire('docker-compose.test.yml')).services['mongo-compat'].healthcheck);
   });
 
   it('cas inconnu refusé', () => {

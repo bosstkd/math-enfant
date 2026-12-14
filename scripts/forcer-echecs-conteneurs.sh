@@ -4,24 +4,33 @@
 #   arret-mongo   → « docker compose stop mongo » pendant les tests                      → service mongo
 #   sante-mongo   → healthcheck de mongo remplacé par une commande qui échoue toujours     → service mongo
 #   build-api     → étape « RUN exit 1 » ajoutée à server/Dockerfile (image du service api) → service api
+#   attente-mongo → (story #218, hors cas par défaut) mongod suspendu (« docker kill --signal STOP ») PENDANT
+#                   l'attente du démarrage (up --wait), avant son premier contrôle de santé : le healthcheck réel
+#                   (client « mongo » de MongoDB 4.4, commande inchangée) n'obtient plus de réponse, le conteneur
+#                   passe « unhealthy », l'attente s'arrête (code ≠ 0) et nomme mongo ; nettoyage complet ensuite.
+#                   Dans la copie seulement, le healthcheck de mongo est espacé (interval 30s, retries 3) pour que la
+#                   suspension précède à coup sûr le premier contrôle (sinon mongo serait déjà « healthy »).
 # Chaque cas tourne sur une copie neuve du dépôt (git ls-files, sans .env), jamais sur le dépôt lui-même.
 # Sorties complètes gardées en preuve dans DOSSIER_PREUVES (défaut : dossier temporaire affiché), <cas>.log.
 # Chaque sortie commence par « Docker (serveur) : <version> » (démon réel interrogé) ; à la fin, les preuves sont
 # relues par le mode --verifier, utilisable seul sur un artefact téléchargé (« preuves-echecs-forces » de la CI) :
 #   ./scripts/forcer-echecs-conteneurs.sh --verifier <dossier>   → OK/KO par cas, code 0 si les trois sont prouvés
 #   (version réelle du démon, code ≠ 0, « ÉCHEC : service <nom> » et marque propre au cas).
-# Usage : ./scripts/forcer-echecs-conteneurs.sh [cas...]   (défaut : les trois)
+# Usage : ./scripts/forcer-echecs-conteneurs.sh [cas...]   (défaut : les trois premiers ; --verifier aussi)
 # Code : 0 si chaque cas échoue comme attendu, 1 sinon. Projet Compose lmej-test : à ne pas lancer pendant un
 # « npm run test:docker ».
 set -uo pipefail
 racine=$(cd "$(dirname "$0")/.." && pwd)
 CAS_CONNUS=(arret-mongo sante-mongo build-api)
+# Cas jouables à la demande seulement (ni par défaut, ni exigés par --verifier) : scripts/preuve-mongodb-44.sh.
+CAS_SUPPLEMENTAIRES=(attente-mongo)
+MARQUE_ATTENTE='mongod suspendu pendant l'"'"'attente (échec forcé)'
 # Attente de l'étape des tests avant d'arrêter mongo (construction + démarrage compris), en secondes.
 ATTENTE_TESTS=${ATTENTE_TESTS:-1200}
 
 service_attendu() {
   case "$1" in
-    arret-mongo | sante-mongo) echo mongo ;;
+    arret-mongo | sante-mongo | attente-mongo) echo mongo ;;
     build-api) echo api ;;
   esac
 }
@@ -42,6 +51,7 @@ marque_attendue() {
     arret-mongo) echo 'stop mongo (échec forcé)' ;;
     sante-mongo) echo 'santé : unhealthy' ;;
     build-api) echo "Échec de construction de l'image api" ;;
+    attente-mongo) echo "$MARQUE_ATTENTE" ;;
   esac
 }
 
@@ -93,6 +103,20 @@ casser() {
     build-api)
       printf '\n# Échec forcé (scripts/forcer-echecs-conteneurs.sh)\nRUN echo "build du serveur volontairement cassé" && exit 1\n' >>"$copie/server/Dockerfile"
       ;;
+    attente-mongo)
+      # Healthcheck de mongo espacé dans le bloc du service mongo seulement (mongo-compat intact), commande gardée.
+      awk '
+        /^  [a-z-]+:$/ { dans = ($0 == "  mongo:") }
+        dans && /^      interval: / { print "      interval: 30s"; next }
+        dans && /^      retries: / { print "      retries: 3"; next }
+        { print }
+        $0 == "  mongo:" { print "    # Échec forcé attente-mongo (scripts/forcer-echecs-conteneurs.sh)" }
+      ' "$copie/docker-compose.test.yml" >"$copie/docker-compose.test.yml.attente" &&
+        mv "$copie/docker-compose.test.yml.attente" "$copie/docker-compose.test.yml"
+      grep -q 'Échec forcé attente-mongo' "$copie/docker-compose.test.yml" &&
+        grep -q '"mongo", "--quiet"' "$copie/docker-compose.test.yml" &&
+        grep -q '^      interval: 30s$' "$copie/docker-compose.test.yml"
+      ;;
     arret-mongo) return 0 ;;
   esac
 }
@@ -117,13 +141,34 @@ lancer() {
       (cd "$copie" && docker compose -p lmej-test -f docker-compose.test.yml stop mongo) >>"$sortie" 2>&1
     fi
   fi
+  if [ "$cas" = attente-mongo ]; then
+    suspendre_mongo "$copie" "$sortie" "$pid"
+  fi
   wait "$pid"
+}
+
+# attente-mongo : dès que le conteneur mongo tourne (pendant « up --wait »), mongod (PID 1) est suspendu par SIGSTOP.
+# Le conteneur reste « running » mais ne répond plus : le healthcheck réel échoue jusqu'à « unhealthy ».
+suspendre_mongo() {
+  local copie=$1 sortie=$2 pid=$3 ecoule=0 id=""
+  while kill -0 "$pid" 2>/dev/null && [ "$ecoule" -lt "$ATTENTE_TESTS" ]; do
+    if grep -q '^=== Démarrage' "$sortie"; then
+      id=$(cd "$copie" && docker compose -p lmej-test -f docker-compose.test.yml ps -q mongo </dev/null 2>/dev/null | head -n 1) || id=""
+      if [ -n "$id" ] && [ "$(docker inspect --format '{{.State.Running}}' "$id" 2>/dev/null)" = true ]; then
+        echo "--- $MARQUE_ATTENTE : docker kill --signal STOP $id ---" >>"$sortie"
+        docker kill --signal STOP "$id" >>"$sortie" 2>&1
+        return 0
+      fi
+    fi
+    sleep 1
+    ecoule=$((ecoule + 1))
+  done
 }
 
 cas_choisis=("$@")
 [ ${#cas_choisis[@]} -gt 0 ] || cas_choisis=("${CAS_CONNUS[@]}")
 for cas in "${cas_choisis[@]}"; do
-  [ -n "$(service_attendu "$cas")" ] || { echo "Cas inconnu : $cas (connus : ${CAS_CONNUS[*]})" >&2; exit 2; }
+  [ -n "$(service_attendu "$cas")" ] || { echo "Cas inconnu : $cas (connus : ${CAS_CONNUS[*]} ${CAS_SUPPLEMENTAIRES[*]})" >&2; exit 2; }
 done
 
 resultat=0
@@ -139,6 +184,12 @@ for cas in "${cas_choisis[@]}"; do
   echo "code de sortie : $code" >>"$sortie"
   if [ "$cas" = arret-mongo ] && ! grep -q 'stop mongo (échec forcé)' "$sortie"; then
     echo "KO $cas : étape des tests jamais atteinte (mongo non arrêté), code $code" >&2
+    resultat=1
+  elif [ "$cas" = attente-mongo ] && ! grep -qF "$MARQUE_ATTENTE" "$sortie"; then
+    echo "KO $cas : conteneur mongo jamais vu en marche pendant l'attente (non suspendu), code $code" >&2
+    resultat=1
+  elif [ "$cas" = attente-mongo ] && ! grep -qF 'ÉCHEC : service mongo (état : running, santé : unhealthy)' "$sortie"; then
+    echo "KO $cas : code $code, mongo non signalé « unhealthy » par le diagnostic" >&2
     resultat=1
   elif [ "$code" != 0 ] && grep -q "ÉCHEC : service $attendu" "$sortie"; then
     echo "OK $cas : code $code, $(grep -m1 "ÉCHEC : service $attendu" "$sortie")"

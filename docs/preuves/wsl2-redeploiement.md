@@ -37,6 +37,12 @@ démarrage, sortie des tests e2e, sortie de la panne simulée et résultat de `d
 La commande lancée par le bouton DevPilot lui-même se constate à part, après un clic sur le bouton :
 `./scripts/constater-bouton-devpilot.sh` (voir [bouton-devpilot.md](bouton-devpilot.md)).
 
+## Pièce jointe : MongoDB 4.4
+
+La preuve que MongoDB 4.4.29 démarre en bonne santé et que toute la suite de tests passe sur ce même poste (commande
+unique de test, deux lancements enchaînés, test buildInfo, mongo suspendu pendant l'attente) se produit à part avec
+`./scripts/preuve-mongodb-44.sh` : voir [mongodb-44-wsl2.md](mongodb-44-wsl2.md).
+
 ## Backlog
 
 Les éléments #201 et #203 seront marqués terminés, avec un lien vers ce fichier, quand son statut sera CONFORME.

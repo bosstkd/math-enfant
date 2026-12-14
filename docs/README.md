@@ -31,4 +31,5 @@ Le fichier `README.md` à la racine du dépôt résume le projet, son lancement 
 - [Dette technique](05-dette-technique.md) : registre des dettes ouvertes (dont MongoDB 4.4 en fin de vie).
 - [Diagnostic WSL2](diagnostic-wsl2.md) : erreur d'origine du démarrage DevPilot sous WSL2, versions de Docker et correction.
 - [Preuve WSL2](preuves/wsl2-redeploiement.md) : exécution réelle de « Tester l'application » sur le poste du décideur (statut, sorties brutes).
+- [Preuve MongoDB 4.4](preuves/mongodb-44-wsl2.md) : MongoDB 4.4.29 en bonne santé et suite de tests au vert sur le poste WSL2 (pièce jointe de la preuve WSL2).
 - [Constat du bouton DevPilot](preuves/bouton-devpilot.md) : commande Compose réellement lancée par le bouton « Tester l'application » (statut, étiquettes relevées).
