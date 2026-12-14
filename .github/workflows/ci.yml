@@ -116,6 +116,23 @@ jobs:
           name: preuve-mongodb-44
           path: ${{ runner.temp }}/preuve-mongodb-44.md
 
+  # Sonde du volume observée sur une vraie base (story #226) : volume écrit par la version 8 de MongoDB (le runner a
+  # l'AVX), puis ./scripts/demarrer-dev.sh doit s'arrêter avec le code 62 sans rien effacer et repartir après la
+  # remise à zéro affichée. Code réel de mongod 4.4.29 et sorties brutes gardés en artefact « preuve-sonde-volume ».
+  sonde-volume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Volume de la version 8 de MongoDB, sonde et démarrage réels
+        run: SORTIE_PREUVE="$RUNNER_TEMP/preuve-sonde-volume.md" bash scripts/preuve-sonde-volume.sh
+      - name: Observation (fichier produit)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preuve-sonde-volume
+          path: ${{ runner.temp }}/preuve-sonde-volume.md
+
   # Preuves réelles de la commande unique : clone neuf sous ~ (sans .env), deux lancements consécutifs, puis un
   # troisième avec un MongoDB local publié sur 27017 ; chacun doit donner le code 0 et ne laisser aucun conteneur
   # ni volume du projet lmej-test. Sorties, restes et environnement gardés en artefact « preuves-docker ».
@@ -153,7 +170,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck des scripts de démarrage DevPilot
-        run: shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh
+        run: shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh scripts/preuve-sonde-volume.sh
       - name: Construction et démarrage de docker-compose.devpilot.yml
         run: bash scripts/verifier-compose-devpilot.sh
       - name: Panne de mongo forcée (healthcheck faux, délai dépassé)

@@ -121,12 +121,15 @@ etat_service() {
 # Attend que chaque service soit « healthy » : unhealthy, arrêté (exited/dead) ou en redémarrage → échec
 # immédiat ; up en échec → premier service non sain nommé ; délai DELAI_SANTE dépassé → idem.
 attendre_sante() {
-  local fin=$((SECONDS + DELAI_SANTE)) service etat etat_attendu tous code_up
+  local fin=$((SECONDS + DELAI_SANTE)) service etat etat_attendu tous code_up premier
   while :; do
     tous=1
-    service_attendu=
+    premier=
     etat_attendu=
     for service in "${SERVICES[@]}"; do
+      # Service attendu toujours renseigné, même pendant son interrogation (Ctrl+C à tout instant nomme le
+      # premier service non encore sain : jamais de fenêtre où il serait vide).
+      [ -n "$premier" ] || service_attendu=$service
       etat=$(etat_service "$service")
       case "$etat" in
         "healthy running") ;;
@@ -134,9 +137,10 @@ attendre_sante() {
           echec_service "$service" "santé et état : $etat" ;;
         *)
           tous=0
-          if [ -z "$service_attendu" ]; then service_attendu=$service etat_attendu=$etat; fi ;;
+          if [ -z "$premier" ]; then premier=$service etat_attendu=$etat; fi ;;
       esac
     done
+    service_attendu=$premier
     if [ "$tous" = 1 ]; then
       service_attendu=
       return 0
@@ -215,9 +219,11 @@ dans_web "${script#"$prefixe"}" >/dev/null || echec "script introuvable (${scrip
 grep -q 'id="root"' < <(dans_web /operation/addition) || echec "route de l'application non servie"
 
 echo "5/8 Configuration nginx générée, API relayée par nginx et base connectée"
-# Substitution réelle de l'image nginx : API_HOTE/API_PORT remplacés, variables nginx ($host…) intactes.
+# Substitution réelle de l'image nginx : API_HOTE/API_PORT/API_RESOLVEUR remplacés, variables nginx ($host…) intactes.
 conf=$(dc exec -T web cat /etc/nginx/conf.d/default.conf) || echec "configuration nginx absente"
-grep -q 'proxy_pass http://api:3000;' <<<"$conf" || echec "substitution nginx incorrecte (proxy_pass)"
+# shellcheck disable=SC2016 # « $relais_api » littéral : variable nginx (adresse de l'API relue par le DNS).
+grep -q 'set $relais_api http://api:3000;' <<<"$conf" || echec "substitution nginx incorrecte (proxy_pass)"
+grep -q 'resolver 127.0.0.11 valid=' <<<"$conf" || echec "substitution nginx incorrecte (resolver)"
 # shellcheck disable=SC2016 # « $host » littéral : variable nginx qui doit rester intacte.
 grep -qF 'proxy_set_header Host $host;' <<<"$conf" || echec "variables nginx remplacées à tort (\$host)"
 sante=$(dans_web /api/sante) || echec "API injoignable via nginx"

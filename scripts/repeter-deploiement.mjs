@@ -254,7 +254,10 @@ export function verifierImageWeb({ racineFinale, variables }, { baseHref, journa
   const filtre = new RegExp(variables.NGINX_ENVSUBST_FILTER ?? '.*');
   const conf = substituerModele(readFileSync(modele, 'utf8'), variables, filtre);
   if (/\$\{API_/.test(conf)) throw new Error('image web : variable API_* non substituée dans la configuration nginx');
-  if (!conf.includes(`proxy_pass http://${variables.API_HOTE}:${variables.API_PORT};`)) throw new Error('image web : relais /api/ absent');
+  if (!conf.includes(`set $relais_api http://${variables.API_HOTE}:${variables.API_PORT};`) || !conf.includes('proxy_pass $relais_api;')) {
+    throw new Error('image web : relais /api/ absent');
+  }
+  if (!conf.includes(`resolver ${variables.API_RESOLVEUR} valid=`)) throw new Error('image web : résolveur DNS du relais /api/ absent');
   if (!conf.includes('$host')) throw new Error('image web : variables nginx altérées par la substitution');
   journal(`  web : index.html et ressources sous ${baseHref}, relais /api/ → ${variables.API_HOTE}:${variables.API_PORT}`);
 }

@@ -32,24 +32,36 @@ describe('nginx.conf (modèle)', () => {
 
   it('ne fige plus api:3000 : hôte et port viennent de l’environnement', () => {
     expect(modele).not.toMatch(/api:3000/);
-    expect(modele).toMatch(/proxy_pass http:\/\/\$\{API_HOTE\}:\$\{API_PORT\};/);
+    expect(modele).toMatch(/set \$relais_api http:\/\/\$\{API_HOTE\}:\$\{API_PORT\};/);
+  });
+
+  it('adresse de l’API relue par le DNS : resolver + proxy_pass sur variable (jamais d’hôte figé au démarrage)', () => {
+    // Constaté en CI (job compose-devpilot) : après « restart api », l'API change d'adresse IP sur le réseau
+    // Compose ; un proxy_pass à hôte fixe relayait vers l'ancienne (502 « Connection refused »).
+    const actif = modele.replace(/#.*$/gm, '');
+    expect(actif).toMatch(/^\s*resolver \$\{API_RESOLVEUR\} valid=\d+s ipv6=off;$/m);
+    const proxys = [...actif.matchAll(/proxy_pass\s+([^;]+);/g)].map((m) => m[1]);
+    expect(proxys).toEqual(['$relais_api']);
   });
 
   it('le Dockerfile installe le modèle et fixe les défauts api:3000 et le filtre API_', () => {
     const dockerfile = lire('client/Dockerfile');
     expect(dockerfile).toMatch(/COPY client\/nginx\.conf \/etc\/nginx\/templates\/default\.conf\.template/);
     expect(dockerfile).not.toMatch(/conf\.d\/default\.conf\s*$/m);
-    expect(ENV_DOCKERFILE).toEqual({ API_HOTE: 'api', API_PORT: '3000', NGINX_ENVSUBST_FILTER: '^API_' });
+    expect(ENV_DOCKERFILE).toEqual({ API_HOTE: 'api', API_PORT: '3000', API_RESOLVEUR: '127.0.0.11', NGINX_ENVSUBST_FILTER: '^API_' });
   });
 
   it('substitution : port choisi relayé, variables nginx ($host…) intactes', () => {
     const filtre = new RegExp(ENV_DOCKERFILE.NGINX_ENVSUBST_FILTER);
     const env = { ...ENV_DOCKERFILE, API_PORT: '4000', host: 'piège' };
     const conf = envsubstNginx(modele, env, filtre);
-    expect(conf).toContain('proxy_pass http://api:4000;');
+    expect(conf).toContain('set $relais_api http://api:4000;');
+    expect(conf).toContain('resolver 127.0.0.11 valid=10s ipv6=off;');
+    expect(conf).toContain('proxy_pass $relais_api;');
     expect(conf).toContain('proxy_set_header Host $host;');
     expect(conf).toContain('$proxy_add_x_forwarded_for');
-    expect(envsubstNginx(modele, ENV_DOCKERFILE, filtre)).toContain('proxy_pass http://api:3000;');
+    expect(envsubstNginx(modele, ENV_DOCKERFILE, filtre)).toContain('set $relais_api http://api:3000;');
+    expect(envsubstNginx(modele, ENV_DOCKERFILE, filtre)).not.toMatch(/\$\{API_/);
   });
 });
 

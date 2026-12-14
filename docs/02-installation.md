@@ -91,11 +91,11 @@ Le script vérifie Docker (`scripts/etat-docker.sh`, code 3 sinon), construit le
 | Code de la sonde | Signification | Suite |
 | --- | --- | --- |
 | 0 | volume lisible par MongoDB 4.4.29 | démarrage normal, aucune alerte |
-| 62 (journal « featureCompatibilityVersion ») | volume créé par une version plus récente (la version 8 de MongoDB) | arrêt, code 62, message avec `docker volume rm <volume>` |
+| 62 | volume créé par une version plus récente (la version 8 de MongoDB) : décidé quel que soit le code de sortie de `mongod` si son journal cite une incompatibilité (« featureCompatibilityVersion », version de fichiers WiredTiger refusée) ou si le fichier `WiredTiger` du volume a été écrit par un moteur WiredTiger 11 ou plus | arrêt, code 62, message avec `docker volume rm <volume>` |
 | 132 (« Illegal instruction ») | le processeur ne sait pas exécuter ce `mongod` | arrêt, code 132, message |
 | autre | non concluant (base arrêtée brutalement…) | démarrage normal ; les journaux de `mongo` diront la cause |
 
-Volume absent : aucune sonde, le premier démarrage le crée. Le script n'efface jamais rien. **Remise à zéro unique** (seulement après le message du code 62 ; efface les progressions enregistrées sur ce poste, le volume `secrets-mongo` est gardé) :
+La sonde affiche toujours le code de sortie réel de `mongod` (« SONDE : code de sortie de mongod : N »). Le job CI `sonde-volume` (`scripts/preuve-sonde-volume.sh`, vrai Docker) écrit un volume avec la version 8 de MongoDB (image figée par digest), vérifie que `./scripts/demarrer-dev.sh` s'arrête avec le code 62 sans rien effacer, puis repart après `docker volume rm` ; le code réel de `mongod` et les sorties brutes sont gardés en artefact `preuve-sonde-volume`. Volume absent : aucune sonde, le premier démarrage le crée. Le script n'efface jamais rien. **Remise à zéro unique** (seulement après le message du code 62 ; efface les progressions enregistrées sur ce poste, le volume `secrets-mongo` est gardé) :
 
 ```bash
 docker compose -p <projet> -f docker-compose.yml down

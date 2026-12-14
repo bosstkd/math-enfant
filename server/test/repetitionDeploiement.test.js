@@ -126,7 +126,7 @@ describe('image web : fichiers servis et configuration nginx', () => {
 
   it('BASE_HREF transmis au build, dist copié dans nginx, relais /api/ substitué (API_* seulement)', () => {
     const finale = rejouerDockerfile(lire(IMAGES.web), { contexte: contexte(), travail: dossier(), env: npmSimule(), argumentsBuild: { BASE_HREF: baseHref }, journal: muet });
-    expect(finale.variables).toMatchObject({ API_HOTE: 'api', API_PORT: '3000', NGINX_ENVSUBST_FILTER: '^API_' });
+    expect(finale.variables).toMatchObject({ API_HOTE: 'api', API_PORT: '3000', API_RESOLVEUR: '127.0.0.11', NGINX_ENVSUBST_FILTER: '^API_' });
     const lignes = [];
     verifierImageWeb(finale, { baseHref, journal: (l) => lignes.push(l) });
     expect(lignes.join('\n')).toMatch(/relais \/api\/ → api:3000/);

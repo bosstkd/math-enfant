@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FICHIERS_EXCLUS, VERSION_MONGO, fichiersDuDepot, racine, rechercherDansDepot, referencesInterdites } from './referencesMongo.js';
+import { FICHIERS_EXCLUS, LIGNES_ADMISES, VERSION_MONGO, fichiersDuDepot, racine, rechercherDansDepot, referencesInterdites } from './referencesMongo.js';
 import { versionMongoProduction } from './versionMongo.js';
 
 const motifs = (ligne) => referencesInterdites(ligne).map((r) => r.extrait);
@@ -54,6 +54,24 @@ describe('Références MongoDB interdites (détecteur)', () => {
     const contenus = { 'a/Dockerfile': 'FROM node\nFROM mongo:8\n', 'b.yml': 'ok\n', 'c.bin': Buffer.from([0, 1, 2]) };
     const resultats = rechercherDansDepot(Object.keys(contenus), (f) => Buffer.from(contenus[f]));
     expect(resultats).toEqual(['a/Dockerfile:2 : image mongo:8 (seule mongo:4.4.29 est admise) — « mongo:8 »']);
+  });
+});
+
+describe('Exception unique : image de la version 8 qui écrit le volume incompatible (story #226)', () => {
+  const IMAGE = 'mongo:8.0.40@sha256:' + 'a'.repeat(64);
+  it('admise seulement sur la ligne exacte du script de preuve de la sonde', () => {
+    const contenus = {
+      'scripts/preuve-sonde-volume.sh': `IMAGE_MONGO_RECENTE=${IMAGE}\ndocker run mongo:8.0.40\n`,
+      'scripts/autre.sh': `IMAGE_MONGO_RECENTE=${IMAGE}\n`,
+    };
+    const resultats = rechercherDansDepot(Object.keys(contenus), (f) => Buffer.from(contenus[f]));
+    expect(resultats.map((r) => r.split(' : ')[0])).toEqual(['scripts/preuve-sonde-volume.sh:2', 'scripts/autre.sh:1']);
+  });
+
+  it('présente une seule fois dans le dépôt, figée par digest', () => {
+    const lignes = readFileSync(join(racine, LIGNES_ADMISES[0].fichier), 'utf8').split('\n').filter((l) => LIGNES_ADMISES[0].ligne.test(l));
+    expect(LIGNES_ADMISES).toHaveLength(1);
+    expect(lignes).toHaveLength(1);
   });
 });
 
@@ -118,5 +136,18 @@ describe('Registre de la dette technique', () => {
     }
     expect(registre).toContain('MISE_EN_PRODUCTION=1');
     expect(readFileSync(join(racine, 'docs/preuves/mongodb-44-wsl2.md'), 'utf8')).toMatch(/EN ATTENTE/);
+  });
+
+  // Story #226 : sonde du volume et SC2015 fermées ; la preuve du démarrage WSL2 reste EN ATTENTE (poste du décideur),
+  // avec sa condition de fermeture (#218 à fermer comme fusionnée dans #219).
+  it('story #226 : deux dettes fermées, preuve du démarrage WSL2 toujours en attente', () => {
+    const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
+    const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #226'), registre.indexOf('## Dettes fermées par la story #225'));
+    for (const titre of ['Sonde du volume non observée sur une vraie base', 'Correction de SC2015 non confirmée en CI']) {
+      expect(fermees, titre).toContain(`**${titre}**`);
+    }
+    expect(fermees).toContain('sonde-volume');
+    expect(registre).toMatch(/fermer #218 comme fusionnée dans #219/);
+    expect(readFileSync(join(racine, 'docs/preuves/demarrage-wsl2-mongo44.md'), 'utf8')).toMatch(/EN ATTENTE/);
   });
 });

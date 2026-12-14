@@ -15,6 +15,12 @@ export const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const FICHIERS_EXCLUS = ['server/test/referencesMongo.js', 'server/test/referencesMongo.test.js'];
 const DOSSIERS_IGNORES = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'test-results', 'playwright-report', 'blob-report', '.vite']);
 
+// Seule exception (story #226) : l'image figée de la version 8 de MongoDB qui ÉCRIT un volume incompatible dans le
+// job CI sonde-volume, pour observer la réponse réelle de la sonde (mongo/sonder-volume.sh). Une ligne exacte, dans
+// un seul fichier ; jamais utilisée par l'application ni par ses tests.
+export const LIGNES_ADMISES = [{ fichier: 'scripts/preuve-sonde-volume.sh', ligne: /^IMAGE_MONGO_RECENTE=mongo:8\.0\.\d+@sha256:[0-9a-f]{64}$/ }];
+const ligneAdmise = (fichier, ligne) => LIGNES_ADMISES.some((a) => a.fichier === fichier && a.ligne.test(ligne));
+
 const prefixeAdmis = (v) => VERSION_MONGO === v || VERSION_MONGO.startsWith(`${v}.`);
 
 /** Références interdites d'une ligne : [{ motif, extrait }]. */
@@ -75,6 +81,7 @@ export function rechercherDansDepot(fichiers = fichiersDuDepot(), lire = (f) => 
       .toString('utf8')
       .split('\n')
       .forEach((ligne, i) => {
+        if (ligneAdmise(fichier, ligne.replace(/\r$/, ''))) return;
         for (const r of referencesInterdites(ligne)) resultats.push(`${fichier}:${i + 1} : ${r.motif} — « ${r.extrait} »`);
       });
   }

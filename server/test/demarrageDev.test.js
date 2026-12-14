@@ -35,10 +35,10 @@ const ecrireExecutable = (chemin, corps) => {
 // ---------------------------------------------------------------- mongo/sonder-volume.sh
 describe('mongo/sonder-volume.sh (mongod 4.4.29 en lecture seule sur le volume)', () => {
   /** mongod/mongo simulés : MONGOD = comportement (« fcv », « avx », « ok », « autre »). */
-  function sonder(mode, { vide = false } = {}) {
+  function sonder(mode, { vide = false, wiredTiger = 'WiredTiger\n' } = {}) {
     const bin = dossier();
     const donnees = dossier();
-    if (!vide) writeFileSync(join(donnees, 'WiredTiger'), 'WiredTiger\n');
+    if (!vide) writeFileSync(join(donnees, 'WiredTiger'), wiredTiger);
     const journal = join(bin, 'journal.log');
     ecrireExecutable(
       join(bin, 'mongod'),
@@ -46,6 +46,8 @@ describe('mongo/sonder-volume.sh (mongod 4.4.29 en lecture seule sur le volume)'
 case "$MONGOD" in
   fcv) echo '{"s":"F","msg":"UPGRADE PROBLEM: Found an invalid featureCompatibilityVersion document (ERROR: Invalid feature compatibility version value)"}'; exit 62 ;;
   avx) kill -ILL $$ ;;
+  wt) echo '{"s":"E","msg":"WiredTiger error","attr":{"message":"Version incompatibility detected: unsupported WiredTiger file version"}}'; exit 14 ;;
+  muet) exit 100 ;;
   ok) touch "${bin}/pret"; trap 'echo "mongod arrêté" >> "${journal}"; exit 0' TERM; while :; do /bin/sleep 0.1; done ;;
   *) echo "WiredTiger error: recovery needed"; exit 100 ;;
 esac`,
@@ -74,6 +76,27 @@ esac`,
     expect(r.stdout).toMatch(/volume incompatible .*featureCompatibilityVersion/);
     expect(appels).toMatch(/--queryableBackupMode/);
     expect(appels).toMatch(/--bind_ip 127\.0\.0\.1/);
+  });
+
+  // Story #226 : le code réel de mongod 4.4.29 sur un volume de la version 8 n'est pas supposé valoir 62.
+  it('volume incompatible signalé par WiredTiger (code 14 de mongod) : code 62, code réel de mongod affiché', () => {
+    const { r } = sonder('wt');
+    expect(r.status).toBe(62);
+    expect(r.stdout).toMatch(/SONDE : code de sortie de mongod : 14/);
+    expect(r.stdout).toMatch(/volume incompatible[\s\S]*unsupported WiredTiger file version/);
+  });
+
+  it('mongod muet (code 100) sur un dossier écrit par WiredTiger 11 (versions 7 et 8 de MongoDB) : code 62', () => {
+    const { r } = sonder('muet', { wiredTiger: 'WiredTiger\nWiredTiger 11.3.0: (January 1, 2025)\n' });
+    expect(r.status).toBe(62);
+    expect(r.stdout).toMatch(/SONDE : code de sortie de mongod : 100/);
+    expect(r.stdout).toMatch(/dossier écrit par WiredTiger 11\.3\.0/);
+  });
+
+  it('mongod muet sur un dossier écrit par WiredTiger 10 (MongoDB 4.4) : non concluant, code transmis', () => {
+    const { r } = sonder('muet', { wiredTiger: 'WiredTiger\nWiredTiger 10.0.0: (March 20, 2020)\n' });
+    expect(r.status).toBe(100);
+    expect(r.stdout).toMatch(/non concluante/);
   });
 
   it('Illegal instruction : code 132', () => {

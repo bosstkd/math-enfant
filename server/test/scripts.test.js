@@ -185,7 +185,7 @@ esac`;
 
 describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Docker)', () => {
   const html = '<!doctype html><title>Les Maths en Jouant</title><script type="module" src="/test/les-maths-en-jouant/assets/index-abc.js"></script><div id="root"></div>';
-  const conf = 'location /api/ {\\n    proxy_pass http://api:3000;\\n    proxy_set_header Host \\$host;\\n  }';
+  const conf = 'resolver 127.0.0.11 valid=10s ipv6=off;\\n  location /api/ {\\n    set \\$relais_api http://api:3000;\\n    proxy_pass \\$relais_api;\\n    proxy_set_header Host \\$host;\\n  }';
   // Santé lue par « docker inspect » sur l'id renvoyé par « compose ps -a -q <service> » (ETAT_MONGO|API|WEB,
   // défaut « healthy running » ; ABSENTS = services sans conteneur). « up » dure UP_DUREE s puis sort avec UP_CODE.
   const docker = `case "$*" in
@@ -193,7 +193,7 @@ describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Dock
   *" up -d --build") echo "sortie de up"; [ -z "\${UP_DUREE:-}" ] || /bin/sleep "\${UP_DUREE}"; exit \${UP_CODE:-0} ;;
   *" ps -a -q mongo"|*" ps -a -q api"|*" ps -a -q web") s="\${a##* }"; case " \${ABSENTS:-} " in *" $s "*) ;; *) echo "id-$s" ;; esac ;;
   "inspect --format {{.State.Health.Status}} {{.State.Status}} id-mongo") echo "\${ETAT_MONGO:-healthy running}" ;;
-  "inspect --format {{.State.Health.Status}} {{.State.Status}} id-api") echo "\${ETAT_API:-healthy running}" ;;
+  "inspect --format {{.State.Health.Status}} {{.State.Status}} id-api") [ -z "\${LENTEUR_API:-}" ] || /bin/sleep "\${LENTEUR_API}"; echo "\${ETAT_API:-healthy running}" ;;
   "inspect --format {{.State.Health.Status}} {{.State.Status}} id-web") echo "\${ETAT_WEB:-healthy running}" ;;
   "ps -a -q --filter label=com.docker.compose.project=les-maths-en-jouant") echo "\${RESTES:-}" ;;
   *" logs --tail 50 "*) echo "journal du service \${a##* }" ;;
@@ -259,10 +259,14 @@ esac`;
   it('contrôle la configuration nginx réellement générée (substitution API_*, $host intact)', () => {
     const { appels } = lancer();
     expect(appels.some((a) => a.endsWith('exec -T web cat /etc/nginx/conf.d/default.conf'))).toBe(true);
-    const { r } = lancer({ CONF: 'proxy_pass http://${API_HOTE}:${API_PORT};' });
+    const { r } = lancer({ CONF: 'resolver 127.0.0.11 valid=10s;\\nset $relais_api http://${API_HOTE}:${API_PORT};' });
     expect(r.status).toBe(1);
-    expect(r.stderr).toMatch(/substitution nginx incorrecte/);
-    expect(lancer({ CONF: 'proxy_pass http://api:3000;\\nproxy_set_header Host ;' }).r.stderr).toMatch(/remplacées à tort/);
+    expect(r.stderr).toMatch(/substitution nginx incorrecte \(proxy_pass\)/);
+    // Hôte fixe sans résolveur : nginx garderait l'IP de l'API lue au démarrage (502 après son redémarrage).
+    expect(lancer({ CONF: 'set $relais_api http://api:3000;\\nproxy_pass $relais_api;' }).r.stderr).toMatch(/substitution nginx incorrecte \(resolver\)/);
+    expect(
+      lancer({ CONF: 'resolver 127.0.0.11 valid=10s;\\nset $relais_api http://api:3000;\\nproxy_set_header Host ;' }).r.stderr,
+    ).toMatch(/remplacées à tort/);
   });
 
   it('API démarrée sans base : réessaie puis devient prête quand la base revient, sans redémarrage manuel', () => {
@@ -404,14 +408,17 @@ esac`;
     expect(r.stderr).toContain('nettoyage incomplet');
   });
 
+  // 3e cas (story #226) : signal reçu PENDANT la première interrogation d'api (inspect lent) : le service attendu
+  // était encore vide à cet instant (message sans nom de service, constaté sous charge).
   it.each([
-    ['SIGINT', 130, 'INT'],
-    ['SIGTERM', 143, 'TERM'],
-  ])('%s pendant l’attente : journaux du service attendu, puis down, up arrêté', async (signal, code, nom) => {
+    ['SIGINT', 130, 'INT', ''],
+    ['SIGTERM', 143, 'TERM', ''],
+    ['SIGINT', 130, 'INT', '2'],
+  ])('%s pendant l’attente (code %i, %s, inspect d’api lent : « %s » s) : journaux du service attendu, puis down, up arrêté', async (signal, code, nom, lenteur) => {
     const sim = simuler({ docker, sleep: '/bin/sleep 0.05' });
     const enfant = spawn('bash', [join(racine, 'scripts/verifier-compose-devpilot.sh')], {
       cwd: dossierTemporaire(),
-      env: { PATH: `${sim.bin}:${process.env.PATH}`, HOME: process.env.HOME, ETAT_API: 'starting running', UP_DUREE: '60' },
+      env: { PATH: `${sim.bin}:${process.env.PATH}`, HOME: process.env.HOME, ETAT_API: 'starting running', UP_DUREE: '60', LENTEUR_API: lenteur },
     });
     let stderr = '';
     let stdout = '';
@@ -478,7 +485,7 @@ describe('scripts/forcer-panne-mongo-devpilot.sh (panne de mongo forcée, D543)'
   *" logs --tail 50 "*) echo "journal du service \${a##* }" ;;
   *"exec -T web wget"*api/sante*) echo '{"base":"connectee"}' ;;
   *"exec -T web wget"*) echo '<div id="root"></div><script src="/test/les-maths-en-jouant/assets/i.js"></script>' ;;
-  *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf 'proxy_pass http://api:3000;\\nproxy_set_header Host $host;\\n' ;;
+  *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf 'resolver 127.0.0.11 valid=10s;\\nset $relais_api http://api:3000;\\nproxy_set_header Host $host;\\n' ;;
   *" logs api"*) printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
   *"exec -T mongo mongo --quiet --eval db.getSiblingDB"*) exit 1 ;;
   *profilDepuisCle*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
@@ -536,7 +543,7 @@ esac`;
     const job = parse(lire('.github/workflows/ci.yml')).jobs['compose-devpilot'];
     const etapes = job.steps.map((e) => e.run).filter(Boolean);
     expect(etapes).toEqual([
-      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh',
+      'shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh scripts/preuve-sonde-volume.sh',
       'bash scripts/verifier-compose-devpilot.sh',
       'bash scripts/forcer-panne-mongo-devpilot.sh',
     ]);
