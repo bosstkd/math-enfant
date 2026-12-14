@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { creerApp } from '../src/app.js';
-import { CLES_MAX, LIMITES, creerLimiteur } from '../src/limiteur.js';
+import { CLES_MAX, LIMITES, cleCompteur, creerLimiteur, creerLimiteurPartage, debutFenetre } from '../src/limiteur.js';
 import { creerDepotMemoire } from '../src/progression.js';
 
 describe('creerLimiteur (fenêtre fixe par clé)', () => {
@@ -41,14 +41,61 @@ describe('creerLimiteur (fenêtre fixe par clé)', () => {
   });
 });
 
+describe('creerLimiteurPartage (compteurs du dépôt : communs aux instances, gardés au redémarrage)', () => {
+  it('fenêtres alignées sur l’horloge, compteur commun à deux limiteurs (deux instances de l’API)', async () => {
+    let t = 125_000;
+    const depot = creerDepotMemoire();
+    const options = { nom: 'profil', max: 3, fenetreMs: 60_000, horloge: () => t, obtenirCompteur: () => depot };
+    const [a, b] = [creerLimiteurPartage(options), creerLimiteurPartage(options)];
+    expect(debutFenetre(t, 60_000)).toBe(120_000);
+    expect((await a.accepter('p')).accepte).toBe(true);
+    expect((await b.accepter('p')).accepte).toBe(true);
+    expect((await a.accepter('p')).accepte).toBe(true);
+    // 4e requête, quelle que soit l'instance : refusée jusqu'à la fin de la fenêtre commune (180 000)
+    expect(await b.accepter('p')).toEqual({ accepte: false, attente: 55 });
+    // redémarrage de l'API = nouveau limiteur, même base : toujours refusé
+    expect((await creerLimiteurPartage(options).accepter('p')).accepte).toBe(false);
+    t = 180_000;
+    expect((await a.accepter('p')).accepte).toBe(true);
+  });
+
+  it('une clé de compteur par limite, clé et fenêtre', async () => {
+    const vus = [];
+    const compteur = { compterRequete: async (cle, fin) => vus.push([cle, fin]) };
+    const l = creerLimiteurPartage({ nom: 'ip', max: 5, fenetreMs: 1_000, horloge: () => 2_500, obtenirCompteur: () => compteur });
+    await l.accepter('203.0.113.7');
+    expect(vus).toEqual([[cleCompteur('ip', '203.0.113.7', 2_000), 3_000]]);
+    expect(cleCompteur('ip', 'x', 0)).not.toBe(cleCompteur('profil', 'x', 0));
+  });
+
+  it('sans base (pas encore connectée) ou base en échec : compteurs en mémoire de secours, une alerte', async () => {
+    const alertes = [];
+    let compteur = null;
+    const l = creerLimiteurPartage({ nom: 'ip', max: 1, fenetreMs: 60_000, horloge: () => 0, obtenirCompteur: () => compteur, journal: { warn: (m) => alertes.push(m) } });
+    expect((await l.accepter('a')).accepte).toBe(true);
+    expect((await l.accepter('a')).accepte).toBe(false);
+    compteur = { compterRequete: async () => { throw new Error('coupure'); } };
+    expect((await l.accepter('b')).accepte).toBe(true);
+    expect((await l.accepter('b')).accepte).toBe(false);
+    expect(alertes).toHaveLength(1);
+    expect(alertes[0]).toMatch(/coupure/);
+  });
+});
+
 describe('API : limites de requêtes sur les routes de profil', () => {
-  let serveur;
-  afterEach(() => serveur?.close());
+  const serveurs = [];
+  afterEach(() => {
+    for (const s of serveurs.splice(0)) s.close();
+  });
+  async function lancer(options) {
+    const instance = creerApp(options).listen(0);
+    serveurs.push(instance);
+    await new Promise((r) => instance.once('listening', r));
+    return `http://127.0.0.1:${instance.address().port}/api`;
+  }
   async function demarrer(options) {
     const depot = creerDepotMemoire();
-    serveur = creerApp({ obtenirDepot: () => depot, ...options }).listen(0);
-    await new Promise((r) => serveur.once('listening', r));
-    return `http://127.0.0.1:${serveur.address().port}/api`;
+    return lancer({ obtenirDepot: () => depot, horloge: () => 0, ...options });
   }
   const ajouter = (url, profil, entetes = {}) =>
     fetch(`${url}/profils/${profil}/album/soleil`, {
@@ -111,5 +158,39 @@ describe('API : limites de requêtes sur les routes de profil', () => {
     expect((await ajouter(url, randomUUID(), depuis('10.0.0.1, 203.0.113.7'))).status).toBe(429);
     expect((await ajouter(url, randomUUID(), depuis('198.51.100.1, 203.0.113.7'))).status).toBe(429);
     expect((await fetch(`${url}/sante`)).status).toBe(200);
+  });
+});
+
+describe('API : plusieurs instances derrière le même relais, une seule base', () => {
+  const serveurs = [];
+  afterEach(() => {
+    for (const s of serveurs.splice(0)) s.close();
+  });
+  async function instance(depot) {
+    const s = creerApp({ obtenirDepot: () => depot, horloge: () => 0, limites: { album: { max: 4, fenetreMs: 60_000 } } }).listen(0);
+    serveurs.push(s);
+    await new Promise((r) => s.once('listening', r));
+    return `http://127.0.0.1:${s.address().port}/api`;
+  }
+  const ajouter = (url, profil) =>
+    fetch(`${url}/profils/${profil}/album/soleil`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: randomUUID() }),
+    });
+
+  it('la limite vaut pour l’ensemble des instances (pas multipliée par leur nombre), même après redémarrage', async () => {
+    const depot = creerDepotMemoire();
+    const [a, b] = [await instance(depot), await instance(depot)];
+    const profil = randomUUID();
+    expect((await ajouter(a, profil)).status).toBe(200);
+    expect((await ajouter(b, profil)).status).toBe(200);
+    expect((await ajouter(a, profil)).status).toBe(200);
+    expect((await ajouter(b, profil)).status).toBe(200);
+    expect((await ajouter(a, profil)).status).toBe(429);
+    expect((await ajouter(b, profil)).status).toBe(429);
+    // instance redémarrée (nouvelle application, même base) : compteurs conservés
+    serveurs.shift().close();
+    expect((await ajouter(await instance(depot), profil)).status).toBe(429);
   });
 });

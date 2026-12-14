@@ -8,7 +8,7 @@ import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { CLE_ENVOIS, CLE_SERIES, seriesLocales } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { CLE_MODE_DIZAINES, CLE_PARTIES } from '../src/services/parties.js';
 import { rendreApp } from './rendu.jsx';
 
 const activer = (operations) => localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: operations, version: 1 }));
@@ -157,9 +157,8 @@ describe('Modes du jeu', () => {
     expect(localStorage.getItem(CLE_SERIES)).toBeNull();
 
     rendreApp('/dizaines');
-    // Mode par défaut : autre partie (Composer), celle de Décomposer est gardée à part.
-    expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
-    await utilisateur.click(screen.getByRole('button', { name: /Décomposer/ }));
+    // Le jeu rouvre sur le dernier mode touché (Décomposer) : sa partie est reprise sans rien toucher.
+    expect(screen.getByRole('button', { name: /Décomposer/ })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('list', { name: 'Calcul 2 sur 5' })).toBeInTheDocument();
     expect(cible()).toBe(nombre);
     expect(within(screen.getByRole('group', { name: 'Unités' })).getByTestId('valeur')).toHaveTextContent('1');
@@ -170,6 +169,29 @@ describe('Modes du jeu', () => {
     }
     expect(seriesLocales().dizaines).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).not.toHaveProperty('dizaines-decomposer');
+  });
+
+  it('mode retenu : rouvre sur le dernier mode touché ; la partie des autres modes reste gardée à part', async () => {
+    const utilisateur = userEvent.setup();
+    const premier = rendreApp('/dizaines');
+    expect(screen.getByRole('button', { name: /Composer/ })).toHaveAttribute('aria-pressed', 'true');
+    await repondreJuste(utilisateur);
+    await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
+    await utilisateur.click(screen.getByRole('button', { name: /Lire/ }));
+    premier.unmount();
+    expect(localStorage.getItem(CLE_MODE_DIZAINES)).toBe('lire');
+
+    const second = rendreApp('/dizaines');
+    expect(screen.getByRole('button', { name: /Lire/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(MESSAGES_DIZAINES.lire)).toBeInTheDocument();
+    await utilisateur.click(screen.getByRole('button', { name: /Composer/ }));
+    expect(screen.getByRole('list', { name: 'Calcul 2 sur 5' })).toBeInTheDocument();
+    second.unmount();
+
+    // valeur illisible : « Composer »
+    localStorage.setItem(CLE_MODE_DIZAINES, 'inconnu');
+    rendreApp('/dizaines');
+    expect(screen.getByRole('button', { name: /Composer/ })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('Lire : un assemblage et 3 gros boutons de réponse', async () => {

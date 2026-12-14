@@ -26,13 +26,40 @@ export function navigateursChoisis(valeur) {
 }
 
 // Durée : les tests attendent surtout le navigateur ; un worker par cœur (au lieu de la moitié par défaut) garde
-// tous les cœurs occupés. E2E_WORKERS (entier ≥ 1) impose un autre nombre.
+// tous les cœurs occupés. E2E_WORKERS (entier ≥ 1) impose un autre nombre, PLAFONNÉ au nombre de cœurs : au-delà,
+// les navigateurs se disputent le processeur et les tests dépassent leurs délais.
 export function nombreWorkers(valeur, coeurs = availableParallelism()) {
-  if (valeur === undefined || valeur === '') return Math.max(1, coeurs);
+  const max = Math.max(1, coeurs);
+  if (valeur === undefined || valeur === '') return max;
   const n = Number(valeur);
   if (!Number.isInteger(n) || n < 1) throw new Error(`E2E_WORKERS : entier ≥ 1 attendu (${valeur})`);
-  return n;
+  return Math.min(n, max);
 }
+
+// Délais adaptés à la machine : calibrés sur 4 cœurs (COEURS_REFERENCE), multipliés sur une machine plus petite
+// (2 cœurs : ×2 ; 1 cœur : ×4) où chaque navigateur est plus lent ; jamais réduits.
+export const COEURS_REFERENCE = 4;
+export const DELAI_TEST_MS = 30_000;
+export const DELAI_ATTENTE_MS = 5_000;
+export function facteurDelais(coeurs = availableParallelism()) {
+  return Math.max(1, Math.ceil(COEURS_REFERENCE / Math.max(1, coeurs)));
+}
+
+// E2E_PARTIE (« i/n ») : n'exécute que la i-ème des n parties de la suite (répartition sur plusieurs machines ou
+// jobs CI, en plus d'un job par navigateur). Vide : toute la suite.
+export function partieChoisie(valeur) {
+  if (valeur === undefined || valeur === '') return null;
+  const m = /^(\d+)\/(\d+)$/.exec(valeur.trim());
+  const [current, total] = m ? [Number(m[1]), Number(m[2])] : [0, 0];
+  if (!m || total < 1 || current < 1 || current > total) throw new Error(`E2E_PARTIE : « i/n » attendu avec 1 ≤ i ≤ n (${valeur})`);
+  return { current, total };
+}
+
+const coeurs = availableParallelism();
+if (Number(process.env.E2E_WORKERS) > coeurs) {
+  console.warn(`E2E_WORKERS=${process.env.E2E_WORKERS} plafonné à ${coeurs} (un worker par cœur au plus).`);
+}
+const facteur = facteurDelais(coeurs);
 
 // E2E_BUILD_FAIT=1 : client/dist vient d'être construit avec le même préfixe (devpilot-verify.sh) → servi tel quel,
 // sans second `vite build`.
@@ -45,7 +72,10 @@ export default defineConfig({
   testDir: './e2e',
   testMatch: '**/*.e2e.js',
   fullyParallel: true,
-  workers: nombreWorkers(process.env.E2E_WORKERS),
+  workers: nombreWorkers(process.env.E2E_WORKERS, coeurs),
+  timeout: DELAI_TEST_MS * facteur,
+  expect: { timeout: DELAI_ATTENTE_MS * facteur },
+  shard: partieChoisie(process.env.E2E_PARTIE),
   reporter: 'list',
   outputDir: './test-results',
   use: {

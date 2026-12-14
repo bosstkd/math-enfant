@@ -10,6 +10,7 @@ import {
   decomposer,
   genererEnonceDizaines,
   genererSerieDizaines,
+  modeDizainesValide,
   poser,
   propositionsDizaines,
   proposeDizaines,
@@ -154,5 +155,12 @@ describe('Correction « Dizaines et unités »', () => {
     expect(etatNotion({ niveau: 1, bonnes: 4 })).toBe('acquise');
     expect(etatNotion({ niveau: 2, bonnes: 5 })).toBe('acquise');
     expect(etatNotion({ niveau: 1, bonnes: 3 })).toBe('a-revoir');
+  });
+});
+
+describe('Mode retenu du jeu', () => {
+  it('modeDizainesValide : un mode connu est gardé, sinon « Composer »', () => {
+    for (const m of MODES_DIZAINES) expect(modeDizainesValide(m)).toBe(m);
+    for (const v of [null, undefined, '', 'inconnu', 3]) expect(modeDizainesValide(v)).toBe('composer');
   });
 });

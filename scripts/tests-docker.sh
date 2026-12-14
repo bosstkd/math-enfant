@@ -13,10 +13,10 @@ cd "$(dirname "$0")/.."
 FICHIER=docker-compose.test.yml
 COMPOSE=(docker compose -f "$FICHIER")
 # Images téléchargées (image:) puis construites (build:) ; testé contre docker-compose.test.yml.
-IMAGES_TELECHARGEES=(mongo)
+IMAGES_TELECHARGEES=(mongo mongo-compat)
 IMAGES_CONSTRUITES=(api front tests)
 # Services à démarrer et attendre (healthcheck) avant les tests.
-SERVICES_DEMARRES=(mongo api front)
+SERVICES_DEMARRES=(mongo mongo-compat api front)
 # Limite de temps du démarrage (secondes), appliquée par le script lui-même : l’option « wait-timeout » de up est absente des
 # anciennes versions de Compose, et un service bloqué en « starting » attendrait sinon la limite du job CI.
 DELAI_DEMARRAGE=${DELAI_DEMARRAGE:-300}

@@ -18,10 +18,12 @@ import {
   MESSAGES_DIZAINES,
   MODES_DIZAINES,
   genererSerieDizaines,
+  modeDizainesValide,
   plateauDizainesValide,
   proposeDizaines,
   valeurAssemblage,
 } from '../logique/dizaines.js';
+import { ecrireModeDizaines, lireModeDizaines } from '../services/parties.js';
 import { operationsActivesLocales } from '../services/reglages.js';
 import Dessin from '../components/Dessin.jsx';
 
@@ -30,8 +32,9 @@ export const PRESENTATION_DIZAINES = 'Une barre vaut dix cubes : construis et li
 
 // Jeu « Dizaines et unités » (route /dizaines) : proposé si l'addition ou la soustraction est activée par le parent,
 // sinon retour à l'accueil. Trois modes (Composer, Lire, Décomposer) ; niveau et progression propres
-// (notion `dizaines`), enregistrés en fin de série comme pour les opérations. Série quittée avant la fin : reprise
-// au retour dans le même mode (`memoriser`, une partie par mode : `dizaines-<mode>`).
+// (notion `dizaines`), enregistrés en fin de série comme pour les opérations. Le jeu rouvre sur le dernier mode
+// touché (local) : une série quittée avant la fin est reprise dès le retour (`memoriser`, une partie par mode :
+// `dizaines-<mode>`).
 export default function Dizaines() {
   if (!proposeDizaines(operationsActivesLocales())) return <Navigate to="/" replace />;
   return <JeuDizaines />;
@@ -40,7 +43,11 @@ export default function Dizaines() {
 function JeuDizaines() {
   const naviguer = useNavigate();
   const [niveau, finSerie] = useNiveauOperation(JEU_DIZAINES.id);
-  const [mode, setMode] = useState(MODES_DIZAINES[0]);
+  const [mode, setMode] = useState(() => modeDizainesValide(lireModeDizaines()));
+  function choisirMode(m) {
+    setMode(m);
+    ecrireModeDizaines(m);
+  }
 
   return (
     <main className="page dizaines" style={{ '--couleur': JEU_DIZAINES.couleur }}>
@@ -55,7 +62,7 @@ function JeuDizaines() {
       <PresentationJeu jeu="dizaines" message={PRESENTATION_DIZAINES} />
       <div className="dizaines__modes" role="group" aria-label="Modes">
         {MODES_DIZAINES.map((m) => (
-          <button key={m} type="button" className="bouton-mode" aria-pressed={m === mode} onClick={() => setMode(m)}>
+          <button key={m} type="button" className="bouton-mode" aria-pressed={m === mode} onClick={() => choisirMode(m)}>
             <Dessin nom={ICONES_MODES[m]} />
             {LIBELLES_MODES[m]}
           </button>

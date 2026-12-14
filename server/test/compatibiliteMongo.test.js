@@ -1,20 +1,17 @@
 // Écart de version MongoDB local / production : sur un processeur sans AVX, les tests d'intégration tournent sur
 // MongoDB 4.4 (scripts/preparer-mongodb.sh) alors que la production est MongoDB 8 (vérifié seulement par la CI).
 // Pour que ce test local reste représentatif, le code serveur ne doit employer que des opérateurs MongoDB présents
-// et de même sens dans les DEUX versions : tout nouvel opérateur fait échouer ce test tant qu'il n'a pas été
-// vérifié dans la documentation de MongoDB 4.4 ET 8.0, puis ajouté ci-dessous.
+// et de même sens dans les DEUX versions : tout nouvel opérateur fait échouer ce test tant qu'il n'a pas reçu un
+// exemple exécutable dans test/operateursMongo.js (EXEMPLES_OPERATEURS), exécuté sur une vraie base MongoDB 4.4 et 8
+// par test/mongo.integration.test.js (CI : mongo:8 et mongo:4.4 de docker-compose.test.yml).
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { EXEMPLES_OPERATEURS, OPERATEURS_4_4_ET_8 } from './operateursMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-// Opérateurs disponibles à l'identique de MongoDB 4.4 à 8.0 (mises à jour, requêtes, agrégation).
-export const OPERATEURS_4_4_ET_8 = [
-  '$add', '$concatArrays', '$cond', '$each', '$exists', '$ifNull', '$in', '$inc', '$let', '$literal', '$lt', '$lte',
-  '$max', '$ne', '$or', '$push', '$set', '$setOnInsert', '$slice',
-];
 
 // Opérateurs employés : clés d'objet `$xxx:` (les chemins de champ '$niveau' et variables '$$x' sont des valeurs).
 export function operateursEmployes(code) {
@@ -40,7 +37,19 @@ describe('Compatibilité MongoDB 4.4 (tests locaux sans AVX) et 8 (production)',
     const employes = new Set(sources.flatMap((f) => operateursEmployes(readFileSync(f, 'utf8'))));
     expect(employes.size).toBeGreaterThan(5);
     const inconnus = [...employes].filter((op) => !OPERATEURS_4_4_ET_8.includes(op));
-    expect(inconnus, 'opérateur à vérifier dans MongoDB 4.4 et 8.0 puis à ajouter à OPERATEURS_4_4_ET_8').toEqual([]);
+    expect(inconnus, 'opérateur sans exemple exécuté sur MongoDB 4.4 et 8 : l’ajouter à EXEMPLES_OPERATEURS (test/operateursMongo.js)').toEqual([]);
+  });
+
+  it('chaque opérateur admis a au moins un exemple exécutable (contexte, résultat attendu)', () => {
+    for (const [operateur, exemples] of Object.entries(EXEMPLES_OPERATEURS)) {
+      expect(operateur).toMatch(/^\$[a-zA-Z]+$/);
+      expect(exemples.length, operateur).toBeGreaterThan(0);
+      for (const e of exemples) {
+        expect(typeof e.executer, operateur).toBe('function');
+        expect(e.contexte, operateur).toBeTruthy();
+        expect(e, operateur).toHaveProperty('attendu');
+      }
+    }
   });
 
   it('la liste ne garde aucun opérateur qui n’est plus employé', () => {

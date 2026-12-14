@@ -256,8 +256,15 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
   const contenu = lire('docker-compose.test.yml');
   const { services, volumes } = parse(contenu);
 
-  it('décrit les services mongo, api, front et tests', () => {
-    expect(Object.keys(services).sort()).toEqual(['api', 'front', 'mongo', 'tests']);
+  it('décrit les services mongo, mongo-compat, api, front et tests', () => {
+    expect(Object.keys(services).sort()).toEqual(['api', 'front', 'mongo', 'mongo-compat', 'tests']);
+  });
+
+  it('mongo-compat : image mongo:4.4 (opérateurs vérifiés en 4.4 et en 8), healthcheck ping, exigée par les tests', () => {
+    expect(services['mongo-compat'].image).toBe('mongo:4.4');
+    expect(services['mongo-compat'].healthcheck.test).toEqual(['CMD', 'mongo', '--quiet', '--eval', "db.adminCommand('ping')"]);
+    expect(services.tests.environment.MONGODB_URI_TEST_COMPAT).toBe('${MONGODB_URI_TEST_COMPAT:-mongodb://mongo-compat:27017/maths-en-jouant-compat}');
+    expect(services.tests.environment.MONGO_COMPAT_OBLIGATOIRE).toBe('1');
   });
 
   it('mongo : image mongo:8 (version fixée, de la majeure de production, jamais latest) et healthcheck ping', () => {
@@ -274,7 +281,7 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(services[nom].healthcheck.test).toEqual(commande);
   });
 
-  it.each(['mongo', 'api', 'front'])('healthcheck de %s : délais et essais renseignés', (nom) => {
+  it.each(['mongo', 'mongo-compat', 'api', 'front'])('healthcheck de %s : délais et essais renseignés', (nom) => {
     const sante = services[nom].healthcheck;
     for (const cle of ['interval', 'timeout', 'start_period']) expect(sante[cle], cle).toMatch(/^\d+s$/);
     expect(sante.retries).toBeGreaterThanOrEqual(5);
@@ -284,8 +291,10 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(services.mongo.depends_on).toBeUndefined();
     expect(services.api.depends_on).toEqual({ mongo: { condition: 'service_healthy' } });
     expect(services.front.depends_on).toEqual({ api: { condition: 'service_healthy' } });
+    expect(services['mongo-compat'].depends_on).toBeUndefined();
     expect(services.tests.depends_on).toEqual({
       mongo: { condition: 'service_healthy' },
+      'mongo-compat': { condition: 'service_healthy' },
       api: { condition: 'service_healthy' },
       front: { condition: 'service_healthy' },
     });

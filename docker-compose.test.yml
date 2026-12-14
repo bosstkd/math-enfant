@@ -1,8 +1,9 @@
 # Suite de tests conteneurisée, en une seule commande (sur un clone neuf, après « cp .env.example .env ») :
 #   npm run test:docker   (scripts/tests-docker.sh : construction, démarrage avec attente de santé, tests, nettoyage)
 #   Étapes séparées, mêmes commandes en CI : npm run test:docker:construire|demarrer|tester|nettoyer
-# Démarrage ordonné : mongo (mongo:8) prêt (ping) → api prête (/api/sante, base connectée) → front construit et
-# servi → tests (toute la suite Vitest, server/ puis client/, contre ce MongoDB 8 et cette API).
+# Démarrage ordonné : mongo (mongo:8) et mongo-compat (mongo:4.4) prêts (ping) → api prête (/api/sante, base
+# connectée) → front construit et servi → tests (toute la suite Vitest, server/ puis client/, contre ce MongoDB 8 et
+# cette API ; les opérateurs MongoDB admis sont en plus exécutés sur mongo-compat : vérifiés en 4.4 ET en 8).
 # Code de sortie = celui du service « tests » : 0 si tous les tests passent, différent de 0 sinon.
 # Base jetable sans authentification, jamais publiée : aucun port publié, aucun secret. Aucun volume (données
 # perdues avec les conteneurs : « npm run test:docker:nettoyer » = docker compose … down -v).
@@ -11,6 +12,16 @@ services:
     image: mongo:8
     healthcheck:
       test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+  # Base de compatibilité : chaque opérateur MongoDB admis dans le code (server/test/operateursMongo.js) y est
+  # exécuté, pour qu'il soit vérifié sur MongoDB 4.4 (tests locaux sans AVX) comme sur MongoDB 8 (production).
+  mongo-compat:
+    image: mongo:4.4
+    healthcheck:
+      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 5s
       timeout: 5s
       retries: 12
@@ -59,11 +70,16 @@ services:
       MONGODB_URI_TEST: ${MONGODB_URI_TEST:-mongodb://mongo:27017/maths-en-jouant-test}
       MONGO_OBLIGATOIRE: "1"
       MONGO_VERSION_OBLIGATOIRE: "1"
+      # Opérateurs MongoDB exécutés aussi sur MongoDB 4.4 (service mongo-compat) : obligatoire.
+      MONGODB_URI_TEST_COMPAT: ${MONGODB_URI_TEST_COMPAT:-mongodb://mongo-compat:27017/maths-en-jouant-compat}
+      MONGO_COMPAT_OBLIGATOIRE: "1"
       # Services démarrés vérifiés par server/test/conteneurs.integration.test.js (santé API, front, relais /api/).
       URL_API_TEST: http://api:${PORT:-3000}
       URL_FRONT_TEST: http://front:8080
     depends_on:
       mongo:
+        condition: service_healthy
+      mongo-compat:
         condition: service_healthy
       api:
         condition: service_healthy

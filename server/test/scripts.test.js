@@ -466,6 +466,19 @@ case "$*" in *"/protection "*) echo "\${ETAT_PROTECTION:-false,false,true}" ;; *
     expect(job).toContain('scripts/proteger-branche-main.sh --verifier');
     expect(job).toContain('GH_TOKEN: ${{ github.token }}');
     expect(job).toContain('GH_TOKEN_ADMIN: ${{ secrets.PROTECTION_ADMIN_TOKEN }}');
+    // sans protection (secret absent) : échec, plus un simple avertissement
+    expect(parse(ci).jobs['protection-main'].steps.at(-1).env.PROTECTION_OBLIGATOIRE).toBe('1');
+  });
+
+  it('CI : job « historique-main » (sans secret) contrôle chaque envoi sur main et peut pousser une étiquette', () => {
+    const job = parse(lire('.github/workflows/ci.yml')).jobs['historique-main'];
+    expect(job.if).toBe("github.event_name == 'push' && github.ref == 'refs/heads/main'");
+    expect(job.permissions).toEqual({ contents: 'write' });
+    expect(job.steps[0].with).toEqual({ 'fetch-depth': 0 });
+    const etape = job.steps.at(-1);
+    expect(etape.env).toEqual({ AVANT: '${{ github.event.before }}', APRES: '${{ github.event.after }}', FORCE: '${{ github.event.forced }}' });
+    expect(etape.run).toBe('bash scripts/verifier-historique-main.sh "$AVANT" "$APRES" "$FORCE"');
+    expect(JSON.stringify(job)).not.toContain('secrets.');
   });
 
   it('refuse un dépôt non GitHub', () => {
@@ -473,6 +486,84 @@ case "$*" in *"/protection "*) echo "\${ETAT_PROTECTION:-false,false,true}" ;; *
     const r = executer('scripts/proteger-branche-main.sh', ['pas un depot'], { bin: sim.bin, cwd: dossierTemporaire() });
     expect(r.status).toBe(1);
     expect(sim.appels()).toEqual([]);
+  });
+});
+
+// Vrai git (aucune simulation) : un dépôt « distant » nu, un clone qui avance puis réécrit main.
+describe('scripts/verifier-historique-main.sh (garde de main sans secret)', () => {
+  const sansGlobal = { GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1', GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@exemple.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@exemple.invalid' };
+  function depots() {
+    const distant = dossierTemporaire();
+    const clone = dossierTemporaire();
+    const git = (args, cwd = clone) => execFileSync('git', args, { cwd, env: { ...process.env, ...sansGlobal }, encoding: 'utf8' }).trim();
+    git(['init', '--quiet', '--bare', '-b', 'main'], distant);
+    git(['init', '--quiet', '-b', 'main']);
+    git(['remote', 'add', 'origin', distant]);
+    const commit = (nom) => {
+      writeFileSync(join(clone, nom), nom);
+      git(['add', nom]);
+      git(['commit', '--quiet', '-m', nom]);
+      return git(['rev-parse', 'HEAD']);
+    };
+    return { distant, clone, git, commit };
+  }
+  const verifier = (cwd, args, env = {}) =>
+    spawnSync('bash', [join(racine, 'scripts/verifier-historique-main.sh'), ...args], { cwd, env: { ...process.env, ...sansGlobal, ...env }, encoding: 'utf8' });
+
+  it('création de main puis avance normale : OK, aucune étiquette', () => {
+    const { clone, git, commit } = depots();
+    const a = commit('a');
+    expect(verifier(clone, ['0'.repeat(40), a]).status).toBe(0);
+    const b = commit('b');
+    git(['push', '--quiet', 'origin', 'main']);
+    const r = verifier(clone, [a, b, 'false']);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stdout).toContain('main avance sans réécriture');
+    expect(git(['ls-remote', '--tags', 'origin'])).toBe('');
+  });
+
+  it('réécriture (push --force) : échec, annotation, ancien sommet sauvegardé sous une étiquette du dépôt distant', () => {
+    const { clone, git, commit } = depots();
+    commit('a');
+    const b = commit('b');
+    git(['push', '--quiet', 'origin', 'main']);
+    git(['reset', '--quiet', '--hard', 'HEAD~1']);
+    const c = commit('c');
+    git(['push', '--quiet', '--force', 'origin', 'main']);
+    const r = verifier(clone, [b, c, 'true'], { HORODATAGE: '20261214000000' });
+    expect(r.status).toBe(1);
+    const etiquette = `sauvegarde-main-20261214000000-${b.slice(0, 12)}`;
+    expect(r.stdout).toContain('::error title=Historique de main::historique de main réécrit (push --force)');
+    expect(r.stdout).toContain(etiquette);
+    expect(git(['ls-remote', '--tags', 'origin'])).toBe(`${b}\trefs/tags/${etiquette}`);
+  });
+
+  it('ancien sommet inconnu du clone : récupéré par son identifiant ; SAUVEGARDE=0 n’envoie rien', () => {
+    const { distant, git, commit } = depots();
+    commit('a');
+    const b = commit('b');
+    git(['push', '--quiet', 'origin', 'main']);
+    // clone de la CI fait après la réécriture : il ne connaît pas b
+    git(['reset', '--quiet', '--hard', 'HEAD~1']);
+    const c = commit('c');
+    git(['push', '--quiet', '--force', 'origin', 'main']);
+    const ci = dossierTemporaire();
+    execFileSync('git', ['clone', '--quiet', distant, ci], { env: { ...process.env, ...sansGlobal } });
+    git(['config', 'uploadpack.allowAnySHA1InWant', 'true'], distant);
+    const r = verifier(ci, [b, c, 'false'], { SAUVEGARDE: '0' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain(`historique de main réécrit (ancien sommet ${b})`);
+    expect(git(['ls-remote', '--tags', 'origin'])).toBe('');
+  });
+
+  it('push --force qui avance seulement (ancêtre gardé) : OK ; suppression de main : échec', () => {
+    const { clone, commit } = depots();
+    const a = commit('a');
+    const b = commit('b');
+    expect(verifier(clone, [a, b, 'true']).status).toBe(0);
+    const r = verifier(clone, [b, '0'.repeat(40), 'false'], { SAUVEGARDE: '0' });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('main a été supprimée');
   });
 });
 
@@ -666,11 +757,11 @@ case "$etape" in
   up) [ -n "\${UP_DUREE:-}" ] && exec sleep "\$UP_DUREE"; exit \${UP_CODE:-0} ;;
   run) echo "sortie vitest"; exit \${RUN_CODE:-0} ;;
   down) exit 0 ;;
-  config) printf 'mongo\\napi\\nfront\\ntests\\n' ;;
+  config) printf 'mongo\\nmongo-compat\\napi\\nfront\\ntests\\n' ;;
   ps)
     case "$*" in
       *--format*)
-        v="ETAT_$(echo "$service" | tr a-z A-Z)"; etat="\${!v-running healthy}"
+        v="ETAT_$(echo "$service" | tr a-z- A-Z_)"; etat="\${!v-running healthy}"
         [ "$etat" = absent ] || echo "$etat" ;;
       *) echo "NAME STATUS" ;;
     esac ;;
@@ -688,7 +779,7 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
   it('construire : mongo téléchargé puis chaque image construite séparément', () => {
     const { r, appels } = lancer(['construire']);
     expect(r.status, r.stderr).toBe(0);
-    expect(appels).toEqual([`${F} pull mongo`, `${F} build api`, `${F} build front`, `${F} build tests`]);
+    expect(appels).toEqual([`${F} pull mongo`, `${F} pull mongo-compat`, `${F} build api`, `${F} build front`, `${F} build tests`]);
   });
 
   it.each(['api', 'front', 'tests'])('construire : échec de %s nommé, arrêt immédiat', (service) => {
@@ -713,7 +804,7 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
   it('demarrer : attend la santé de mongo, api et front (--wait)', () => {
     const { r, appels } = lancer(['demarrer']);
     expect(r.status, r.stderr).toBe(0);
-    expect(appels).toEqual([`${F} up --detach --wait mongo api front`]);
+    expect(appels).toEqual([`${F} up --detach --wait mongo mongo-compat api front`]);
   });
 
   it('demarrer en échec : conteneur en cause nommé avec ses 50 dernières lignes de logs', () => {
@@ -773,7 +864,7 @@ describe('scripts/tests-docker.sh (tests conteneurisés par étapes, mêmes comm
   it('tout (npm run test:docker) : les quatre étapes, nettoyage même après un échec', () => {
     const ok = lancer([]);
     expect(ok.r.status, ok.r.stderr).toBe(0);
-    expect(ok.appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    expect(ok.appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
     for (const env of [{ BUILD_ECHEC: 'front' }, { UP_CODE: '1', ETAT_MONGO: 'exited' }, { DELAI_DEMARRAGE: '1', UP_DUREE: '60' }, { RUN_CODE: '1' }]) {
       const ko = lancer([], env);
       expect(ko.r.status, JSON.stringify(env)).toBe(1);
@@ -858,7 +949,7 @@ describe('README « Lancer les tests en conteneurs » suivi à la lettre sur un 
     const resultats = suivre(blocs[0], dossier, sim);
     resultats.forEach((r, i) => expect(r.status, `${blocs[0][i]}\n${r.stderr}`).toBe(0));
     expect(readFileSync(join(dossier, '.env'), 'utf8')).toBe(lire('.env.example'));
-    expect(sim.appels().map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    expect(sim.appels().map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
   });
 
   it.skipIf(!enGit)('un test en échec : code non nul, conteneurs supprimés quand même', () => {
@@ -914,7 +1005,7 @@ describe('.github/workflows/ci.yml : job « tests » rejoué étape par étape (
     expect(echoue).toBe(false);
     expect(etapes.every(([, etat]) => etat === 'ok')).toBe(true);
     expect(readFileSync(join(dossier, '.env'), 'utf8')).toBe(lire('.env.example'));
-    expect(appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    expect(appels.map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
   });
 
   it.skipIf(!enGit)('démarrage bloqué : étape « Démarrage » en échec par délai, « Tests » sautée, « Nettoyage » exécuté', () => {
@@ -954,7 +1045,7 @@ describe('scripts/verifier-readme-tests-docker.sh (procédure du README à la le
     expect(r.stdout).toContain('$ cp .env.example .env');
     expect(r.stdout).toContain('$ npm run test:docker');
     expect(r.stdout).toMatch(/^OK : procédure du README suivie sur une copie neuve \(2 commandes\)/m);
-    expect(appels.slice(0, 7).map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+    expect(appels.slice(0, 8).map((a) => a.split(' ')[4])).toEqual(['pull', 'pull', 'build', 'build', 'build', 'up', 'run', 'down']);
     expect(appels.at(-1)).toBe(`${F} down -v --remove-orphans`);
     expect(existsSync(join(racine, '.env'))).toBe(envAvant);
     expect(readdirSync(tmp).filter((n) => n.startsWith('tmp.'))).toEqual([]); // copie (mktemp -d) supprimée

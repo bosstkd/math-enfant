@@ -20,6 +20,8 @@ export const OPERATIONS = IDS_OPERATIONS;
 export const NOTIONS = IDS_NOTIONS;
 export { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE };
 export const COLLECTION = 'progressions';
+export const COLLECTION_LIMITES = 'limites'; // compteurs des limites de requêtes (limiteur.js)
+const COMPTEURS_MEMOIRE_MAX = 10_000; // dépôt mémoire : compteurs expirés purgés au-delà
 export const IDS_SERIES_GARDES = 100;
 export const CUMUL_MAX = 500000; // calculs regroupés au plus dans un envoi compacté (`serie.cumul`)
 export const AVANCE_HORLOGE_MS = 5 * 60 * 1000; // tolérance d'horloge du navigateur pour `serie.le`
@@ -133,11 +135,26 @@ export function creerDepotMongo(db) {
   const collection = db.collection(COLLECTION);
   const reglages = db.collection(COLLECTION_REGLAGES);
   const albums = db.collection(COLLECTION_ALBUMS);
+  const limites = db.collection(COLLECTION_LIMITES);
   return {
     async initialiser() {
       await collection.createIndex({ profilId: 1, operation: 1 }, { unique: true });
       await reglages.createIndex({ profilId: 1 }, { unique: true });
       await albums.createIndex({ profilId: 1 }, { unique: true });
+      // compteurs de limites de requêtes supprimés par MongoDB une fois leur fenêtre passée
+      await limites.createIndex({ expire: 1 }, { expireAfterSeconds: 0 });
+    },
+    // Limites de requêtes (limiteur.js) : +1 sur le compteur `cle` (une fenêtre), créé avec sa date d'expiration
+    // `fin` ; une seule requête atomique, commune à toutes les instances de l'API. Renvoie le nombre compté.
+    async compterRequete(cle, fin) {
+      const maj = { $inc: { n: 1 }, $setOnInsert: { expire: new Date(fin) } };
+      try {
+        return (await limites.findOneAndUpdate({ _id: cle }, maj, { upsert: true, returnDocument: 'after' })).n;
+      } catch (err) {
+        // deux instances créent le même compteur en même temps : l'une est refusée par l'index _id, elle recompte
+        if (err?.code !== DOUBLON) throw err;
+        return (await limites.findOneAndUpdate({ _id: cle }, { $inc: { n: 1 } }, { returnDocument: 'after' })).n;
+      }
     },
     async lireAlbum(profilId) {
       return albumDepuis(await albums.findOne({ profilId }, { projection: { _id: 0, autocollants: 1 } }));
@@ -252,8 +269,16 @@ export function creerDepotMemoire() {
   const donnees = new Map(); // `${profilId}/${operation}` → { operation, niveau, derniereSerie?, totaux?, idsSeries? }
   const reglages = new Map(); // profilId → { operationsActives, misAJourLe, version, empreinteCleParent }
   const albums = new Map(); // profilId → { autocollants, idsAttributions }
+  const limites = new Map(); // clé de compteur → { n, fin }
   return {
     async initialiser() {},
+    async compterRequete(cle, fin) {
+      if (limites.size >= COMPTEURS_MEMOIRE_MAX) for (const [c, l] of limites) if (l.fin <= Date.now()) limites.delete(c);
+      const actuel = limites.get(cle) ?? { n: 0, fin };
+      actuel.n += 1;
+      limites.set(cle, actuel);
+      return actuel.n;
+    },
     async lireAlbum(profilId) {
       return albumDepuis(albums.get(profilId));
     },

@@ -11,7 +11,9 @@ import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { majeureMongoProduction } from './versionMongo.js';
 import { creerApp } from '../src/app.js';
-import { COLLECTION, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
+import { COLLECTION, COLLECTION_LIMITES, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
+import { LIMITES } from '../src/limiteur.js';
+import { OPERATEURS_4_4_ET_8, verifierOperateurs } from './operateursMongo.js';
 import { COLLECTION_REGLAGES, empreinteCle } from '../src/reglages.js';
 
 const ATTENTE_DEMARRAGE = 600_000; // premier téléchargement du binaire
@@ -253,6 +255,44 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(index.find((i) => i.key.profilId === 1)?.unique).toBe(true);
   });
 
+  it('limites de requêtes : compteur atomique commun (requêtes simultanées), expiration par index TTL', async () => {
+    const cle = `album|${randomUUID()}|0`;
+    const comptes = await Promise.all(Array.from({ length: 8 }, () => depot.compterRequete(cle, Date.now() + 60_000)));
+    expect([...comptes].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    const doc = await db.collection(COLLECTION_LIMITES).findOne({ _id: cle });
+    expect(doc.n).toBe(8);
+    expect(doc.expire).toBeInstanceOf(Date);
+    const ttl = (await db.collection(COLLECTION_LIMITES).indexes()).find((i) => i.key.expire === 1);
+    expect(ttl?.expireAfterSeconds).toBe(0);
+  });
+
+  it('limites de requêtes : deux instances de l’API sur la même base partagent la limite', async () => {
+    const limites = { album: { ...LIMITES.album, max: 2 } };
+    const instant = Date.now() + 3_600_000; // horloge figée (fenêtre stable), compteur non expiré pendant le test
+    const serveurs = [0, 1].map(() => creerApp({ obtenirDepot: () => depot, limites, horloge: () => instant }).listen(0));
+    await Promise.all(serveurs.map((s) => new Promise((r) => (s.listening ? r() : s.once('listening', r)))));
+    try {
+      const p = randomUUID();
+      const ajouter = (s) =>
+        fetch(`http://127.0.0.1:${s.address().port}/api/profils/${p}/album/soleil`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: randomUUID() }),
+        });
+      const statuts = [];
+      for (const s of [serveurs[0], serveurs[1], serveurs[0], serveurs[1]]) statuts.push((await ajouter(s)).status);
+      // les 2 premières acceptées, les suivantes refusées sur les deux instances
+      expect(statuts).toEqual([200, 200, 429, 429]);
+    } finally {
+      serveurs.forEach((s) => s.close());
+    }
+  });
+
+  it('opérateurs admis (OPERATEURS_4_4_ET_8) : chaque exemple exécuté sur cette base donne le résultat attendu', async () => {
+    expect(OPERATEURS_4_4_ET_8.length).toBeGreaterThan(5);
+    expect(await verifierOperateurs(db), `MongoDB ${versionTestee}`).toEqual([]);
+  });
+
   it('API complète branchée sur la vraie base : PUT puis GET', async () => {
     const cleNavigateur = randomBytes(32).toString('hex');
     const p = profilDepuisCle(cleNavigateur); // profil dérivé de la clé (partage/profil.js)
@@ -275,6 +315,36 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
       expect(lu).toMatchObject({ profilId: p, niveaux: { addition: 2 }, series: { addition: { niveau: 1, bonnes: 4 } }, totaux: { addition: { bonnes: 4, exercices: 5 } } });
     } finally {
       serveur.close();
+    }
+  });
+});
+
+// Base de compatibilité (CI : mongo:4.4 de docker-compose.test.yml) : les exemples d'opérateurs y sont aussi exécutés,
+// pour que chaque opérateur admis soit vérifié sur MongoDB 4.4 ET 8 par la machine. MONGO_COMPAT_OBLIGATOIRE=1 (CI)
+// exige cette base et une majeure différente de la base principale (4 et 8 vérifiées ensemble).
+const uriCompat = process.env.MONGODB_URI_TEST_COMPAT;
+if (!uriCompat && process.env.MONGO_COMPAT_OBLIGATOIRE === '1') throw new Error('MONGODB_URI_TEST_COMPAT indispensable (MONGO_COMPAT_OBLIGATOIRE=1)');
+if (!uriCompat && disponible) {
+  console.warn(
+    `AVERTISSEMENT : opérateurs MongoDB exécutés ici sur la seule version ${versionTestee} ; ` +
+      'MongoDB 4.4 et 8 sont vérifiés ensemble par la CI (MONGODB_URI_TEST_COMPAT).',
+  );
+}
+
+describe.skipIf(!uriCompat)('Opérateurs sur la base de compatibilité (MONGODB_URI_TEST_COMPAT)', { timeout: 30_000 }, () => {
+  it('chaque exemple d’opérateur donne le même résultat ; majeure différente de la base principale', async () => {
+    const compat = await MongoClient.connect(uriCompat, { serverSelectionTimeoutMS: 10_000 });
+    const base = compat.db(`maths-en-jouant-compat-${randomUUID().slice(0, 8)}`);
+    try {
+      const version = (await compat.db('admin').command({ buildInfo: 1 })).version;
+      if (process.env.MONGO_COMPAT_OBLIGATOIRE === '1') {
+        expect(Number(version.split('.')[0]), `base de compatibilité ${version}`).toBe(4);
+        expect(majeureTestee).toBe(majeureMongoProduction());
+      }
+      expect(await verifierOperateurs(base), `MongoDB ${version}`).toEqual([]);
+    } finally {
+      await base.dropDatabase().catch(() => {});
+      await compat.close();
     }
   });
 });

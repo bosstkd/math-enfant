@@ -1,7 +1,8 @@
 // Parcours complet dans un vrai navigateur, sous le préfixe /test/les-maths-en-jouant/ :
 // correction affichée, niveau adapté aux réponses, série enregistrée auprès de l'API.
 import { expect, test } from '@playwright/test';
-import { distribuerParts, partageBoutique, repondreDizaines, resultatAffiche, simulerApi } from './outils.js';
+import { CLE_PARTIE_BOUTIQUE, partieValeursMelees } from './partieMelee.js';
+import { boutonReponse, distribuerParts, partageBoutique, repondreDizaines, resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
 
 test.use({ viewport: { width: 360, height: 640 } });
 
@@ -126,7 +127,8 @@ test('reprise de partie : dizaines (Décomposer) rechargé, même nombre et mêm
   const nombre = await page.getByTestId('nombre-cible').textContent();
   await page.getByRole('button', { name: 'Ajouter une dizaine' }).click();
   await page.reload();
-  await page.getByRole('button', { name: /Décomposer/ }).click();
+  // le jeu rouvre sur le dernier mode touché : la partie de « Décomposer » reprend sans rien toucher
+  await expect(page.getByRole('button', { name: /Décomposer/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('list', { name: 'Calcul 2 sur 5' })).toBeVisible();
   await expect(page.getByTestId('nombre-cible')).toHaveText(nombre);
   await expect(page.getByRole('group', { name: 'Dizaines' }).getByTestId('valeur')).toHaveText('1');
@@ -139,4 +141,41 @@ test('reprise de partie : dizaines (Décomposer) rechargé, même nombre et mêm
   expect(envois[0].url).toMatch(/\/progression\/dizaines$/);
   expect(envois[0].corps).toMatchObject({ niveau: 2, serie: { niveau: 1, bonnes: 5 } });
   expect(await parties(page)).not.toHaveProperty('dizaines-decomposer');
+});
+
+// Parts de valeurs différentes (billets et pièces) : le générateur n'en produit pas, la partie est donc écrite dans
+// le stockage local comme une partie quittée (e2e/partieMelee.js, construite avec le vrai générateur).
+test('boutique : parts de valeurs mêlées, la part reprise est celle de la valeur touchée, gardée au rechargement', async ({ page }) => {
+  await simulerApi(page);
+  const partie = partieValeursMelees(1);
+  const { parts, resultat } = partie.serie[0];
+  const [grande, petite] = [Math.max(...parts), Math.min(...parts)];
+  await page.goto('./');
+  await page.evaluate(([cle, valeur]) => localStorage.setItem('maths-en-jouant.parties', JSON.stringify({ [cle]: valeur })), [CLE_PARTIE_BOUTIQUE, partie]);
+  await page.goto('./operation/division/boutique');
+  const tas = page.getByTestId('tas');
+  await expect(tas.getByRole('button')).toHaveCount(parts.length);
+  const donner = async (valeur) => {
+    await tas.locator(`.bouton-part[data-valeur="${valeur}"]`).first().click();
+    await page.getByRole('button', { name: 'Enfant 1', exact: true }).click();
+  };
+  await donner(grande);
+  await donner(petite);
+  const recus = page.getByTestId('recu').first();
+  await expect(recus.getByRole('button')).toHaveCount(2);
+  await verifierMiseEnPage(page, 'boutique division (parts de valeurs mêlées)');
+  await recus.getByRole('button', { name: new RegExp(`^Reprendre une part de ${grande} € à l.enfant 1$`) }).click();
+  // la grande part est revenue au tas, la petite reste à l'enfant 1
+  const compter = (valeur) => parts.filter((v) => v === valeur).length;
+  await expect(tas.locator(`.bouton-part[data-valeur="${grande}"]`)).toHaveCount(compter(grande));
+  await expect(tas.locator(`.bouton-part[data-valeur="${petite}"]`)).toHaveCount(compter(petite) - 1);
+  await expect(recus.getByRole('button')).toHaveCount(1);
+  await expect(recus.getByRole('button')).toHaveAttribute('data-valeur', String(petite));
+
+  await page.reload();
+  await expect(tas.getByRole('button')).toHaveCount(parts.length - 1);
+  await expect(recus.getByRole('button', { name: new RegExp(`^Reprendre une part de ${petite} € à l.enfant 1$`) })).toBeVisible();
+  await boutonReponse(page, resultat).click();
+  await expect(page.getByRole('region', { name: 'Correction' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Suivant' })).toBeVisible();
 });

@@ -29,8 +29,14 @@ jobs:
 
   # Tests dans de vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS) :
   # tailles mesurées à 360 et 768 px, parcours complet, sur les trois moteurs (API simulée, sans base).
+  # Un job par navigateur, en parallèle : la durée totale est celle du plus lent, pas la somme des trois.
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        navigateur: [chromium, firefox, webkit]
     defaults:
       run:
         working-directory: client
@@ -43,10 +49,13 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npm run build
-      - run: npx playwright install --with-deps chromium firefox webkit
+        env:
+          BASE_HREF: /test/les-maths-en-jouant/
+      - run: npx playwright install --with-deps ${{ matrix.navigateur }}
       - run: npm run test:e2e
         env:
-          E2E_NAVIGATEURS: chromium,firefox,webkit
+          E2E_NAVIGATEURS: ${{ matrix.navigateur }}
+          E2E_BUILD_FAIT: "1"
 
   # Section « Lancer les tests en conteneurs » du README exécutée à la lettre (cp .env.example .env →
   # npm run test:docker) sur une copie neuve du dépôt : preuve réelle de la procédure documentée.
@@ -96,9 +105,30 @@ jobs:
       - name: Historique Git
         run: gitleaks detect --source . --redact
 
+  # Garde de l'historique de main sans aucun secret : chaque envoi sur main est contrôlé (l'ancien sommet doit
+  # rester dans l'historique). Réécriture (push --force) ou suppression → échec rouge et ancien sommet sauvegardé
+  # sous une étiquette « sauvegarde-main-… » poussée avec le jeton de la CI (rien n'est perdu).
+  historique-main:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Contrôle de l'historique de main
+        env:
+          AVANT: ${{ github.event.before }}
+          APRES: ${{ github.event.after }}
+          FORCE: ${{ github.event.forced }}
+        run: bash scripts/verifier-historique-main.sh "$AVANT" "$APRES" "$FORCE"
+
   # Protection de main sur GitHub (force push et suppression interdits) : contrôlée à chaque envoi sur main et
   # appliquée automatiquement si le secret PROTECTION_ADMIN_TOKEN (jeton d'un administrateur, droit
-  # « Administration: write ») est défini. Sans ce secret → avertissement visible dans le résumé de la CI.
+  # « Administration: write ») est défini. Protection absente (et impossible à appliquer) → job en ÉCHEC
+  # (PROTECTION_OBLIGATOIRE=1), plus un simple avertissement ; le job « historique-main » protège entre-temps.
   protection-main:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -110,4 +140,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_TOKEN_ADMIN: ${{ secrets.PROTECTION_ADMIN_TOKEN }}
+          PROTECTION_OBLIGATOIRE: "1"
         run: bash scripts/proteger-branche-main.sh --verifier "$GITHUB_REPOSITORY" main

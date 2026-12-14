@@ -1,7 +1,7 @@
 import express from 'express';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { attributionValide, autocollantValide } from './album.js';
-import { LIMITES, creerLimiteur } from './limiteur.js';
+import { LIMITES, creerLimiteurPartage } from './limiteur.js';
 import { niveauValide, notionValide, profilValide, serieValide } from './progression.js';
 import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides } from './reglages.js';
 
@@ -18,9 +18,12 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
 
   // Limites de requêtes sur toutes les routes de profil (ouvertes ou protégées par la clé) : par IP, par profil,
   // et pour les écritures (séries, autocollants) par profil. Dépassement → 429 + Retry-After (le client garde
-  // l'envoi en file et réessaie plus tard).
-  const limiteurs = Object.fromEntries(Object.entries(limites).map(([nom, l]) => [nom, creerLimiteur({ ...l, horloge })]));
-  app.use('/api/profils', (req, res, next) => {
+  // l'envoi en file et réessaie plus tard). Compteurs tenus par le dépôt (MongoDB) : communs à toutes les instances
+  // de l'API et conservés à leur redémarrage ; en mémoire tant que la base n'est pas connectée.
+  const limiteurs = Object.fromEntries(
+    Object.entries(limites).map(([nom, l]) => [nom, creerLimiteurPartage({ nom, ...l, horloge, obtenirCompteur: obtenirDepot })]),
+  );
+  app.use('/api/profils', async (req, res, next) => {
     const [, profilId, ressource] = req.path.split('/');
     const cles = [['ip', req.ip ?? '']];
     if (profilValide(profilId)) {
@@ -28,7 +31,7 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
       if (req.method === 'PUT' && (ressource === 'progression' || ressource === 'album')) cles.push([ressource, profilId]);
     }
     for (const [nom, cle] of cles) {
-      const verdict = limiteurs[nom]?.accepter(cle) ?? { accepte: true };
+      const verdict = (await limiteurs[nom]?.accepter(cle)) ?? { accepte: true };
       if (!verdict.accepte) {
         res.set('Retry-After', String(verdict.attente));
         return res.status(429).json({ erreur: 'Trop de requêtes : réessayez plus tard' });

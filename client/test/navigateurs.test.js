@@ -4,7 +4,16 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import config, { NAVIGATEURS, commandeServeur, navigateursChoisis, nombreWorkers } from '../playwright.config.js';
+import config, {
+  DELAI_ATTENTE_MS,
+  DELAI_TEST_MS,
+  NAVIGATEURS,
+  commandeServeur,
+  facteurDelais,
+  navigateursChoisis,
+  nombreWorkers,
+  partieChoisie,
+} from '../playwright.config.js';
 import { COMPLEMENTS, bibliotheque, lireIndex, paquetsManquants, paquetsPlaywright } from '../../scripts/paquets-navigateur.mjs';
 
 const client = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -26,13 +35,28 @@ describe('playwright.config.js : trois moteurs', () => {
     expect(config.projects.map((p) => p.use.defaultBrowserType)).toEqual(config.projects.map((p) => p.name));
   });
 
-  it('durée : un worker par cœur par défaut, E2E_WORKERS pour imposer un nombre', () => {
+  it('durée : un worker par cœur par défaut, E2E_WORKERS pour imposer un nombre, jamais plus d’un par cœur', () => {
     expect(nombreWorkers(undefined, 4)).toBe(4);
     expect(nombreWorkers('', 1)).toBe(1);
     expect(nombreWorkers('3', 8)).toBe(3);
+    expect(nombreWorkers('8', 4)).toBe(4); // plafonné : au-delà, dépassements de délai
+    expect(nombreWorkers('2', 0)).toBe(1);
     expect(() => nombreWorkers('0', 4)).toThrow(/E2E_WORKERS/);
     expect(() => nombreWorkers('deux', 4)).toThrow(/E2E_WORKERS/);
     expect(config.workers).toBeGreaterThanOrEqual(1);
+  });
+
+  it('délais : calibrés sur 4 cœurs, allongés sur une machine plus petite, jamais réduits', () => {
+    expect([8, 4, 3, 2, 1, 0].map((c) => facteurDelais(c))).toEqual([1, 1, 2, 2, 4, 4]);
+    expect(config.timeout).toBe(DELAI_TEST_MS * facteurDelais());
+    expect(config.expect.timeout).toBe(DELAI_ATTENTE_MS * facteurDelais());
+  });
+
+  it('E2E_PARTIE « i/n » : suite répartie sur plusieurs machines ; vide = toute la suite', () => {
+    expect(partieChoisie(undefined)).toBeNull();
+    expect(partieChoisie('')).toBeNull();
+    expect(partieChoisie('2/3')).toEqual({ current: 2, total: 3 });
+    for (const v of ['0/3', '4/3', '1', 'a/b', '1/0']) expect(() => partieChoisie(v), v).toThrow(/E2E_PARTIE/);
   });
 
   it('durée : build déjà fait (E2E_BUILD_FAIT=1) → simple « vite preview », sinon build puis preview', () => {
@@ -44,10 +68,17 @@ describe('playwright.config.js : trois moteurs', () => {
     expect(verif).toContain('E2E_BUILD_FAIT=1');
   });
 
-  it('la CI installe et teste les trois moteurs', () => {
+  it('la CI teste les trois moteurs en parallèle : un job par navigateur (durée ≈ celle du plus lent)', () => {
     const ci = readFileSync(join(racine, '.github/workflows/ci.yml'), 'utf8');
-    expect(ci).toContain('npx playwright install --with-deps chromium firefox webkit');
-    expect(ci).toMatch(/E2E_NAVIGATEURS: chromium,firefox,webkit/);
+    const job = ci.split(/^  (?=[\w-]+:$)/m).find((b) => b.startsWith('e2e:'));
+    expect(job).toMatch(/^ {6}fail-fast: false$/m);
+    expect(job).toMatch(/^ {8}navigateur: \[chromium, firefox, webkit\]$/m);
+    expect(Number(/timeout-minutes: (\d+)/.exec(job)[1])).toBeLessThanOrEqual(30);
+    expect(job).toContain('npx playwright install --with-deps ${{ matrix.navigateur }}');
+    expect(job).toMatch(/E2E_NAVIGATEURS: \$\{\{ matrix\.navigateur \}\}/);
+    // build fait une fois avec le préfixe de test, puis servi tel quel
+    expect(job).toMatch(/BASE_HREF: \/test\/les-maths-en-jouant\//);
+    expect(job).toMatch(/E2E_BUILD_FAIT: "1"/);
   });
 
   it('devpilot-verify.sh prépare chaque navigateur et n’exécute que ceux qui se lancent', () => {

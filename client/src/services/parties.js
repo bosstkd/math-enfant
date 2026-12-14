@@ -24,3 +24,9 @@ export function effacerPartie(cle) {
   delete parties[cle];
   ecrire(CLE_PARTIES, JSON.stringify(parties));
 }
+
+// Dernier mode du jeu « Dizaines et unités » touché (local seulement) : le jeu rouvre sur ce mode, donc sur sa
+// partie en cours (clé `dizaines-` + mode). Validé par `modeDizainesValide` (logique/dizaines.js).
+export const CLE_MODE_DIZAINES = 'maths-en-jouant.mode-dizaines';
+export const lireModeDizaines = () => lire(CLE_MODE_DIZAINES);
+export const ecrireModeDizaines = (mode) => ecrire(CLE_MODE_DIZAINES, mode);

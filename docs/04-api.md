@@ -26,7 +26,7 @@ Ce tableau est la copie de `server/src/acces.js` (vérifiée par les tests) : to
 
 ## Limites de requêtes
 
-Toutes les routes `/api/profils/…` (ouvertes ou protégées) sont limitées, en mémoire de l'API (`server/src/limiteur.js`, fenêtre fixe) :
+Toutes les routes `/api/profils/…` (ouvertes ou protégées) sont limitées (`server/src/limiteur.js`, fenêtre fixe alignée sur l'horloge) ; les compteurs sont tenus par MongoDB (collection `limites`) :
 
 | Limite | Portée | Maximum |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Toutes les routes `/api/profils/…` (ouvertes ou protégées) sont limitées, e
 | `progression` | `PUT …/progression/{operation}`, par profil | 60 séries par 10 minutes |
 | `album` | `PUT …/album/{autocollant}`, par profil | 30 autocollants par 10 minutes |
 
-Au-delà : `429` `{ "erreur": "Trop de requêtes : réessayez plus tard" }` avec l'en-tête `Retry-After` (secondes). Le navigateur traite `429` comme un échec passager : l'envoi reste en file et repart plus tard, rien n'est perdu ni visible pour l'enfant. Un usage normal (une série de 5 calculs prend bien plus de 20 secondes) reste loin de ces limites. L'adresse IP retenue derrière nginx est la première adresse publique de `X-Forwarded-For` (relais du réseau privé de confiance). `GET /api/sante` n'est pas limitée. Les compteurs sont propres à chaque instance de l'API et repartent de zéro à son redémarrage.
+Au-delà : `429` `{ "erreur": "Trop de requêtes : réessayez plus tard" }` avec l'en-tête `Retry-After` (secondes). Le navigateur traite `429` comme un échec passager : l'envoi reste en file et repart plus tard, rien n'est perdu ni visible pour l'enfant. Un usage normal (une série de 5 calculs prend bien plus de 20 secondes) reste loin de ces limites. L'adresse IP retenue derrière nginx est la première adresse publique de `X-Forwarded-For` (relais du réseau privé de confiance). `GET /api/sante` n'est pas limitée. Les compteurs sont communs à toutes les instances de l'API branchées sur la même base (la limite ne se multiplie pas avec leur nombre) et survivent à leur redémarrage ; tant que la base n'est pas connectée (ou si elle échoue), chaque instance compte en mémoire.
 
 ## GET /api/sante
 
