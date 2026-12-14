@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -70,6 +71,54 @@ describe('README.md', () => {
     for (const url of urls) {
       expect(autorisees.some((a) => (typeof a === 'string' ? a === url : a.test(url))), url).toBe(true);
     }
+  });
+});
+
+describe('README.md : « Lancer les tests en conteneurs »', () => {
+  const section = readme.split(/^## Lancer les tests en conteneurs$/m)[1]?.split('\n## ')[0] ?? '';
+  const blocs = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].trim().split('\n'));
+  const scripts = JSON.parse(lire('package.json')).scripts;
+  const compose = parse(lire('docker-compose.test.yml'));
+
+  it('existe', () => {
+    expect(section.trim()).not.toBe('');
+  });
+
+  it('liste les prérequis Docker et Docker Compose v2', () => {
+    expect(section).toMatch(/^- Docker$/m);
+    expect(section).toMatch(/^- Docker Compose v2\b/m);
+  });
+
+  it('donne exactement les deux commandes, dans l’ordre', () => {
+    expect(blocs[0]).toEqual(['cp .env.example .env', 'npm run test:docker']);
+    expect(scripts['test:docker']).toBe('bash scripts/tests-docker.sh');
+    expect(existsSync(join(racine, 'scripts/tests-docker.sh'))).toBe(true);
+  });
+
+  it('précise MongoDB 8, la version de docker-compose.test.yml', () => {
+    const majeure = /^mongo:(\d+)/.exec(compose.services.mongo.image)?.[1];
+    expect(section).toContain(`MongoDB ${majeure}`);
+    expect(section).toContain(`mongo:${majeure}`);
+  });
+
+  it('indique que la CI lance la même commande, et ses étapes existent dans ci.yml et package.json', () => {
+    expect(section).toMatch(/CI[\s\S]*même commande/);
+    const ci = lire('.github/workflows/ci.yml');
+    for (const etape of ['construire', 'demarrer', 'tester', 'nettoyer']) {
+      expect(section).toContain(`test:docker:${etape}`);
+      expect(scripts[`test:docker:${etape}`]).toBe(`bash scripts/tests-docker.sh ${etape}`);
+      expect(ci).toContain(`run: npm run test:docker:${etape}`);
+    }
+  });
+
+  it('explique comment lire les logs d’un conteneur en échec (services réels)', () => {
+    expect(blocs[1]).toContain('docker compose -f docker-compose.test.yml logs <service>');
+    expect(section).toMatch(/\(`mongo`, `api`, `front`\)/);
+    for (const service of ['mongo', 'api', 'front']) expect(compose.services[service], service).toBeDefined();
+  });
+
+  it('explique comment tout arrêter (docker compose down -v sur le fichier de test)', () => {
+    expect(blocs[2]).toEqual(['docker compose -f docker-compose.test.yml down -v']);
   });
 });
 

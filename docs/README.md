@@ -21,7 +21,7 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 
 ## Sommaire
 
-Le fichier `README.md` à la racine du dépôt résume le projet et son lancement rapide avec Docker Compose.
+Le fichier `README.md` à la racine du dépôt résume le projet, son lancement rapide avec Docker Compose et le lancement des tests en conteneurs (`npm run test:docker`).
 
 
 - [Guide utilisateur](01-guide-utilisateur.md) : utilisation de l'application pas à pas.

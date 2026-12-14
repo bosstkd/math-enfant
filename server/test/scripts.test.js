@@ -794,3 +794,57 @@ describe('scripts/diagnostic-conteneurs.sh (services en échec et leurs logs)', 
     expect(r.stdout).toContain('::error title=Démarrage::Conteneur en échec : api (état : exited)');
   });
 });
+
+describe('README « Lancer les tests en conteneurs » suivi à la lettre sur un clone neuf (docker simulé)', () => {
+  const readme = lire('README.md');
+  const section = readme.split(/^## Lancer les tests en conteneurs$/m)[1]?.split('\n## ')[0] ?? '';
+  const blocs = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].trim().split('\n'));
+  const enGit = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: racine, encoding: 'utf8' }).stdout.trim() === 'true';
+
+  /** Copie neuve des fichiers du dépôt (suivis + nouveaux non ignorés), sans .env ni dépendances. */
+  function cloneNeuf() {
+    const dossier = dossierTemporaire();
+    const fichiers = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z'], { cwd: racine, encoding: 'utf8' })
+      .split('\0').filter((f) => f && existsSync(join(racine, f)));
+    for (const f of fichiers) {
+      mkdirSync(dirname(join(dossier, f)), { recursive: true });
+      writeFileSync(join(dossier, f), readFileSync(join(racine, f)));
+    }
+    return dossier;
+  }
+
+  function suivre(lignes, dossier, sim, env = {}) {
+    const base = { PATH: `${sim.bin}:${process.env.PATH}`, HOME: process.env.HOME, ...env };
+    return lignes.map((ligne) => spawnSync('bash', ['-c', ligne], { cwd: dossier, env: base, encoding: 'utf8' }));
+  }
+
+  it.skipIf(!enGit)('cp .env.example .env puis npm run test:docker : .env créé, les quatre étapes, code 0', () => {
+    const dossier = cloneNeuf();
+    expect(existsSync(join(dossier, '.env'))).toBe(false);
+    const sim = simuler({ docker: dockerTests });
+    const resultats = suivre(blocs[0], dossier, sim);
+    resultats.forEach((r, i) => expect(r.status, `${blocs[0][i]}\n${r.stderr}`).toBe(0));
+    expect(readFileSync(join(dossier, '.env'), 'utf8')).toBe(lire('.env.example'));
+    expect(sim.appels().map((a) => a.split(' ')[4])).toEqual(['pull', 'build', 'build', 'build', 'up', 'run', 'down']);
+  });
+
+  it.skipIf(!enGit)('un test en échec : code non nul, conteneurs supprimés quand même', () => {
+    const dossier = cloneNeuf();
+    const sim = simuler({ docker: dockerTests });
+    const [copie, lancement] = suivre(blocs[0], dossier, sim, { RUN_CODE: '1' });
+    expect(copie.status).toBe(0);
+    expect(lancement.status).not.toBe(0);
+    expect(sim.appels().at(-1)).toBe('docker compose -f docker-compose.test.yml down -v --remove-orphans');
+  });
+
+  it.skipIf(!enGit)('lecture des logs et arrêt : commandes du README visant docker-compose.test.yml', () => {
+    const dossier = cloneNeuf();
+    const sim = simuler({ docker: dockerTests });
+    const lignes = [...blocs[1], ...blocs[2]].map((l) => l.replace('<service>', 'api'));
+    suivre(lignes, dossier, sim).forEach((r, i) => expect(r.status, `${lignes[i]}\n${r.stderr}`).toBe(0));
+    const appels = sim.appels();
+    expect(appels).toContain('docker compose -f docker-compose.test.yml logs api');
+    expect(appels.at(-1)).toBe('docker compose -f docker-compose.test.yml down -v');
+    expect(appels.every((a) => a.startsWith('docker compose -f docker-compose.test.yml '))).toBe(true);
+  });
+});

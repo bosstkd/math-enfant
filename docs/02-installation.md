@@ -86,7 +86,7 @@ Ce script prépare MongoDB pour les tests d'intégration, installe les dépendan
 
 ### Tests dans des conteneurs (une seule commande)
 
-Sur un clone neuf, avec Docker (et Docker Compose) et bash :
+Sur un clone neuf, avec Docker, Docker Compose v2 et bash (même procédure que la section « Lancer les tests en conteneurs » du `README.md` racine) :
 
 ```bash
 cp .env.example .env
@@ -104,6 +104,8 @@ La commande enchaîne quatre étapes, aussi lançables séparément (ce sont exa
 | Nettoyage | `npm run test:docker:nettoyer` (`docker compose down -v --remove-orphans`) | toujours exécuté par `npm run test:docker`, même après un échec |
 
 Sous GitHub Actions, ces messages apparaissent aussi en annotation d'erreur dans le résumé du job.
+
+Pour relire l'erreur d'un conteneur, lancer `npm run test:docker:construire` puis `npm run test:docker:demarrer`, puis `docker compose -f docker-compose.test.yml logs <service>` ; tout arrêter : `docker compose -f docker-compose.test.yml down -v`. Garder `-f docker-compose.test.yml` : sans lui, la commande viserait l'application (`docker-compose.yml`) et `down -v` effacerait ses données.
 
 `docker-compose.test.yml` construit et démarre, dans cet ordre :
 

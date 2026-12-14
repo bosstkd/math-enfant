@@ -42,16 +42,46 @@ Les tests Vitest se lancent avec Node.js 22 et npm :
 
 Ou tout vérifier d'un coup (tests + build) : `./devpilot-verify.sh`.
 
-Avec Docker seulement (MongoDB 8, API, interface et toute la suite Vitest dans des conteneurs) :
+## Lancer les tests en conteneurs
+
+Toute la suite de tests (Vitest du serveur et du client) tourne dans des conteneurs, contre une vraie base
+MongoDB 8 (image `mongo:8`), sans rien installer d'autre. La CI GitHub Actions lance la même commande
+(`npm run test:docker`, étape par étape : `test:docker:construire`, `test:docker:demarrer`,
+`test:docker:tester`, `test:docker:nettoyer`).
+
+Prérequis :
+
+- Docker
+- Docker Compose v2 (commande `docker compose`)
+- npm (Node.js 22) pour lancer la commande ; sans npm : `bash scripts/tests-docker.sh`
+
+Depuis la racine d'un clone neuf :
 
 ```bash
 cp .env.example .env
 npm run test:docker
 ```
 
-Code de sortie 0 si tous les tests passent ; les conteneurs sont supprimés à la fin. Étapes séparées (mêmes
-commandes que la CI) : `npm run test:docker:construire`, `test:docker:demarrer`, `test:docker:tester`,
-`test:docker:nettoyer`.
+Code de sortie 0 si tous les tests passent. Les conteneurs et leurs volumes sont supprimés à la fin, même en
+cas d'échec.
+
+Si un conteneur échoue, le service en cause et ses 50 dernières lignes de logs sont affichés. Pour relire
+l'erreur à loisir, lancer les étapes une à une puis lire les logs du service (`mongo`, `api`, `front`) :
+
+```bash
+npm run test:docker:construire
+npm run test:docker:demarrer
+docker compose -f docker-compose.test.yml logs <service>
+```
+
+Tout arrêter et supprimer (conteneurs, réseau, volumes de test) :
+
+```bash
+docker compose -f docker-compose.test.yml down -v
+```
+
+Toujours garder `-f docker-compose.test.yml` : sans lui, `docker compose down -v` viserait l'application
+(`docker-compose.yml`) et effacerait ses données.
 
 ## Sécurité
 
