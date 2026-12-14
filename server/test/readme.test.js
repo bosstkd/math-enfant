@@ -1,5 +1,4 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -48,7 +47,7 @@ describe('README.md', () => {
   });
 
   it('l’URL du navigateur correspond au port publié par docker-compose.yml', () => {
-    const port = /-\s*"(\d+):8080"/.exec(lire('docker-compose.yml'))?.[1];
+    const port = /-\s*"\$\{PORT_FRONT:-(\d+)\}:8080"/.exec(lire('docker-compose.yml'))?.[1];
     expect(port).toBeDefined();
     expect(readme).toContain(`http://localhost:${port}`);
   });

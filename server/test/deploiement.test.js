@@ -80,6 +80,50 @@ describe.each(COMPOSE)('%s', (fichier) => {
   });
 });
 
+// Interpolation de Compose (forme ${VAR:-défaut} seulement) : rend le fichier tel que « docker compose config »
+// le verrait sur un clone neuf, sans .env.
+function interpoler(texte, env = {}) {
+  return texte.replace(/\$\{([A-Z_][A-Z0-9_]*)(?::-([^}]*))?\}/g, (_, nom, defaut) => (env[nom] ? env[nom] : (defaut ?? '')));
+}
+
+describe('docker-compose.yml : démarrage sur un clone neuf (sans .env) et rejouable', () => {
+  const contenu = lire('docker-compose.yml');
+  const ports = (env) => Object.fromEntries(Object.entries(parse(interpoler(contenu, env)).services).map(([n, s]) => [n, s.ports]));
+
+  it('ports publiés du front et du serveur lus dans PORT_FRONT / PORT_SERVEUR (valeurs par défaut)', () => {
+    const { services } = parse(contenu);
+    expect(services.web.ports).toEqual(['${PORT_FRONT:-8080}:8080']);
+    expect(services.api.ports).toEqual(['${PORT_SERVEUR:-3000}:${PORT:-3000}']);
+  });
+
+  it('sans .env : 8080 et 3000 publiés, jamais 27017 (un mongod local sur 27017 ne gêne pas)', () => {
+    expect(ports({})).toEqual({ web: ['8080:8080'], api: ['3000:3000'], mongo: undefined });
+    expect(interpoler(contenu)).not.toMatch(/^\s*-\s*"?\d*:?27017/m);
+  });
+
+  it('ports choisis : appliqués sans toucher au port interne', () => {
+    expect(ports({ PORT_FRONT: '18080', PORT_SERVEUR: '13000' })).toEqual({ web: ['18080:8080'], api: ['13000:3000'], mongo: undefined });
+  });
+
+  it('chaque variable a une valeur par défaut et figure dans .env.example avec une valeur fictive', () => {
+    const exemple = lire('.env.example');
+    for (const [, nom, defaut] of contenu.matchAll(/\$\{([A-Z_][A-Z0-9_]*)(:-[^}]*)?\}/g)) {
+      expect(defaut, nom).toBeDefined();
+      expect(exemple, nom).toMatch(new RegExp(`^${nom}=`, 'm'));
+    }
+    expect(exemple).toMatch(/^PORT_FRONT=8080$/m);
+    expect(exemple).toMatch(/^PORT_SERVEUR=3000$/m);
+  });
+
+  it('nom de projet libre : un second « up » sans « down » réutilise les mêmes conteneurs (aucun container_name figé)', () => {
+    for (const s of Object.values(parse(contenu).services)) expect(s.container_name).toBeUndefined();
+  });
+
+  it('l’API joint MongoDB par le réseau interne (nom de service « mongo »)', () => {
+    expect(parse(interpoler(contenu)).services.api.environment.MONGODB_URI).toBe('mongodb://mongo:27017/maths-en-jouant');
+  });
+});
+
 describe('vite (développement)', () => {
   it('le proxy /api suit PORT', () => {
     expect(lire('client/vite.config.js')).toMatch(/process\.env\.PORT/);
@@ -99,7 +143,7 @@ describe.each(COMPOSE)('%s : healthchecks et ordre de démarrage', (fichier) => 
   });
 
   it.each([
-    ['mongo', ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]],
+    ['mongo', ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping')"]],
     ['api', ['CMD', 'node', 'src/verifierSante.js']],
     ['web', ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/']],
   ])('%s a un healthcheck', (nom, commande) => {

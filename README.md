@@ -23,11 +23,13 @@ avec des exercices en forme de jeux, des explications illustrées et un espace p
 ```bash
 git clone https://github.com/bosstkd/math-enfant.git
 cd math-enfant
-cp .env.example .env
+cp .env.example .env   # facultatif : sans .env, chaque réglage a sa valeur par défaut
 docker compose up --build
 ```
 
 Ouvrir ensuite l'application dans le navigateur : <http://localhost:8080>
+
+Ports de l'hôte réglables dans `.env` : `PORT_FRONT` (interface, 8080) et `PORT_SERVEUR` (API, 3000). MongoDB n'est jamais publié : un MongoDB déjà lancé sur le port 27017 du poste ne gêne pas. Relancer `docker compose up --build` sans `down` préalable fonctionne.
 
 Arrêt : `Ctrl+C`, puis `docker compose down` (les données restent dans le volume `donnees-mongo`).
 

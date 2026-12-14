@@ -103,6 +103,8 @@ test('reprise de partie : série de calcul rechargée, reprise au même calcul p
 });
 
 test('reprise de partie : partage de la boutique quitté puis rouvert, parts données retrouvées', async ({ page }) => {
+  // jusqu'à 20 parts distribuées (40 touchers) : délai triplé, sinon dépassé sous WebKit quand la suite occupe tous les cœurs
+  test.slow();
   await simulerApi(page);
   await page.goto('./operation/division/boutique');
   const { parts } = await partageBoutique(page);

@@ -134,11 +134,21 @@ esac`;
     const appels = sim.appels();
     const index = (motif) => appels.findIndex((a) => motif.test(a));
     expect(appels[0]).toMatch(/^git clone --quiet \/chemin\/du\/depot .*\/math-enfant$/);
-    expect(index(/^docker compose -p maths-clone-\d+ up --build -d$/)).toBeGreaterThan(0);
+    expect(index(/^docker compose -p maths-clone up --build -d$/)).toBeGreaterThan(0);
     expect(appels).toContain('curl -fsS http://localhost:8080/');
     expect(appels).toContain('curl -fsS -o /dev/null http://localhost:8080/assets/index-abc.js');
     expect(appels).toContain('curl -fsS http://localhost:8080/api/sante');
-    expect(appels.at(-1)).toMatch(/^docker compose -p maths-clone-\d+ down -v --remove-orphans$/);
+    expect(appels.at(-1)).toMatch(/^docker compose -p maths-clone down -v --remove-orphans$/);
+  });
+
+  it('rejouable : projet fixe nettoyé avant le lancement (restes d’un kill -9), port PORT_FRONT suivi', () => {
+    const sim = simuler({ git, docker: 'exit 0', curl: curlOk, sleep: 'exit 0' });
+    const r = executer('scripts/verifier-clone-docker.sh', ['/chemin/du/depot'], { bin: sim.bin, cwd: dossierTemporaire(), env: { PORT_FRONT: '18080' } });
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    const docker = sim.appels().filter((a) => a.startsWith('docker '));
+    expect(docker[0]).toBe('docker compose -p maths-clone down -v --remove-orphans');
+    expect(docker[1]).toBe('docker compose -p maths-clone up --build -d');
+    expect(sim.appels()).toContain('curl -fsS http://localhost:18080/');
   });
 
   it('dépôt par défaut : celui du README', () => {
@@ -224,7 +234,11 @@ esac`;
     expect(r.stdout).toMatch(/^OK : environnement DevPilot/m);
     expect(composeSeul(appels).every((a) => DC.test(a))).toBe(true);
     const sans = sansDc(composeSeul(appels));
-    expect(sans.slice(0, 4)).toEqual(['config --quiet', 'down -v --remove-orphans', 'build', 'up -d --build']);
+    // Nettoyage préalable du projet fixe en tout premier (second lancement sans down, kill -9 précédent).
+    // « up » tourne en arrière-plan : il peut être journalisé après le premier « ps » de la boucle de santé.
+    expect(sans.slice(0, 3)).toEqual(['down -v --remove-orphans', 'config --quiet', 'build']);
+    expect(sans.indexOf('up -d --build')).toBeGreaterThan(2);
+    expect(r.stdout).toMatch(/^Nettoyage préalable : docker compose -p les-maths-en-jouant down --remove-orphans$/m);
     expect(r.stdout).toMatch(/^Services sains : mongo api web\. Application disponible sur le service web : http:\/\/web:8080\/ .*\/test\/les-maths-en-jouant\//m);
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/');
     // Le script référencé sous le préfixe est demandé sans le préfixe (retiré par le proxy DevPilot).
@@ -381,12 +395,22 @@ esac`;
     });
     let stderr = '';
     let stdout = '';
+    let attente;
     enfant.stderr.on('data', (d) => (stderr += d));
     enfant.stdout.on('data', (d) => {
       stdout += d;
-      if (stdout.includes('3/8')) setTimeout(() => enfant.kill(signal), 300);
+      // Signal envoyé une fois la boucle de santé en train d'interroger api (pas de délai fixe, sensible à la charge).
+      if (stdout.includes('3/8') && !attente) {
+        attente = setInterval(() => {
+          if (sim.appels().some((a) => a.endsWith('id-api'))) {
+            clearInterval(attente);
+            enfant.kill(signal);
+          }
+        }, 50);
+      }
     });
     const [sortie] = await once(enfant, 'close');
+    clearInterval(attente);
     expect(sortie).toBe(code);
     expect(stderr).toContain(`ÉCHEC : interruption (${nom}) pendant l'attente du service api.`);
     expect(stderr).toContain('journal du service api');

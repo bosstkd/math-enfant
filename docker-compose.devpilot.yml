@@ -62,11 +62,13 @@ services:
       - donnees-mongo:/data/db
       - secrets-mongo:/secrets
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
-      timeout: 5s
+      # Ping sans identifiants (autorisé même avec --auth). Délais larges pour WSL2 (disque /mnt lent, 1er démarrage
+      # qui initialise la base et crée le compte) : 60 s de grâce puis 12 essais espacés de 10 s.
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 10s
       retries: 12
-      start_period: 20s
+      start_period: 60s
     restart: unless-stopped
 
 volumes:

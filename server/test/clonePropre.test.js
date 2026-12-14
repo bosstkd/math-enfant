@@ -1,7 +1,8 @@
 // Commande unique « npm run test:docker » sur une copie neuve (poste WSL2 compris) : scripts en LF avec droit
 // d'exécution, aucune variable obligatoire (fichier .env facultatif), healthcheck MongoDB 8 par mongosh.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -52,6 +53,33 @@ describe('.gitattributes : scripts shell toujours en LF', () => {
       expect(mode, chemin).toBe('100755');
       expect(git('check-attr', 'eol', '--', chemin).stdout.trim(), chemin).toBe(`${chemin}: eol: lf`);
       expect(git('ls-files', '--eol', '--', chemin).stdout, chemin).toMatch(/^i\/lf\s/);
+    }
+  });
+});
+
+// Clone réel fait comme sur un poste Windows/WSL2 configuré en core.autocrlf=true : les scripts doivent y rester
+// en LF et s'exécuter sans « $'\r': command not found » (les autres fichiers texte, eux, passent bien en CRLF).
+describe.skipIf(!enGit)('clone avec core.autocrlf=true : scripts exécutables sans \\r', () => {
+  it('scripts en LF, syntaxe bash valide, exécution sans erreur liée à \\r', () => {
+    const dossier = mkdtempSync(join(tmpdir(), 'lmej-autocrlf-'));
+    try {
+      const clone = spawnSync('git', ['-c', 'core.autocrlf=true', 'clone', '--quiet', '--config', 'core.autocrlf=true', racine, dossier], { encoding: 'utf8' });
+      expect(clone.status, clone.stderr).toBe(0);
+      const lireClone = (chemin) => readFileSync(join(dossier, chemin), 'utf8');
+      expect(lireClone('README.md').includes('\r\n'), 'témoin : autocrlf actif sur les fichiers sans eol=lf').toBe(true);
+      const scripts = spawnSync('git', ['ls-files', '--', '*.sh', '.githooks/*'], { cwd: dossier, encoding: 'utf8' }).stdout.trim().split('\n');
+      expect(scripts.length).toBeGreaterThan(5);
+      for (const chemin of scripts) {
+        expect(lireClone(chemin).includes('\r'), chemin).toBe(false);
+        const syntaxe = spawnSync('bash', ['-n', chemin], { cwd: dossier, encoding: 'utf8' });
+        expect(syntaxe.status, `${chemin} : ${syntaxe.stderr}`).toBe(0);
+      }
+      // Exécution réelle (shebang, droit d'exécution) d'un script sans Docker : il répond « absent », pas une erreur \r.
+      const r = spawnSync('./scripts/etat-docker.sh', [], { cwd: dossier, encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: dossier } });
+      expect(`${r.stdout}${r.stderr}`).not.toMatch(/\r|command not found|commande introuvable/);
+      expect(r.error).toBeUndefined();
+    } finally {
+      rmSync(dossier, { recursive: true, force: true });
     }
   });
 });

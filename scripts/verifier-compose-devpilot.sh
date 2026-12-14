@@ -155,10 +155,13 @@ attendre_base() {
   done
 }
 
+# Nettoyage préalable, avant toute autre commande Compose : projet fixe, donc les restes d'un lancement précédent
+# (second lancement sans « down », ou script tué par kill -9 sans passer par son trap) sont supprimés ici.
+echo "Nettoyage préalable : docker compose -p $projet down --remove-orphans"
+dc down -v --remove-orphans >/dev/null 2>&1 || true
+
 echo "1/8 docker compose config"
 dc config --quiet || { echo "ÉCHEC : $fichier invalide" >&2; exit 1; }
-# Projet fixe : restes d'un lancement précédent (même interrompu) supprimés avant de commencer.
-dc down -v --remove-orphans >/dev/null 2>&1 || true
 
 echo "2/8 Construction des images (${SERVICES[*]})"
 if ! dc build >"$sortie" 2>&1; then
