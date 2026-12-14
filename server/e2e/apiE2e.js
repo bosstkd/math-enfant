@@ -7,12 +7,15 @@
 // Binaire 4.4 impossible à démarrer (libssl1.1 absente) : ÉCHEC, message en français demandant MONGODB_URI_E2E.
 // Autre impossibilité (téléchargement…) : dépôt en mémoire avec avertissement (routes, validation, clé du profil et
 // limites restent réelles) ; E2E_MONGO_OBLIGATOIRE=1 → échec.
+// Base réelle : version du serveur lue par buildInfo, affichée dans le journal (« Serveur MongoDB des tests e2e :
+// 4.4.x ») et exigée en « 4.4. » (verifierVersionServeur) : une autre version fait échouer le démarrage de l'API,
+// donc toute la suite Playwright (job CI e2e : conteneur mongo:4.4.29 de scripts/mongo-e2e.sh).
 // L'API n'écoute qu'une fois la base prête (Playwright attend /api/sante).
 import { pathToFileURL } from 'node:url';
 import { creerApp } from '../src/app.js';
 import { baseJoignable, connecter, fermer } from '../src/db.js';
 import { creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
-import { echecBibliotheque, lancerMongoTemporaire } from './mongoTemporaire.js';
+import { VERSION_MONGO, echecBibliotheque, lancerMongoTemporaire } from './mongoTemporaire.js';
 
 export const PORT_API_E2E = 4180;
 export const BASE_E2E = 'maths-en-jouant-e2e';
@@ -33,6 +36,17 @@ export async function preparerBase({ uri, obligatoire = false, lancerMongo = lan
   }
 }
 
+/**
+ * Version du serveur MongoDB réellement utilisé (buildInfo) ; erreur si elle ne commence pas par « 4.4. ».
+ * Journal par défaut sur stderr : Playwright (webServer) n'affiche que la sortie d'erreur de l'API.
+ */
+export async function verifierVersionServeur(db, journal = console.error) {
+  const { version } = await db.command({ buildInfo: 1 });
+  journal(`Serveur MongoDB des tests e2e : ${version} (buildInfo)`);
+  if (!String(version).startsWith('4.4.')) throw new Error(`MongoDB ${version} au lieu d'un serveur 4.4 (seule version du dépôt : ${VERSION_MONGO}).`);
+  return version;
+}
+
 /** Démarre l'API réelle sur `port` (0 = libre) ; renvoie `{ port, nature, arreter }`. */
 export async function demarrerApiE2e({ port = PORT_API_E2E, hote = '127.0.0.1', ...options } = {}) {
   const base = await preparerBase(options);
@@ -40,6 +54,13 @@ export async function demarrerApiE2e({ port = PORT_API_E2E, hote = '127.0.0.1', 
   let etatBase = async () => false;
   if (base) {
     const db = await connecter(base.uri);
+    try {
+      await verifierVersionServeur(db, options.journalVersion);
+    } catch (err) {
+      await fermer().catch(() => {});
+      await base.arreter().catch(() => {});
+      throw err;
+    }
     depot = creerDepotMongo(db);
     await depot.initialiser();
     etatBase = baseJoignable;

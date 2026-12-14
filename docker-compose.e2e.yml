@@ -1,0 +1,14 @@
+# Surcharge de docker-compose.test.yml pour les tests Playwright du job CI « e2e » (scripts/mongo-e2e.sh) :
+#   docker compose -p lmej-e2e -f docker-compose.test.yml -f docker-compose.e2e.yml up --detach --wait mongo
+# Seul le service « mongo » (image mongo:4.4.29 de docker-compose.test.yml, même healthcheck) est démarré ; il
+# rejoint en plus un réseau non interne pour être publié sur la boucle locale uniquement (127.0.0.1), où l'API
+# réelle des tests (server/e2e/apiE2e.js) le joint par MONGODB_URI_E2E. Projet distinct (lmej-e2e) : jamais mêlé à
+# la commande de test unique (lmej-test). Base jetable, sans authentification, sans volume.
+services:
+  mongo:
+    networks: [publie]
+    ports:
+      - "127.0.0.1:${PORT_MONGO_E2E:-27018}:27017"
+
+networks:
+  publie: {}

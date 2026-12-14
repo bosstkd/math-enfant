@@ -19,8 +19,7 @@ jobs:
 
   # Tests Playwright, job séparé du job « tests » (Vitest) : vrais navigateurs (Chromium, Firefox, WebKit = moteur de Safari iOS),
   # tailles mesurées à 360 et 768 px, parcours complet, sur les trois moteurs (API simulée dans le navigateur), et
-  # e2e/apiReelle.e2e.js contre l'API réelle (server/e2e/apiE2e.js : Express + mongod temporaire de la version de
-  # production, obligatoire ici).
+  # e2e/apiReelle.e2e.js contre l'API réelle (server/e2e/apiE2e.js : Express + conteneur mongo:4.4.29, obligatoire ici).
   # Un job par navigateur, en parallèle : la durée totale est celle du plus lent, pas la somme des trois.
   # Image du runner FIGÉE sur une distribution connue de la version de Playwright (liste nativeDeps de playwright-core,
   # testée par client/test/navigateurs.test.js) : avec ubuntu-latest, « playwright install --with-deps » échouait
@@ -52,15 +51,22 @@ jobs:
           BASE_HREF: /test/les-maths-en-jouant/
       - name: Navigateur Playwright et ses dépendances système
         run: npx playwright install --with-deps ${{ matrix.navigateur }}
-      # API réelle des tests (server/e2e/apiE2e.js) : mongod temporaire figé en MongoDB 4.4.29 (seule version du dépôt)
-      # et sa libssl1.1, absente d'Ubuntu 24.04, extraite sans sudo ; variables transmises aux étapes suivantes.
-      - name: MongoDB 4.4.29 des tests (MONGOMS_VERSION, libssl1.1)
-        run: eval "$(../scripts/preparer-mongodb.sh)" && env | grep -E '^(MONGOMS_[A-Z_]+|LD_LIBRARY_PATH)=' >> "$GITHUB_ENV"
+      # Service « mongo » de docker-compose.test.yml (mongo:4.4.29, seule version du dépôt), publié sur 127.0.0.1
+      # (docker-compose.e2e.yml) : attendu « healthy », version du serveur affichée et exigée en 4.4.x,
+      # adresse affichée (= MONGODB_URI_E2E de l'étape Playwright).
+      - name: MongoDB 4.4.29 des tests (conteneur mongo, MONGODB_URI_E2E)
+        run: bash ../scripts/mongo-e2e.sh demarrer
+      # API réelle sur ce conteneur (MONGODB_URI_E2E) ; E2E_MONGO_OBLIGATOIRE=1 : jamais de repli en mémoire.
+      # server/e2e/apiE2e.js lit buildInfo, affiche « Serveur MongoDB des tests e2e : 4.4.x » et exige « 4.4. ».
       - run: npm run test:e2e
         env:
           E2E_NAVIGATEURS: ${{ matrix.navigateur }}
           E2E_BUILD_FAIT: "1"
           E2E_MONGO_OBLIGATOIRE: "1"
+          MONGODB_URI_E2E: mongodb://127.0.0.1:27018/maths-en-jouant-e2e
+      - name: Arrêt du conteneur mongo des tests
+        if: always()
+        run: bash ../scripts/mongo-e2e.sh arreter
 
   # Section « Lancer les tests en conteneurs » du README exécutée à la lettre (sans .env :
   # ./scripts/tests-conteneurs.sh) sur une copie neuve du dépôt : preuve réelle de la procédure documentée.
@@ -130,7 +136,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck des scripts de démarrage DevPilot
-        run: shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh
+        run: shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh
       - name: Construction et démarrage de docker-compose.devpilot.yml
         run: bash scripts/verifier-compose-devpilot.sh
       - name: Panne de mongo forcée (healthcheck faux, délai dépassé)

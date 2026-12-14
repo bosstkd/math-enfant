@@ -3,6 +3,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
+import { referencesInterdites } from './referencesMongo.js';
+import { versionMongoProduction } from './versionMongo.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -153,6 +155,52 @@ describe('README.md : « Lancer les tests en conteneurs »', () => {
 
   it('explique comment tout arrêter (docker compose down -v sur le fichier de test)', () => {
     expect(blocs[2]).toEqual(['docker compose -p lmej-test -f docker-compose.test.yml down -v']);
+  });
+});
+
+// Story #217 : version unique, contrainte AVX, purge du volume, fin de vie, CI décrite ; ni ancienne image ni shell moderne.
+describe('README.md : « Version de MongoDB »', () => {
+  const section = readme.split(/^## Version de MongoDB$/m)[1]?.split('\n## ')[0] ?? '';
+  const blocs = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].trim().split('\n'));
+
+  it('MongoDB 4.4.29 seule version (= FROM de mongo/Dockerfile), client « mongo »', () => {
+    expect(section).toMatch(/MongoDB 4\.4\.29 est la seule version utilisée/);
+    expect(versionMongoProduction()).toBe('4.4.29'); // FROM de mongo/Dockerfile
+    expect(section).toContain('client `mongo`');
+  });
+
+  it('explique la contrainte AVX', () => {
+    expect(section).toMatch(/Contrainte AVX[\s\S]*versions 5 et suivantes[\s\S]*AVX[\s\S]*4\.4\.29 démarre sans AVX/);
+  });
+
+  it('purge du volume (docker compose down -v) en cas d’échec dû à des données de la version 8, puis relance', () => {
+    expect(section).toMatch(/version 8 de MongoDB[\s\S]*ne démarre pas/);
+    expect(blocs[0]).toEqual(['docker compose down -v', 'docker compose up --build']);
+    // Volumes réellement supprimés : ceux de docker-compose.yml.
+    for (const volume of Object.keys(parse(lire('docker-compose.yml')).volumes)) expect(section).toContain(`\`${volume}\``);
+  });
+
+  it('signale la fin de vie de MongoDB 4.4 et renvoie à la dette ouverte (lien valide)', () => {
+    expect(section).toMatch(/Fin de vie : MongoDB 4\.4 n'est plus maintenu/);
+    const lien = /\]\((docs\/05-dette-technique\.md)#([\w-]+)\)/.exec(section);
+    expect(lien).not.toBeNull();
+    const dette = lire(lien[1]);
+    expect(dette).toMatch(/^\| Ouverte \| MongoDB 4\.4 en fin de vie/m);
+    expect(dette).toMatch(/^## MongoDB 4\.4 en fin de vie$/m);
+    expect(lien[2]).toBe('mongodb-44-en-fin-de-vie'); // ancre Markdown du titre
+  });
+
+  it('décrit la CI : mongo sain dans le job tests, MONGODB_URI_E2E et E2E_MONGO_OBLIGATOIRE=1 dans le job e2e', () => {
+    expect(section).toMatch(/job `tests`[\s\S]*« healthy »/);
+    expect(section).toMatch(/job `e2e`[\s\S]*`MONGODB_URI_E2E`, `E2E_MONGO_OBLIGATOIRE=1`/);
+    expect(section).toContain('version du serveur (4.4.x)');
+  });
+
+  it('le README ne mentionne ni une autre image mongo, ni le shell moderne, ni une autre version (détecteur du dépôt)', () => {
+    expect(readme.split('\n').flatMap(referencesInterdites)).toEqual([]);
+    // Le détecteur reconnaît bien ces motifs (motifs assemblés : ce fichier est lui-même relu par le détecteur).
+    expect(referencesInterdites(['mongo', '8.0'].join(':'))).toHaveLength(1);
+    expect(referencesInterdites(['mongo', 'sh'].join(''))).toHaveLength(1);
   });
 });
 

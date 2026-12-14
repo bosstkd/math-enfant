@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { profilDepuisCle } from '../../partage/profil.js';
-import { PORT_API_E2E, demarrerApiE2e, preparerBase } from '../e2e/apiE2e.js';
+import { PORT_API_E2E, demarrerApiE2e, preparerBase, verifierVersionServeur } from '../e2e/apiE2e.js';
 import { VERSION_MONGO, echecBibliotheque, lancerMongoTemporaire, messageBinaireImpossible } from '../e2e/mongoTemporaire.js';
 import { versionMongoProduction } from './versionMongo.js';
 
@@ -43,6 +43,30 @@ describe('API e2e : base des tests', () => {
     const echecBase = preparerBase({ lancerMongo, journal });
     await expect(echecBase).rejects.toThrow(/ne peut pas démarrer .*libssl1\.1 absente.*Fournissez MONGODB_URI_E2E vers le conteneur mongo 4\.4/);
     expect(journal).not.toHaveBeenCalled();
+  });
+});
+
+// Story #217 : job CI e2e sur le conteneur mongo:4.4.29 (MONGODB_URI_E2E) ; version lue par buildInfo, affichée
+// dans le journal et exigée en « 4.4. » avant que l'API n'écoute (sinon toute la suite Playwright échoue).
+describe('API e2e : version du serveur MongoDB réellement utilisé (buildInfo)', () => {
+  const base = (version) => ({ command: vi.fn(async () => ({ version })) });
+
+  it('buildInfo commençant par « 4.4. » : accepté et affiché dans le journal', async () => {
+    const db = base('4.4.29');
+    const journal = vi.fn();
+    expect(await verifierVersionServeur(db, journal)).toBe('4.4.29');
+    expect(db.command).toHaveBeenCalledWith({ buildInfo: 1 });
+    expect(journal).toHaveBeenCalledWith('Serveur MongoDB des tests e2e : 4.4.29 (buildInfo)');
+  });
+
+  it.each(['8.0.4', '4.2.25', '4.40.1'])('autre version (%s) : échec, l’API ne démarre pas', async (version) => {
+    await expect(verifierVersionServeur(base(version), () => {})).rejects.toThrow(new RegExp(`MongoDB ${version.replaceAll('.', '\\.')} au lieu d'un serveur 4\\.4`));
+  });
+
+  it('contrôle appelé par demarrerApiE2e dès la connexion à une base réelle', () => {
+    const code = readFileSync(join(racine, 'server/e2e/apiE2e.js'), 'utf8');
+    expect(code.indexOf('await verifierVersionServeur(db')).toBeGreaterThan(code.indexOf('await connecter(base.uri)'));
+    expect(code.indexOf('await verifierVersionServeur(db')).toBeLessThan(code.indexOf('creerDepotMongo(db)'));
   });
 });
 

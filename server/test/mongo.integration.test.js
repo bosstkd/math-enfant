@@ -45,6 +45,9 @@ try {
 const disponible = Boolean(client);
 // Version lue sur le serveur réellement utilisé (story #216 : préfixe « 4.4. » exigé ci-dessous).
 const versionTestee = disponible ? (await client.db('admin').command({ buildInfo: 1 })).version : null;
+// Affichée dans le journal (job CI « tests » : conteneur mongo:4.4.29 de docker-compose.test.yml) — story #217.
+// process.stdout.write : Vitest masque les console.log des tests réussis.
+if (disponible) process.stdout.write(`Serveur MongoDB des tests d'intégration : ${versionTestee} (buildInfo)\n`);
 if (disponible && versionTestee !== versionMongoProduction()) {
   console.warn(
     `AVERTISSEMENT : tests d'intégration sur une base ${versionTestee}, production ${versionMongoProduction()} : ` +

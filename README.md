@@ -33,6 +33,40 @@ Ports de l'hôte réglables dans `.env` : `PORT_FRONT` (interface, 8080) et `POR
 
 Arrêt : `Ctrl+C`, puis `docker compose down` (les données restent dans le volume `donnees-mongo`).
 
+## Version de MongoDB
+
+MongoDB 4.4.29 est la seule version utilisée, partout : application (`mongo/Dockerfile`), tests en conteneurs et
+CI (image `mongo:4.4.29`), base temporaire des tests locaux. Le shell d'administration est le client `mongo` fourni
+avec cette version.
+
+Contrainte AVX : les versions 5 et suivantes de MongoDB exigent un processeur exposant les instructions AVX ; sur
+certains postes Windows (WSL2), l'hyperviseur ne les expose pas et la base s'arrête dès son lancement. MongoDB
+4.4.29 démarre sans AVX : c'est la raison de ce choix.
+
+Données créées par une version plus récente (par exemple la version 8 de MongoDB, utilisée auparavant) : MongoDB
+4.4.29 refuse de les ouvrir et le service `mongo` ne démarre pas (il s'arrête ou reste « unhealthy », journal :
+`docker compose logs mongo`). Purger le volume de données, puis relancer :
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+`down -v` supprime les volumes du projet (`donnees-mongo`, `secrets-mongo`) : les progrès enregistrés sur ce poste
+sont effacés (le navigateur de l'enfant garde sa propre copie locale), et un nouveau mot de passe MongoDB est
+généré. Même commande pour l'environnement DevPilot :
+`docker compose -p les-maths-en-jouant -f docker-compose.devpilot.yml down -v`.
+
+Fin de vie : MongoDB 4.4 n'est plus maintenu par son éditeur (aucun correctif de sécurité). Une montée de version
+est obligatoire avant toute mise en production : dette ouverte dans
+[docs/05-dette-technique.md](docs/05-dette-technique.md#mongodb-44-en-fin-de-vie).
+
+En CI : le job `tests` démarre le service `mongo` (`mongo:4.4.29`) de `docker-compose.test.yml` par la commande
+unique ci-dessous et attend qu'il soit sain (« healthy ») ; le job `e2e` démarre ce même service, publié sur
+127.0.0.1 (`scripts/mongo-e2e.sh`, `docker-compose.e2e.yml`), et y branche l'API des tests Playwright
+(`MONGODB_URI_E2E`, `E2E_MONGO_OBLIGATOIRE=1`). Les journaux des deux jobs affichent la version du serveur (4.4.x),
+exigée par les tests.
+
 ## Tests
 
 Les tests Vitest se lancent avec Node.js 22 et npm :
