@@ -252,8 +252,25 @@ export function donnerPart(destinataires, part, enfant) {
 }
 
 // Reprend une part donnée à l'enfant `enfant` (la dernière de la liste) : elle retourne dans le tas.
-export function reprendrePart(destinataires, enfant) {
-  const part = destinataires.lastIndexOf(enfant);
+// `valeur` (avec `parts`, valeurs des parts de l'énoncé) : l'enfant choisit laquelle reprendre (ex. un billet de 5 €
+// plutôt qu'une pièce de 2 €) ; seule une part de cette valeur est reprise.
+export function reprendrePart(destinataires, enfant, { valeur, parts } = {}) {
+  let part = -1;
+  destinataires.forEach((d, i) => {
+    if (d === enfant && (valeur === undefined || parts?.[i] === valeur)) part = i;
+  });
   if (part < 0) return destinataires;
   return destinataires.map((d, i) => (i === part ? null : d));
+}
+
+// Parts reçues par l'enfant `enfant`, regroupées par valeur (ordre de première réception) : [{ valeur, indices }].
+export function recusParValeur(destinataires, parts, enfant) {
+  const groupes = [];
+  destinataires.forEach((d, i) => {
+    if (d !== enfant) return;
+    const groupe = groupes.find((g) => g.valeur === parts[i]);
+    if (groupe) groupe.indices.push(i);
+    else groupes.push({ valeur: parts[i], indices: [i] });
+  });
+  return groupes;
 }

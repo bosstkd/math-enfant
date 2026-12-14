@@ -180,7 +180,7 @@ for (const { nom, viewport } of ECRANS) {
         const { chacun, enfants } = await partageBoutique(page);
         await distribuerParts(page);
         await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(0);
-        const recus = await page.getByTestId('recu').evaluateAll((rs) => rs.map((r) => r.children.length));
+        const recus = await page.getByTestId('recu').evaluateAll((rs) => rs.map((r) => r.querySelectorAll('.partage__recu > *').length));
         expect(recus).toHaveLength(enfants);
         expect(new Set(recus).size).toBe(1);
         await verifierMiseEnPage(page, `boutique division niv. ${niveau} (partagé)`);

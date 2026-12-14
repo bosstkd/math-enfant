@@ -10,7 +10,7 @@
 // `idsSeries` = ancien anti-doublon par `id` (clients antérieurs, sans `numero`) : 100 derniers identifiants.
 import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
-import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresReussites, niveauxReussis } from '../../partage/niveaux.js';
+import { CALCUL_MONGO, NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauxReussis, regleNiveau } from '../../partage/niveaux.js';
 import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
 // Listes communes au client (source unique : partage/referentiel.js).
@@ -86,21 +86,14 @@ const ajoutsTotaux = (serie) => ({
 //   donc deux séries fusionnées (niveau 1 puis 2) justifient chacune leur montée.
 // - Sans série, ou série insuffisante : le niveau reste celui enregistré. Jamais de baisse.
 export function niveauRetenu(stocke, demande, serie) {
-  const actuel = niveauValide(stocke) ? stocke : NIVEAU_MIN;
-  return niveauApresReussites(actuel, niveauxReussis(serie), demande);
+  return regleNiveau(stocke, niveauxReussis(serie), demande);
 }
 
-// Même règle que `niveauRetenu`, exprimée pour MongoDB (mise à jour par pipeline) : le niveau enregistré est lu
-// et réécrit par une seule opération atomique, donc deux envois simultanés ne peuvent pas s'écraser
-// (le second voit le niveau écrit par le premier). Une étape `$let` par série réussie, dans l'ordre croissant.
+// Même règle (`regleNiveau`, écrite une seule fois dans partage/niveaux.js) traduite en expression MongoDB par
+// `CALCUL_MONGO` : le niveau enregistré est lu et réécrit par une seule opération atomique, donc deux envois
+// simultanés ne peuvent pas s'écraser (le second voit le niveau écrit par le premier).
 export function etapeNiveau(demande, serie) {
-  const niveaux = Array.from({ length: NIVEAU_MAX - NIVEAU_MIN + 1 }, (_, i) => NIVEAU_MIN + i);
-  let niveau = { $cond: [{ $in: ['$niveau', niveaux] }, '$niveau', NIVEAU_MIN] };
-  for (const n of niveauxReussis(serie)) {
-    const cible = Math.min(n + 1, demande, NIVEAU_MAX);
-    niveau = { $let: { vars: { actuel: niveau }, in: { $cond: [{ $lte: [n, '$$actuel'] }, { $max: ['$$actuel', cible] }, '$$actuel'] } } };
-  }
-  return { $set: { niveau } };
+  return { $set: { niveau: regleNiveau('$niveau', niveauxReussis(serie), demande, CALCUL_MONGO) } };
 }
 
 const DOUBLON = 11000; // code MongoDB « clé en double »

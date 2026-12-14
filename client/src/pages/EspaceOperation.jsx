@@ -15,6 +15,7 @@ export function operationActive(id) {
 }
 
 // Espace d'une opération : série d'exercices au niveau atteint par l'enfant (1 à 3).
+// Série quittée avant la fin : reprise au même calcul au retour (`memoriser`, clé `calcul-<opération>`).
 export default function EspaceOperation() {
   const { id } = useParams();
   const operation = operationActive(id);
@@ -45,7 +46,7 @@ function Espace({ operation }) {
           Petite boutique
         </button>
       )}
-      <Exercice operation={operation} niveau={niveau} onFinSerie={finSerie} />
+      <Exercice operation={operation} niveau={niveau} onFinSerie={finSerie} memoriser={`calcul-${operation.id}`} />
     </main>
   );
 }

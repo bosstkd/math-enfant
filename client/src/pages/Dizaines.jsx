@@ -30,7 +30,8 @@ export const PRESENTATION_DIZAINES = 'Une barre vaut dix cubes : construis et li
 
 // Jeu « Dizaines et unités » (route /dizaines) : proposé si l'addition ou la soustraction est activée par le parent,
 // sinon retour à l'accueil. Trois modes (Composer, Lire, Décomposer) ; niveau et progression propres
-// (notion `dizaines`), enregistrés en fin de série comme pour les opérations.
+// (notion `dizaines`), enregistrés en fin de série comme pour les opérations. Série quittée avant la fin : reprise
+// au retour dans le même mode (`memoriser`, une partie par mode : `dizaines-<mode>`).
 export default function Dizaines() {
   if (!proposeDizaines(operationsActivesLocales())) return <Navigate to="/" replace />;
   return <JeuDizaines />;
@@ -68,6 +69,7 @@ function JeuDizaines() {
         generer={(_id, n, aleatoire) => genererSerieDizaines(mode, n, aleatoire)}
         Enonce={EnonceDizaines}
         messageDebut={MESSAGES_DIZAINES[mode]}
+        memoriser={`dizaines-${mode}`}
       />
     </main>
   );

@@ -86,7 +86,7 @@ Ce script prépare MongoDB pour les tests d'intégration, installe les dépendan
 
 ### Tests dans de vrais navigateurs
 
-Les tests Playwright (`client/e2e/*.e2e.js`) ouvrent l'interface dans **trois moteurs** : Chromium (Chrome, Android), Firefox et WebKit (moteur de Safari, utilisé par tous les navigateurs des iPhone et iPad ; ici en version bureau Linux, qui ne remplace pas un essai sur un vrai iPhone ou iPad). Pour chacun, aux largeurs 360 px (téléphone) et 768 px (tablette), sous le préfixe `/test/les-maths-en-jouant/` (`vite build` puis `vite preview` sur le port 4173), ils **mesurent** la taille de chaque bouton (au moins 64 × 64 px, 48 px pour le bouton discret « Parents ») et l'absence de défilement horizontal sur chaque écran, vérifient au niveau 3 que l'illustration d'une correction reste compacte (24 éléments au plus, moins de 60 % de la hauteur d'écran), et jouent un parcours complet : correction affichée, passage au niveau 2, série envoyée à l'API (simulée).
+Les tests Playwright (`client/e2e/*.e2e.js`) ouvrent l'interface dans **trois moteurs** : Chromium (Chrome, Android), Firefox et WebKit (moteur de Safari, utilisé par tous les navigateurs des iPhone et iPad ; ici en version bureau Linux, qui ne remplace pas un essai sur un vrai iPhone ou iPad). Pour chacun, aux largeurs 360 px (téléphone) et 768 px (tablette), sous le préfixe `/test/les-maths-en-jouant/` (`vite build` puis `vite preview` sur le port 4173), ils **mesurent** la taille de chaque bouton (au moins 64 × 64 px, 48 px pour le bouton discret « Parents ») et l'absence de défilement horizontal sur chaque écran, vérifient au niveau 3 que l'illustration d'une correction reste compacte (24 éléments au plus, moins de 60 % de la hauteur d'écran), et jouent un parcours complet : correction affichée, passage au niveau 2, série envoyée à l'API (simulée), puis reprise d'une partie quittée (série de calcul et jeu des dizaines après rechargement, partage de la boutique après un retour), envoyée une seule fois. Durée : environ 3,5 minutes pour les trois moteurs sur 4 cœurs (un worker par cœur).
 
 ```bash
 cd client && npx playwright install --with-deps chromium firefox webkit && npm run test:e2e
@@ -105,6 +105,8 @@ Il affiche des lignes `export` à évaluer (`eval "$(./scripts/preparer-navigate
 | Variable | Rôle |
 | --- | --- |
 | `E2E_NAVIGATEURS` | moteurs testés, séparés par des virgules (défaut : `chromium,firefox,webkit`) |
+| `E2E_WORKERS` | nombre de workers Playwright (défaut : un par cœur du processeur ; au-delà, la machine sature et des tests dépassent leur délai) |
+| `E2E_BUILD_FAIT` | `1` : `client/dist` est déjà construit avec le préfixe de test, `vite preview` le sert sans second build (fixé par `devpilot-verify.sh`) |
 | `E2E_OBLIGATOIRE` | `1` : `devpilot-verify.sh` échoue si un navigateur ne peut pas être lancé (sinon il est sauté avec un avertissement ; la CI teste toujours les trois) |
 | `MIROIR_PAQUETS` | miroir Debian/Ubuntu à utiliser (réseau d'entreprise, miroir local) |
 | `MATHS_CACHE_LIBS` | dossier du cache des bibliothèques extraites |

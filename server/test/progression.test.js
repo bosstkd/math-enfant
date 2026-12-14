@@ -386,6 +386,25 @@ describe('Modèle MongoDB de progression', () => {
         }
   });
 
+  it('règle de niveau écrite une seule fois : opérations élémentaires JS et MongoDB équivalentes, aucune copie serveur', () => {
+    const { CALCUL_JS, CALCUL_MONGO } = regleCommune;
+    expect(Object.keys(CALCUL_MONGO).sort()).toEqual(Object.keys(CALCUL_JS).sort());
+    const valeurs = [undefined, null, 0, 1, 2, 3, 4, 2.5, '2'];
+    for (const x of valeurs) expect(evaluer(CALCUL_MONGO.niveauLu('$x'), { x }), String(x)).toBe(CALCUL_JS.niveauLu(x));
+    for (const a of [1, 2, 3])
+      for (const b of [1, 2, 3]) {
+        expect(evaluer(CALCUL_MONGO.auPlus('$a', '$b'), { a, b })).toBe(CALCUL_JS.auPlus(a, b));
+        expect(evaluer(CALCUL_MONGO.max('$a', '$b'), { a, b })).toBe(CALCUL_JS.max(a, b));
+        for (const c of [true, false]) expect(evaluer(CALCUL_MONGO.si('$c', a, b), { c })).toBe(CALCUL_JS.si(c, a, b));
+        expect(evaluer(CALCUL_MONGO.avec('$a', (v) => CALCUL_MONGO.max(v, b)), { a })).toBe(CALCUL_JS.avec(a, (v) => CALCUL_JS.max(v, b)));
+      }
+    // Le serveur ne réécrit pas la règle : il la traduit (aucun opérateur de la règle dans server/src).
+    const source = readFileSync(new URL('../src/progression.js', import.meta.url), 'utf8');
+    expect(source).toContain('regleNiveau(');
+    expect(source).toContain('CALCUL_MONGO');
+    expect(source).not.toMatch(/\$(lte|let|max)\b/);
+  });
+
   it('niveauRetenu : seule une série ≥ 4/5 jouée au niveau atteint débloque le suivant', () => {
     expect(niveauRetenu(undefined, 3)).toBe(1);
     expect(niveauRetenu(1, 2, { niveau: 1, bonnes: 4 })).toBe(2);

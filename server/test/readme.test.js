@@ -83,6 +83,7 @@ describe('docs/ : limites connues', () => {
     ['WebKit local contourné', /WebKit local contourné[\s\S]*LD_LIBRARY_PATH/],
     ['WebKit n’est pas Safari iOS', /WebKit n'est pas Safari iOS[\s\S]*vrai appareil/],
     ['vocabulaire fermé à maintenir', /Vocabulaire fermé[\s\S]*vocabulaireEnfant\.js/],
+    ['MongoDB 8 sans AVX (limite matérielle)', /MongoDB 8 sans AVX[\s\S]*compatibiliteMongo\.test\.js/],
   ])('docs/03-architecture.md signale : %s', (_nom, motif) => {
     expect(limites).toMatch(motif);
   });

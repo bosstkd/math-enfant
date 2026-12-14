@@ -50,7 +50,9 @@ echo "=== client : tests dans de vrais navigateurs (Playwright : Chromium, Firef
   done
   if [ ${#retenus[@]} -gt 0 ]; then
     echo "Navigateurs testés : ${retenus[*]}"
-    cd client && E2E_NAVIGATEURS=$(IFS=,; echo "${retenus[*]}") npm run test:e2e
+    # client/dist vient d'être construit avec le même préfixe : servi tel quel (E2E_BUILD_FAIT=1) ;
+    # un worker Playwright par cœur (E2E_WORKERS pour un autre nombre).
+    cd client && E2E_BUILD_FAIT=1 E2E_NAVIGATEURS=$(IFS=,; echo "${retenus[*]}") npm run test:e2e
   fi
 )
 

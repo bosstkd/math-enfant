@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import config, { NAVIGATEURS, navigateursChoisis } from '../playwright.config.js';
+import config, { NAVIGATEURS, commandeServeur, navigateursChoisis, nombreWorkers } from '../playwright.config.js';
 import { COMPLEMENTS, bibliotheque, lireIndex, paquetsManquants, paquetsPlaywright } from '../../scripts/paquets-navigateur.mjs';
 
 const client = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,6 +24,24 @@ describe('playwright.config.js : trois moteurs', () => {
 
   it('un projet Playwright par navigateur retenu', () => {
     expect(config.projects.map((p) => p.use.defaultBrowserType)).toEqual(config.projects.map((p) => p.name));
+  });
+
+  it('durée : un worker par cœur par défaut, E2E_WORKERS pour imposer un nombre', () => {
+    expect(nombreWorkers(undefined, 4)).toBe(4);
+    expect(nombreWorkers('', 1)).toBe(1);
+    expect(nombreWorkers('3', 8)).toBe(3);
+    expect(() => nombreWorkers('0', 4)).toThrow(/E2E_WORKERS/);
+    expect(() => nombreWorkers('deux', 4)).toThrow(/E2E_WORKERS/);
+    expect(config.workers).toBeGreaterThanOrEqual(1);
+  });
+
+  it('durée : build déjà fait (E2E_BUILD_FAIT=1) → simple « vite preview », sinon build puis preview', () => {
+    expect(commandeServeur('1')).toMatch(/^npx vite preview /);
+    expect(commandeServeur(undefined)).toMatch(/^npx vite build && npx vite preview /);
+    const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
+    // devpilot-verify.sh vient de construire client/dist avec le préfixe de test : il le réutilise.
+    expect(verif).toMatch(/BASE_HREF=\/test\/les-maths-en-jouant\/ npm run build/);
+    expect(verif).toContain('E2E_BUILD_FAIT=1');
   });
 
   it('la CI installe et teste les trois moteurs', () => {

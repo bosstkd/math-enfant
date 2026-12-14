@@ -27,10 +27,42 @@ export function niveauxReussis(serie) {
     .sort((a, b) => a - b);
 }
 
-// Niveau atteint en rejouant les séries réussies `niveaux` (croissants) à partir du niveau `actuel` : une série
-// réussie jouée au niveau atteint (ou en dessous) débloque le suivant, plafonné par `plafond`. Jamais de baisse.
-export function niveauApresReussites(actuel, niveaux, plafond = NIVEAU_MAX) {
-  let atteint = actuel;
-  for (const n of niveaux) if (n <= atteint) atteint = Math.max(atteint, Math.min(n + 1, plafond, NIVEAU_MAX));
-  return atteint;
+// La règle de montée est écrite UNE seule fois (`regleNiveau`) avec quelques opérations élémentaires, fournies
+// soit en JavaScript (`CALCUL_JS` : client, serveur sans base), soit en expressions d'agrégation MongoDB
+// (`CALCUL_MONGO` : le serveur la fait évaluer par la base dans une mise à jour atomique). Changer la forme de la
+// règle se fait donc ici seulement ; une nouvelle opération élémentaire doit être ajoutée aux deux tables
+// (même clés, testé) et à l'évaluateur des tests d'équivalence (server/test/progression.test.js).
+export const NIVEAUX = Array.from({ length: NIVEAU_MAX - NIVEAU_MIN + 1 }, (_, i) => NIVEAU_MIN + i);
+
+export const CALCUL_JS = {
+  niveauLu: (v) => (NIVEAUX.includes(v) ? v : NIVEAU_MIN), // valeur enregistrée illisible → niveau 1
+  si: (condition, alors, sinon) => (condition ? alors : sinon),
+  auPlus: (a, b) => a <= b,
+  max: (a, b) => Math.max(a, b),
+  avec: (valeur, suite) => suite(valeur), // nomme une valeur intermédiaire (évite de la recopier)
+};
+
+export const CALCUL_MONGO = {
+  niveauLu: (v) => ({ $cond: [{ $in: [v, NIVEAUX] }, v, NIVEAU_MIN] }),
+  si: (condition, alors, sinon) => ({ $cond: [condition, alors, sinon] }),
+  auPlus: (a, b) => ({ $lte: [a, b] }),
+  max: (a, b) => ({ $max: [a, b] }),
+  avec: (valeur, suite) => ({ $let: { vars: { actuel: valeur }, in: suite('$$actuel') } }),
+};
+
+// Niveau atteint en rejouant les séries réussies `niveaux` (croissants) à partir du niveau enregistré `stocke` :
+// une série réussie jouée au niveau atteint (ou en dessous) débloque le suivant, plafonné par `plafond`
+// (niveau demandé par le client) et NIVEAU_MAX. Jamais de baisse. `calcul` : CALCUL_JS (nombre) ou CALCUL_MONGO
+// (`stocke` = '$niveau' → expression MongoDB).
+export function regleNiveau(stocke, niveaux, plafond = NIVEAU_MAX, calcul = CALCUL_JS) {
+  return niveaux.reduce(
+    (atteint, n) =>
+      calcul.avec(atteint, (actuel) =>
+        calcul.si(calcul.auPlus(n, actuel), calcul.max(actuel, Math.min(n + 1, plafond, NIVEAU_MAX)), actuel),
+      ),
+    calcul.niveauLu(stocke),
+  );
 }
+
+// Forme JavaScript (niveau `actuel` déjà valide).
+export const niveauApresReussites = (actuel, niveaux, plafond = NIVEAU_MAX) => regleNiveau(actuel, niveaux, plafond);

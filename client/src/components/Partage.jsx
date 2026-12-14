@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import useBrouillon from '../hooks/useBrouillon.js';
-import { destinatairesValides, donnerPart, reprendrePart } from '../logique/boutique.js';
+import { destinatairesValides, donnerPart, recusParValeur, reprendrePart } from '../logique/boutique.js';
 import Dessin from './Dessin.jsx';
 import { Argent } from './PorteMonnaie.jsx';
 
@@ -23,6 +23,7 @@ const libellePart = (exercice, valeur) => (exercice.nature === 'articles' ? exer
 
 // Partage (petite boutique, division) : l'enfant touche une part du tas, puis un enfant pour la lui donner.
 // Toucher les parts reçues par un enfant lui en reprend une (retour au tas) : le partage se corrige à tout moment.
+// Parts reçues regroupées par valeur : un bouton par valeur, l'enfant choisit laquelle reprendre (billet ou pièce).
 // Ensuite il choisit combien reçoit chacun parmi 3 réponses. Le partage est une aide : la réponse reste
 // toujours possible. Aucun minuteur, aucun compteur affiché. Le partage est gardé par <Exercice> (brouillon) :
 // retrouvé après « Réessayer ».
@@ -37,13 +38,19 @@ export default function Partage({ exercice, onRepondre, brouillon, onBrouillon }
     setChoisie(null);
   }
 
-  function reprendre(enfant) {
-    setDestinataires(reprendrePart(destinataires, enfant));
+  function reprendre(enfant, valeur) {
+    setDestinataires(reprendrePart(destinataires, enfant, { valeur, parts: exercice.parts }));
     setChoisie(null);
   }
 
   const reste = exercice.parts.map((valeur, i) => ({ valeur, i })).filter(({ i }) => destinataires[i] === null);
   const unite = exercice.unite ? ` ${exercice.unite}` : '';
+  // Plusieurs valeurs de parts dans l'énoncé : le bouton nomme la valeur reprise.
+  const valeursMelees = new Set(exercice.parts).size > 1;
+  const libelleReprise = (enfant, valeur) =>
+    valeursMelees && valeur !== undefined
+      ? `Reprendre une part de ${libellePart(exercice, valeur)} à l’enfant ${enfant + 1}`
+      : `Reprendre une part à l’enfant ${enfant + 1}`;
 
   return (
     <div className="partage" data-testid="partage">
@@ -69,18 +76,12 @@ export default function Partage({ exercice, onRepondre, brouillon, onBrouillon }
             <button type="button" className="bouton-enfant" aria-label={`Enfant ${enfant + 1}`} onClick={() => donner(enfant)}>
               <Dessin nom={VISAGES[enfant]} className="enfant__visage" />
             </button>
-            <button
-              type="button"
-              className="partage__recu"
-              data-testid="recu"
-              aria-label={`Reprendre une part à l’enfant ${enfant + 1}`}
-              disabled={!destinataires.includes(enfant)}
-              onClick={() => reprendre(enfant)}
-            >
-              {exercice.parts.map((valeur, i) =>
-                destinataires[i] === enfant ? <DessinPart key={i} exercice={exercice} valeur={valeur} mini /> : null,
-              )}
-            </button>
+            <RecusEnfant
+              exercice={exercice}
+              groupes={recusParValeur(destinataires, exercice.parts, enfant)}
+              libelle={(valeur) => libelleReprise(enfant, valeur)}
+              onReprendre={(valeur) => reprendre(enfant, valeur)}
+            />
           </li>
         ))}
       </ul>
@@ -93,6 +94,30 @@ export default function Partage({ exercice, onRepondre, brouillon, onBrouillon }
           </button>
         ))}
       </div>
+    </div>
+  );
+}
+
+// Parts reçues par un enfant : un bouton par valeur reçue (toucher = en reprendre une de cette valeur) ;
+// rien reçu → emplacement vide désactivé.
+function RecusEnfant({ exercice, groupes, libelle, onReprendre }) {
+  return (
+    <div className="partage__recus" data-testid="recu">
+      {groupes.length === 0 && <button type="button" className="partage__recu" aria-label={libelle()} disabled />}
+      {groupes.map(({ valeur, indices }) => (
+        <button
+          key={valeur}
+          type="button"
+          className="partage__recu"
+          data-valeur={valeur}
+          aria-label={libelle(valeur)}
+          onClick={() => onReprendre(valeur)}
+        >
+          {indices.map((i) => (
+            <DessinPart key={i} exercice={exercice} valeur={valeur} mini />
+          ))}
+        </button>
+      ))}
     </div>
   );
 }

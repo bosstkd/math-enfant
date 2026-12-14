@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import Partage from '../src/components/Partage.jsx';
 import PorteMonnaie from '../src/components/PorteMonnaie.jsx';
 import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.js';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
@@ -334,7 +335,7 @@ describe('Petite boutique — division (partage)', () => {
     const utilisateur = userEvent.setup();
     rendreApp('/operation/division/boutique');
     const { parts } = partage();
-    const recus = () => screen.getAllByTestId('recu').map((r) => r.children.length);
+    const recus = () => screen.getAllByTestId('recu').map((r) => r.querySelectorAll('.partage__recu > *').length);
     await utilisateur.click(screen.getByRole('button', { name: 'Enfant 1' }));
     expect(recus().every((n) => n === 0)).toBe(true);
 
@@ -355,6 +356,32 @@ describe('Petite boutique — division (partage)', () => {
     expect(suivante).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('billets de valeurs différentes : l’enfant choisit la valeur à reprendre', async () => {
+    const utilisateur = userEvent.setup();
+    const exercice = { nature: 'argent', unite: '€', enfants: 2, parts: [5, 2, 5, 2], propositions: [6, 7, 8] };
+    function Controle() {
+      const [brouillon, setBrouillon] = useState(null);
+      return <Partage exercice={exercice} onRepondre={() => {}} brouillon={brouillon} onBrouillon={setBrouillon} />;
+    }
+    render(<Controle />);
+    // Rien reçu : un emplacement désactivé.
+    expect(screen.getByRole('button', { name: 'Reprendre une part à l’enfant 1' })).toBeDisabled();
+    const tas = () => within(screen.getByTestId('tas')).queryAllByRole('button');
+    for (let i = 0; i < 3; i += 1) {
+      await utilisateur.click(tas()[0]);
+      await utilisateur.click(screen.getByRole('button', { name: 'Enfant 1' }));
+    }
+    // Reçu : un 5 €, un 2 €, un 5 € → un bouton par valeur.
+    const recus = within(screen.getAllByTestId('recu')[0]).getAllByRole('button');
+    expect(recus.map((b) => b.dataset.valeur)).toEqual(['5', '2']);
+    expect(recus.map((b) => b.children.length)).toEqual([2, 1]);
+    await utilisateur.click(screen.getByRole('button', { name: 'Reprendre une part de 2 € à l’enfant 1' }));
+    expect(tas().map((b) => b.dataset.valeur)).toEqual(['2', '2']);
+    expect(screen.queryByRole('button', { name: 'Reprendre une part de 2 € à l’enfant 1' })).toBeNull();
+    await utilisateur.click(screen.getByRole('button', { name: 'Reprendre une part de 5 € à l’enfant 1' }));
+    expect(tas().map((b) => b.dataset.valeur)).toEqual(['2', '5', '2']);
+  });
+
   it('tout partager à parts égales puis choisir la part de chacun → bravo', async () => {
     const utilisateur = userEvent.setup();
     rendreApp('/operation/division/boutique');
@@ -364,7 +391,7 @@ describe('Petite boutique — division (partage)', () => {
       await utilisateur.click(screen.getByRole('button', { name: `Enfant ${(i % enfants) + 1}` }));
     }
     expect(within(screen.getByTestId('tas')).queryAllByRole('button')).toHaveLength(0);
-    const recus = screen.getAllByTestId('recu').map((r) => r.children.length);
+    const recus = screen.getAllByTestId('recu').map((r) => r.querySelectorAll('.partage__recu > *').length);
     expect(new Set(recus).size).toBe(1);
     await utilisateur.click(reponse(chacun));
     const correction = screen.getByRole('region', { name: 'Correction' });
@@ -394,9 +421,9 @@ describe('Petite boutique — division (partage)', () => {
     await utilisateur.click(screen.getByRole('button', { name: 'Enfant 1' }));
     await utilisateur.click(autre());
     await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
-    expect(screen.getAllByTestId('recu')[0].children).toHaveLength(1);
+    expect(screen.getAllByTestId('recu')[0].querySelectorAll('.partage__recu > *')).toHaveLength(1);
     await utilisateur.click(screen.getByRole('button', { name: 'Reprendre une part à l’enfant 1' }));
-    expect(screen.getAllByTestId('recu')[0].children).toHaveLength(0);
+    expect(screen.getAllByTestId('recu')[0].querySelectorAll('.partage__recu > *')).toHaveLength(0);
     await utilisateur.click(autre());
     await utilisateur.click(screen.getByRole('button', { name: 'Solution' }));
     expect(screen.getByText(new RegExp(`entre ${enfants} enfants : ${chacun}( €)? chacun\\.$`))).toBeInTheDocument();
