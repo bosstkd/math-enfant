@@ -84,6 +84,30 @@ Le serveur de développement du client relaie `/api` vers `http://localhost:3000
 
 Ce script prépare MongoDB pour les tests d'intégration, installe les dépendances, lance tous les tests (Vitest) du serveur et du client, construit le client avec le préfixe `/test/les-maths-en-jouant/`, puis lance les tests dans de vrais navigateurs (Chromium, Firefox, WebKit) et, si le démon Docker est joignable, construit et vérifie l'environnement `docker-compose.devpilot.yml`. Il s'arrête en erreur au moindre échec. Le même contrôle est exécuté par GitHub Actions (`.github/workflows/ci.yml`) à chaque envoi de code, avec en plus la vérification d'un clone frais sous Docker, celle de l'environnement `docker-compose.devpilot.yml` et la recherche de secrets.
 
+### Tests dans des conteneurs (une seule commande)
+
+Sur un clone neuf, avec seulement Docker (et Docker Compose) :
+
+```bash
+cp .env.example .env
+docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+# ou, avec npm à la racine du dépôt :
+npm run test:docker
+```
+
+`docker-compose.test.yml` construit et démarre, dans cet ordre :
+
+| Service | Image | Prêt quand |
+| --- | --- | --- |
+| `mongo` | `mongo:8` (base jetable, sans compte, non publiée) | `mongosh --eval "db.adminCommand('ping')"` répond |
+| `api` | `server/Dockerfile` | `/api/sante` répond avec la base connectée |
+| `front` | `client/Dockerfile` (build Vite puis nginx) | l'accueil est servi |
+| `tests` | `tests/Dockerfile` (Node 22, Debian) | — lance `tests/lancer-tests.sh` |
+
+Chaque service attend que le précédent soit sain (`depends_on: condition: service_healthy`). Le service `tests` exécute toute la suite Vitest du serveur puis du client : les tests d'intégration MongoDB tournent sur ce MongoDB 8 (obligatoires, version de production exigée) et `server/test/conteneurs.integration.test.js` vérifie l'API démarrée (santé, progression écrite puis relue), l'interface construite et le relais `/api/` de nginx. La commande renvoie le code de sortie du service `tests` : `0` si tous les tests passent, un autre code sinon. Aucun port n'est publié (pas de conflit avec la machine ni entre services : MongoDB 27017, API `PORT` = 3000, front 8080). Les conteneurs restent arrêtés après coup : `npm run test:docker:nettoyer` (`docker compose -f docker-compose.test.yml down -v --remove-orphans`) les supprime.
+
+Variables lues (toutes dans `.env.example`) : `PORT`, `MONGODB_URI` (défaut `mongodb://mongo:27017/maths-en-jouant`), `BASE_HREF`, `MONGODB_URI_TEST` (défaut `mongodb://mongo:27017/maths-en-jouant-test`). `MONGO_AUTH_OBLIGATOIRE` est fixé à `0` pour l'API de test (base jetable sans compte), quelle que soit la valeur du `.env`. Le job CI `docker-test` exécute exactement cette commande.
+
 ### Tests dans de vrais navigateurs
 
 Les tests Playwright (`client/e2e/*.e2e.js`) ouvrent l'interface dans **trois moteurs** : Chromium (Chrome, Android), Firefox et WebKit (moteur de Safari, utilisé par tous les navigateurs des iPhone et iPad ; ici en version bureau Linux, qui ne remplace pas un essai sur un vrai iPhone ou iPad). Pour chacun, aux largeurs 360 px (téléphone) et 768 px (tablette), sous le préfixe `/test/les-maths-en-jouant/` (`vite build` puis `vite preview` sur le port 4173), ils **mesurent** la taille de chaque bouton (au moins 64 × 64 px, 48 px pour le bouton discret « Parents ») et l'absence de défilement horizontal sur chaque écran, vérifient au niveau 3 que l'illustration d'une correction reste compacte (24 éléments au plus, moins de 60 % de la hauteur d'écran), et jouent un parcours complet : correction affichée, passage au niveau 2, série envoyée à l'API (simulée), puis reprise d'une partie quittée (série de calcul et jeu des dizaines après rechargement, partage de la boutique après un retour), envoyée une seule fois. Durée : environ 3,5 minutes pour les trois moteurs sur 4 cœurs (un worker par cœur).
@@ -120,6 +144,7 @@ Il affiche des lignes `export` à évaluer (`eval "$(./scripts/preparer-navigate
 | `MONGODB_URI_TEST` | base à utiliser (la CI fournit un service `mongo:8`) ; la base de test créée est supprimée à la fin |
 | `MONGO_OBLIGATOIRE` | `1` : échec si MongoDB ne peut pas être lancé (sinon tests sautés avec avertissement) |
 | `MONGO_VERSION_OBLIGATOIRE` | `1` : échec si la version majeure testée n'est pas celle de la production (`FROM mongo:8` de `mongo/Dockerfile`) ; activé en CI |
+| `URL_API_TEST`, `URL_FRONT_TEST` | API et interface démarrées à vérifier (`server/test/conteneurs.integration.test.js` ; fixées par `docker-compose.test.yml`, vides ailleurs : test sauté) |
 | `MONGOMS_VERSION`, `MONGOMS_DISTRO` | version du `mongod` temporaire (lus par mongodb-memory-server) |
 
 Sans `MONGODB_URI_TEST`, un `mongod` temporaire est téléchargé une fois (`~/.cache/mongodb-binaries`) et lancé par `mongodb-memory-server-core`. `./scripts/preparer-mongodb.sh` (appelé par `devpilot-verify.sh`) gère les processeurs sans instructions AVX, où MongoDB 5 et plus ne démarre pas : il choisit MongoDB 4.4 (version de **compatibilité**, signalée par un avertissement : la version de production, 8, y est impossible ; elle reste vérifiée par la CI avec `MONGO_VERSION_OBLIGATOIRE=1`) et extrait sans sudo la bibliothèque `libssl1.1` dans `~/.cache/maths-en-jouant/libs-mongodb` (modifiable par `MATHS_CACHE_LIBS_MONGO`). Avec AVX, le `mongod` par défaut de mongodb-memory-server est de la même version majeure que la production (testé). Le script affiche des lignes `export` à évaluer :

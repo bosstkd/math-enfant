@@ -42,6 +42,15 @@ Les tests Vitest se lancent avec Node.js 22 et npm :
 
 Ou tout vérifier d'un coup (tests + build) : `./devpilot-verify.sh`.
 
+Avec Docker seulement (MongoDB 8, API, interface et toute la suite Vitest dans des conteneurs) :
+
+```bash
+cp .env.example .env
+docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+```
+
+Raccourci : `npm run test:docker` (code de sortie 0 si tous les tests passent). Nettoyage : `npm run test:docker:nettoyer`.
+
 ## Sécurité
 
 Ne jamais publier le fichier `.env` : il est ignoré par Git et peut contenir des mots de passe.

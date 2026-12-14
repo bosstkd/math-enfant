@@ -62,6 +62,23 @@ jobs:
       - name: Construction et démarrage de docker-compose.devpilot.yml
         run: bash scripts/verifier-compose-devpilot.sh
 
+  # Suite Vitest conteneurisée en une commande sur un clone neuf : mongo:8 (healthcheck) → api → front → tests ;
+  # code de sortie = celui du service « tests ».
+  docker-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tests dans les conteneurs (docker-compose.test.yml)
+        run: |
+          cp .env.example .env
+          npm run test:docker
+      - name: Nettoyage
+        if: always()
+        run: npm run test:docker:nettoyer
+
   secrets:
     runs-on: ubuntu-latest
     env:

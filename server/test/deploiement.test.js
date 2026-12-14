@@ -220,7 +220,7 @@ describe('Images Docker rejouées sans Docker (disposition des fichiers)', () =>
     });
   }
 
-  it.each(['client/Dockerfile', 'server/Dockerfile', 'mongo/Dockerfile'])('%s : chaque source copiée existe dans le contexte (racine) et n’est pas exclue', (dockerfile) => {
+  it.each(['client/Dockerfile', 'server/Dockerfile', 'mongo/Dockerfile', 'tests/Dockerfile'])('%s : chaque source copiée existe dans le contexte (racine) et n’est pas exclue', (dockerfile) => {
     const sources = [...lire(dockerfile).matchAll(/^COPY (?!--from)(\S+) \S+$/gm)].map((m) => m[1]);
     expect(sources.length).toBeGreaterThan(0);
     for (const source of sources) {
@@ -249,6 +249,142 @@ describe('Images Docker rejouées sans Docker (disposition des fichiers)', () =>
       expect(existsSync(join(image, 'app/partage/profil.js'))).toBe(true);
     } finally {
       rmSync(image, { recursive: true, force: true });
+    }
+  });
+});
+
+// Suite de tests conteneurisée en une commande (docker-compose.test.yml) : mongo:8 → api → front → tests.
+describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', () => {
+  const contenu = lire('docker-compose.test.yml');
+  const { services, volumes } = parse(contenu);
+  const COMMANDE = 'docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests';
+
+  it('décrit les services mongo, api, front et tests', () => {
+    expect(Object.keys(services).sort()).toEqual(['api', 'front', 'mongo', 'tests']);
+  });
+
+  it('mongo : image mongo:8 (version fixée, de la majeure de production, jamais latest) et healthcheck ping', () => {
+    expect(services.mongo.image).toBe('mongo:8');
+    expect(majeureImage(services.mongo.image)).toBe(majeureMongoProduction());
+    expect(contenu).not.toMatch(/:latest\b/);
+    expect(services.mongo.healthcheck.test).toEqual(['CMD', 'mongosh', '--eval', "db.adminCommand('ping')"]);
+  });
+
+  it.each([
+    ['api', ['CMD', 'node', 'src/verifierSante.js']],
+    ['front', ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/']],
+  ])('%s a un healthcheck', (nom, commande) => {
+    expect(services[nom].healthcheck.test).toEqual(commande);
+  });
+
+  it.each(['mongo', 'api', 'front'])('healthcheck de %s : délais et essais renseignés', (nom) => {
+    const sante = services[nom].healthcheck;
+    for (const cle of ['interval', 'timeout', 'start_period']) expect(sante[cle], cle).toMatch(/^\d+s$/);
+    expect(sante.retries).toBeGreaterThanOrEqual(5);
+  });
+
+  it('ordre de démarrage : chaque service attend que ses dépendances soient saines', () => {
+    expect(services.mongo.depends_on).toBeUndefined();
+    expect(services.api.depends_on).toEqual({ mongo: { condition: 'service_healthy' } });
+    expect(services.front.depends_on).toEqual({ api: { condition: 'service_healthy' } });
+    expect(services.tests.depends_on).toEqual({
+      mongo: { condition: 'service_healthy' },
+      api: { condition: 'service_healthy' },
+      front: { condition: 'service_healthy' },
+    });
+  });
+
+  it('images construites depuis la racine avec les Dockerfiles du dépôt', () => {
+    expect(services.api.build).toEqual({ context: '.', dockerfile: 'server/Dockerfile' });
+    expect(services.front.build).toMatchObject({ context: '.', dockerfile: 'client/Dockerfile' });
+    expect(services.tests.build).toEqual({ context: '.', dockerfile: 'tests/Dockerfile' });
+  });
+
+  it('URI MongoDB alignées sur le nom du service « mongo » ; API sans authentification exigée (base jetable)', () => {
+    expect(services.api.environment.MONGODB_URI).toBe('${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}');
+    expect(services.api.environment.MONGO_AUTH_OBLIGATOIRE).toBe('0');
+    expect(services.tests.environment.MONGODB_URI_TEST).toBe('${MONGODB_URI_TEST:-mongodb://mongo:27017/maths-en-jouant-test}');
+    expect(lire('.env.example')).toMatch(/^MONGODB_URI=mongodb:\/\/mongo:27017\//m);
+  });
+
+  it('suite Vitest contre MongoDB 8 : tests d’intégration obligatoires, version de production exigée, services vérifiés', () => {
+    const env = services.tests.environment;
+    expect(env.MONGO_OBLIGATOIRE).toBe('1');
+    expect(env.MONGO_VERSION_OBLIGATOIRE).toBe('1');
+    expect(env.URL_API_TEST).toBe('http://api:${PORT:-3000}');
+    expect(env.URL_FRONT_TEST).toBe('http://front:8080');
+  });
+
+  it('aucun conflit de ports : rien n’est publié, ports d’écoute distincts', () => {
+    for (const [nom, s] of Object.entries(services)) expect(s.ports, nom).toBeUndefined();
+    expect(services.api.environment.PORT).toBe('${PORT:-3000}');
+    expect(services.front.environment.API_PORT).toBe('${PORT:-3000}');
+    const ecoutes = { mongo: '27017', api: '3000', front: '8080' }; // valeurs par défaut (.env.example : PORT=3000)
+    expect(new Set(Object.values(ecoutes)).size).toBe(3);
+    expect(lire('.env.example')).toMatch(/^PORT=3000$/m);
+  });
+
+  it('aucun dossier hôte monté, ni privileged, ni network_mode host, ni volume', () => {
+    expect(volumes).toBeUndefined();
+    for (const [nom, s] of Object.entries(services)) {
+      expect(s.volumes, nom).toBeUndefined();
+      expect(s.privileged, nom).toBeUndefined();
+      expect(s.network_mode, nom).toBeUndefined();
+    }
+  });
+
+  it('script npm « test:docker » à la racine = la commande unique', () => {
+    const paquet = JSON.parse(lire('package.json'));
+    expect(paquet.scripts['test:docker']).toBe(COMMANDE);
+    expect(paquet.dependencies).toBeUndefined();
+    expect(contenu).toContain(COMMANDE);
+  });
+
+  it('job CI « docker-test » : lance la commande unique', () => {
+    const ci = parse(lire('.github/workflows/ci.yml'));
+    const etapes = ci.jobs['docker-test'].steps.map((e) => e.run ?? '').join('\n');
+    expect(etapes).toContain('cp .env.example .env');
+    expect(etapes).toContain('npm run test:docker');
+  });
+});
+
+describe('Image des tests (tests/Dockerfile)', () => {
+  const dockerfile = lire('tests/Dockerfile');
+  const lanceur = lire('tests/lancer-tests.sh');
+
+  it('image Node fixée (version complète), Debian (bash et git requis par les tests des scripts)', () => {
+    expect(dockerfile).toMatch(/^FROM node:22\.\d+\.\d+-bookworm-slim AS dependances$/m);
+    expect(dockerfile).toMatch(/apt-get install -y --no-install-recommends git/);
+  });
+
+  it('dépendances installées par npm ci d’après les package-lock.json, puis copie du dépôt', () => {
+    for (const module of ['server', 'client']) {
+      expect(dockerfile).toContain(`COPY ${module}/package.json ${module}/package-lock.json ${module}/`);
+    }
+    expect(dockerfile.match(/npm ci --no-audit/g).length).toBe(2);
+    expect(dockerfile).toMatch(/^COPY \. \.$/m);
+    expect(dockerfile).toMatch(/^CMD \["bash", "tests\/lancer-tests\.sh"\]$/m);
+  });
+
+  it('le lanceur exécute toujours les deux suites et sort en échec si l’une échoue', () => {
+    expect(lanceur).toContain('for module in server client; do');
+    expect(lanceur).toContain('(cd "$module" && npm test) || code=1');
+    expect(lanceur).toMatch(/exit "\$code"\s*$/);
+  });
+
+  it('contexte : docs/ et .env.example inclus (relus par les tests), .env et .git exclus', () => {
+    const regles = lire('.dockerignore').split('\n').map((l) => l.trim());
+    expect(regles).not.toContain('docs');
+    expect(regles).toContain('!.env.example');
+    expect(regles.indexOf('!.env.example')).toBeGreaterThan(regles.lastIndexOf('**/.env.*'));
+    for (const r of ['.git', '.env', '**/node_modules', '**/dist']) expect(regles).toContain(r);
+  });
+
+  it('images api et front : base Node fixée (version complète) et npm ci', () => {
+    for (const f of ['client/Dockerfile', 'server/Dockerfile']) {
+      const contenuDockerfile = lire(f);
+      for (const m of contenuDockerfile.matchAll(/^FROM (node:\S+)/gm)) expect(m[1], f).toMatch(/^node:22\.\d+\.\d+-alpine3\.\d+$/);
+      expect(contenuDockerfile, f).toMatch(/RUN npm ci/);
     }
   });
 });

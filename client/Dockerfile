@@ -1,6 +1,6 @@
 # Construit depuis la racine du dépôt (contexte « . ») : l'interface importe le référentiel commun partage/.
 # Étape 1 : build de l'interface React
-FROM node:22-alpine AS build
+FROM node:22.24.0-alpine3.25 AS build
 WORKDIR /app/client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci

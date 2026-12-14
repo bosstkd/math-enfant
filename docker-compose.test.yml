@@ -1,0 +1,71 @@
+# Suite de tests conteneurisée, en une seule commande (sur un clone neuf, après « cp .env.example .env ») :
+#   docker compose -f docker-compose.test.yml up --build --abort-on-container-exit --exit-code-from tests
+#   (ou : npm run test:docker)
+# Démarrage ordonné : mongo (mongo:8) prêt (ping) → api prête (/api/sante, base connectée) → front construit et
+# servi → tests (toute la suite Vitest, server/ puis client/, contre ce MongoDB 8 et cette API).
+# Code de sortie = celui du service « tests » : 0 si tous les tests passent, différent de 0 sinon.
+# Base jetable sans authentification, jamais publiée : aucun port publié, aucun secret. Aucun volume (données
+# perdues avec les conteneurs : « docker compose -f docker-compose.test.yml down -v » après coup).
+services:
+  mongo:
+    image: mongo:8
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+  api:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      PORT: ${PORT:-3000}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}
+      # Base de test sans compte (jetable, interne au réseau Compose).
+      MONGO_AUTH_OBLIGATOIRE: "0"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "src/verifierSante.js"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+  front:
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+      args:
+        BASE_HREF: ${BASE_HREF:-/}
+    environment:
+      API_PORT: ${PORT:-3000}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+  tests:
+    build:
+      context: .
+      dockerfile: tests/Dockerfile
+    environment:
+      # Tests d'intégration MongoDB sur ce mongo:8 : obligatoires (jamais sautés) et en version de production.
+      MONGODB_URI_TEST: ${MONGODB_URI_TEST:-mongodb://mongo:27017/maths-en-jouant-test}
+      MONGO_OBLIGATOIRE: "1"
+      MONGO_VERSION_OBLIGATOIRE: "1"
+      # Services démarrés vérifiés par server/test/conteneurs.integration.test.js (santé API, front, relais /api/).
+      URL_API_TEST: http://api:${PORT:-3000}
+      URL_FRONT_TEST: http://front:8080
+    depends_on:
+      mongo:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      front:
+        condition: service_healthy

@@ -58,6 +58,12 @@ describe('.env.example', () => {
     for (const v of variables) expect(v.valeur, v.nom).not.toMatch(/:\/\/[^/\s:@]+:[^/\s@]+@/);
   });
 
+  it('liste aussi les variables lues par les tests (tests conteneurisés)', () => {
+    for (const nom of ['MONGODB_URI_TEST', 'MONGO_OBLIGATOIRE', 'MONGO_VERSION_OBLIGATOIRE', 'URL_API_TEST', 'URL_FRONT_TEST']) {
+      expect(noms, nom).toContain(nom);
+    }
+  });
+
   it('liste chaque variable lue par le serveur et le client', () => {
     const lues = new Set();
     for (const f of fichiersDuProjet().filter((c) => /\.(m?js|jsx)$/.test(c) && !/(^|\/)test\//.test(relative(racine, c)))) {
@@ -68,13 +74,13 @@ describe('.env.example', () => {
     for (const nom of lues) expect(noms, nom).toContain(nom);
   });
 
-  it.each(['docker-compose.yml', 'docker-compose.devpilot.yml'])('liste chaque variable de %s', (fichier) => {
+  it.each(['docker-compose.yml', 'docker-compose.devpilot.yml', 'docker-compose.test.yml'])('liste chaque variable de %s', (fichier) => {
     for (const m of lireRacine(fichier).matchAll(/\$\{([A-Z_][A-Z0-9_]*)/g)) expect(noms, m[1]).toContain(m[1]);
   });
 });
 
 describe('docker compose', () => {
-  it.each(['docker-compose.yml', 'docker-compose.devpilot.yml'])('%s : valeurs sensibles lues depuis l’environnement', (fichier) => {
+  it.each(['docker-compose.yml', 'docker-compose.devpilot.yml', 'docker-compose.test.yml'])('%s : valeurs sensibles lues depuis l’environnement', (fichier) => {
     const contenu = lireRacine(fichier);
     expect(contenu).not.toMatch(/:\/\/[^/\s:@]+:[^/\s@]+@/);
     for (const m of contenu.matchAll(/^\s*([A-Z_]*(?:PASSWORD|USERNAME|SECRET|TOKEN|KEY|URI)[A-Z_]*):\s*(.*)$/gm)) {
