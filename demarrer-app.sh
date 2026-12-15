@@ -17,8 +17,9 @@
 #      → code 5 AVANT toute commande « up » : aucun conteneur créé (docker compose ps -a relu et affiché) ;
 #   6. build, « up -d » en arrière-plan, attente de mongo, api et web « healthy » (scripts/attente-services.sh, commun
 #      avec scripts/demarrer-dev.sh) ; service non sain dans le délai → nommé, ses journaux, code 1 ; journaux de mongo
-#      contenant « featureCompatibilityVersion » (volume créé par la version 8 de MongoDB) → explication et commande
-#      exacte « docker volume rm <volume> » affichée, jamais exécutée, code 62 ;
+#      contenant un des MOTIFS_INCOMPATIBLE (featureCompatibilityVersion, version de fichiers WiredTiger refusée… :
+#      volume créé par la version 8 de MongoDB ; même liste que mongo/sonder-volume.sh, story #233) → explication,
+#      ligne du journal citée et commande exacte « docker volume rm <volume> » affichée, jamais exécutée, code 62 ;
 #   7. « Application prête : http://localhost:<port>/ (port <port>) ».
 # Variables : APP_PORT, PROJET_APP (défaut : « name: » de docker-compose.yml, maths-en-jouant-app), DELAI_SANTE (300), PAUSE_SANTE (2),
 #   JOURNAL_DEMARRAGE (défaut journaux/demarrage-app.log, ignoré par Git) ; pour les tests : FICHIER_CPUINFO,
@@ -37,6 +38,9 @@ FICHIER_VERSION_NOYAU=${FICHIER_VERSION_NOYAU:-/proc/version}
 FICHIER_WSL_CONF=${FICHIER_WSL_CONF:-/etc/wsl.conf}
 JOURNAL_DEMARRAGE=${JOURNAL_DEMARRAGE:-$racine/journaux/demarrage-app.log}
 SERVICES=(mongo api web)
+# Libellés du journal de mongod 4.4.29 sur un volume d'une version plus récente (identiques à mongo/sonder-volume.sh,
+# testé) : le libellé réel dépend de la version qui a écrit le volume, featureCompatibilityVersion n'est pas le seul.
+MOTIFS_INCOMPATIBLE='featureCompatibilityVersion|UPGRADE PROBLEM|Version incompatibility detected|unsupported WiredTiger file version|WiredTiger version mismatch'
 OVERRIDES=(compose.override.yml compose.override.yaml docker-compose.override.yml docker-compose.override.yaml)
 
 nom_projet() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-'; }
@@ -251,10 +255,13 @@ avant_echec_service() {
   journal "ÉCHEC : Le service $1 n'est pas en bonne santé ($2)."
   local journaux_mongo
   journaux_mongo=$(dc logs --no-color "mongo" 2>/dev/null) || true
-  if grep -q featureCompatibilityVersion <<<"$journaux_mongo"; then
+  local motif
+  motif=$(grep -Eo -m 1 "$MOTIFS_INCOMPATIBLE" <<<"$journaux_mongo" | head -n 1) || motif=
+  if [ -n "$motif" ]; then
     local volume
     volume=$(volume_donnees)
-    alerter "ÉCHEC : MongoDB 4.4.29 refuse d'ouvrir le volume de données « $volume » (journal de mongo : featureCompatibilityVersion).
+    alerter "Journal de mongo : $(grep -E -m 1 "$MOTIFS_INCOMPATIBLE" <<<"$journaux_mongo" | cut -c 1-400)"
+    alerter "ÉCHEC : MongoDB 4.4.29 refuse d'ouvrir le volume de données « $volume » (journal de mongo : $motif).
 Ce volume a été créé par une version plus récente de MongoDB (la version 8 par exemple) : ses fichiers sont dans
 un format que MongoDB 4.4.29 ne sait pas lire.
 Rien n'a été effacé. Supprimer ce volume efface les progressions enregistrées sur ce poste (le navigateur de

@@ -321,6 +321,28 @@ describe('volume créé par la version 8 de MongoDB (journal « featureCompatibi
     expect(journal).toContain(`docker volume rm ${VOLUME}`);
   });
 
+  // Story #233 : le libellé réel du journal dépend de la version qui a écrit le volume (fichiers WiredTiger refusés
+  // avant toute lecture de featureCompatibilityVersion) : mêmes motifs que la sonde mongo/sonder-volume.sh.
+  it.each([
+    'mongo-1  | {"s":"E","c":"STORAGE","msg":"WiredTiger error","attr":{"message":"unsupported WiredTiger file version: this build only supports versions up to 10, and the file is version 11"}}',
+    'mongo-1  | {"s":"F","c":"STORAGE","msg":"WiredTiger version mismatch"}',
+    'mongo-1  | Version incompatibility detected',
+  ])('journal « %s » : code 62, ligne du journal citée', (ligne) => {
+    const logs = join(dossier(), 'mongo.log');
+    writeFileSync(logs, `mongo-1  | Waiting for connections\n${ligne}\n`);
+    const { r, sim } = demarrer({ env: { ETAT_MONGO: ' restarting', LOGS_MONGO: logs } });
+    expect(r.status, r.stderr).toBe(62);
+    expect(r.stderr).toContain(`Journal de mongo : ${ligne}`);
+    expect(r.stderr).toContain(`\n  docker volume rm ${VOLUME}\n`);
+    expect(sim.volumes()).toEqual([VOLUME]);
+  });
+
+  it('motifs du volume incompatible identiques à ceux de la sonde mongo/sonder-volume.sh', () => {
+    const motifs = (f) => lire(f).match(/^MOTIFS_INCOMPATIBLE='([^']+)'$/m)?.[1];
+    expect(motifs('demarrer-app.sh')).toBeTruthy();
+    expect(motifs('demarrer-app.sh')).toBe(motifs('mongo/sonder-volume.sh'));
+  });
+
   it('autre panne de mongo (journal sans featureCompatibilityVersion) : code 1, service nommé, aucun message de volume', () => {
     const { r } = demarrer({ env: { ETAT_MONGO: 'unhealthy running' } });
     expect(r.status).toBe(1);

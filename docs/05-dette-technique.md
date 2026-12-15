@@ -8,6 +8,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Preuve MongoDB 4.4 du poste WSL2 non produite | Story #218 | Avant de clore #209 |
 | Ouverte | Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite | Story #219 | Avant de clore #219 |
 | Ouverte | Démarrage avec contrôles préalables non constaté sur le poste WSL2 | Story #221 | Avant de clore #221 |
+| Ouverte | Commandes du README « Lancer l'application » non constatées avec le vrai Docker | Story #224 | Avant de clore #224 |
 | Ouverte | Compose applicatif résilient et cloisonné non constaté avec le vrai Docker | Story #222 | Avant de clore #222 |
 | Ouverte | Volumes d'une installation antérieure au projet fixe non repris automatiquement | Story #222 | Avant la prochaine mise à jour d'un poste déjà installé |
 | Ouverte | Mise en service réelle non constatée sur le poste WSL2 | Story #223 | Avant de clore #223, #218 et #222 |
@@ -32,9 +33,17 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 
 ## Démarrage avec contrôles préalables non constaté sur le poste WSL2
 
-- **Constat** : `./demarrer-app.sh` (story #221) n'a été exécuté qu'avec `docker` et `systemctl` simulés (`server/test/demarrerApp.test.js`) : l'environnement de développement n'a ni Docker utilisable ni systemd.
-- **Risque** : sortie réelle de `docker info --format '{{.OperatingSystem}}'` sous Docker Desktop, libellé exact du journal de mongo sur un vrai volume de la version 8 de MongoDB, port publié par Docker Desktop vu depuis WSL non observés.
-- **Fermeture** : lancer `./demarrer-app.sh` sur le poste WSL2 (cas normal, port occupé, volume incompatible) et joindre `journaux/demarrage-app.log` à la story.
+- **Constat d'origine** : `./demarrer-app.sh` (story #221) n'avait été exécuté qu'avec `docker` et `systemctl` simulés (`server/test/demarrerApp.test.js`) : l'environnement de développement n'a ni Docker utilisable ni systemd.
+- **Réduit (story #233)** : `./scripts/preuve-demarrer-app.sh releve` exécute le vrai `./demarrer-app.sh` avec le vrai Docker dans un clone neuf : port 8080 occupé par un écouteur (code 5, aucun conteneur), démarrage normal, port publié interrogé depuis l'hôte (`curl` de l'accueil et de `/api/sante`, `docker compose port web 8080`), volume de données réécrit par la version 8 de MongoDB (code 62, volume gardé). Il relève la sortie brute de `docker info --format '{{.OperatingSystem}}'` et le **libellé exact** du journal de mongo. Le job CI `demarrer-app` le lance à chaque passage sur un runner Linux (artefact `preuve-demarrer-app`). Correction associée : `demarrer-app.sh` ne cherchait que `featureCompatibilityVersion` dans le journal de mongo ; il reconnaît désormais les mêmes libellés que la sonde `mongo/sonder-volume.sh` (`MOTIFS_INCOMPATIBLE` : fichiers WiredTiger refusés…), cite la ligne du journal, et les deux listes sont tenues identiques par `demarrerApp.test.js`. Script testé par `server/test/preuveDemarrerApp.test.js`.
+- **Risque restant** : sortie de `docker info` sous Docker Desktop et port publié par Docker Desktop vu depuis WSL, observables seulement sur le poste.
+- **Fermeture** : sur le poste WSL2, `./scripts/preuve-demarrer-app.sh releve` puis, après `wsl --shutdown`, `./scripts/preuve-demarrer-app.sh apres-wsl` ; versionner `docs/preuves/demarrer-app/README.md` au statut CONFORME (« EN ATTENTE » aujourd'hui, aucune sortie inventée).
+
+## Commandes du README « Lancer l'application » non constatées avec le vrai Docker
+
+- **Constat d'origine** : les 5 blocs de la section (story #224) ne sont rejoués qu'avec `docker`, `systemctl` et `sudo` simulés (`server/test/demarrerApp.test.js`).
+- **Réduit (story #233)** : `./scripts/preuve-demarrer-app.sh` extrait ces blocs du README et les exécute **tels quels** (`bash -c`, à la racine d'un clone neuf sans `.env`), avec le vrai Docker : bloc 1, bloc 2 (`APP_PORT=8081`), commande d'arrêt du README (données gardées), bloc 3 (remise à zéro après un vrai volume de la version 8), bloc 4 (`sudo tee -a /etc/wsl.conf`, seulement si Docker est installé dans WSL et sans section `[boot]`), bloc 5 (`sudo systemctl enable --now docker`, après `wsl --shutdown` sur le poste, aussitôt hors WSL). Phase `apres-wsl` : noyau redémarré, Docker et les trois services revenus seuls (constat fait avant toute commande), accueil 200, puis bloc 5 ou bloc 1 (Docker Desktop) avec le message attendu. Le job CI `demarrer-app` exécute tous les blocs avec le vrai Docker du runner.
+- **Risque restant** : `wsl --shutdown` et le redémarrage automatique de Docker avec WSL ne peuvent être constatés que sur le poste.
+- **Fermeture** : la même preuve (`docs/preuves/demarrer-app/README.md` au statut CONFORME, phases `releve` et `apres-wsl`).
 
 ## Compose applicatif résilient et cloisonné non constaté avec le vrai Docker
 

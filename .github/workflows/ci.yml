@@ -133,6 +133,24 @@ jobs:
           name: preuve-sonde-volume
           path: ${{ runner.temp }}/preuve-sonde-volume.md
 
+  # Story #233 : ./demarrer-app.sh et les commandes de la section « Lancer l'application » du README exécutées telles
+  # quelles avec le vrai Docker du runner (port occupé, ports 8080/8081, port publié, volume de la version 8 de MongoDB :
+  # code 62 et libellé réel du journal de mongo, remise à zéro, blocs systemd). Docker Desktop et « wsl --shutdown »
+  # restent propres au poste WSL2. Dossier de preuve en artefact « preuve-demarrer-app ».
+  demarrer-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Démarrage contrôlé et commandes du README, vrai Docker
+        run: DOSSIER_PREUVE="$RUNNER_TEMP/preuve-demarrer-app" DOSSIER_CLONE="$RUNNER_TEMP/clone-demarrer-app" bash scripts/preuve-demarrer-app.sh releve
+      - name: Preuve (sorties brutes)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preuve-demarrer-app
+          path: ${{ runner.temp }}/preuve-demarrer-app
+
   # Preuves réelles de la commande unique : clone neuf sous ~ (sans .env), deux lancements consécutifs, puis un
   # troisième avec un MongoDB local publié sur 27017 ; chacun doit donner le code 0 et ne laisser aucun conteneur
   # ni volume du projet lmej-test. Sorties, restes et environnement gardés en artefact « preuves-docker ».
@@ -170,7 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: shellcheck des scripts de démarrage DevPilot
-        run: shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/attente-services.sh demarrer-app.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh scripts/preuve-sonde-volume.sh scripts/preuve-mise-en-service.sh
+        run: shellcheck scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/attente-services.sh demarrer-app.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh scripts/preuve-sonde-volume.sh scripts/preuve-mise-en-service.sh scripts/preuve-demarrer-app.sh
       - name: Construction et démarrage de docker-compose.devpilot.yml
         run: bash scripts/verifier-compose-devpilot.sh
       - name: Panne de mongo forcée (healthcheck faux, délai dépassé)

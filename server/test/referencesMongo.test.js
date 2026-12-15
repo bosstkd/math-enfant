@@ -122,7 +122,7 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #225 : trois dettes fermées (retirées du tableau), deux restent ouvertes avec leur garde-fou / réduction.
-  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221) et les dettes #222 et #223 restent ouvertes', () => {
+  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224) et les dettes #222 et #223 restent ouvertes', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const ouvertes = registre.split('\n').filter((l) => l.startsWith('| Ouverte |')).map((l) => l.split(' | ')[1]);
     expect(ouvertes).toEqual([
@@ -130,6 +130,7 @@ describe('Registre de la dette technique', () => {
       'Preuve MongoDB 4.4 du poste WSL2 non produite',
       'Preuve du démarrage WSL2 avec MongoDB 4.4.29 non produite',
       'Démarrage avec contrôles préalables non constaté sur le poste WSL2',
+      "Commandes du README « Lancer l'application » non constatées avec le vrai Docker",
       'Compose applicatif résilient et cloisonné non constaté avec le vrai Docker',
       "Volumes d'une installation antérieure au projet fixe non repris automatiquement",
       'Mise en service réelle non constatée sur le poste WSL2',

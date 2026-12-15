@@ -96,7 +96,7 @@ Le script utilise uniquement `docker-compose.yml` (plus `docker-compose.override
 | 3 | Docker utilisable (`scripts/etat-docker.sh`) | code 3 et marche à suivre |
 | 4 | Images MongoDB : `docker-compose.yml`, `compose.override.yml`/`.yaml`, `docker-compose.override.yml`/`.yaml`, `.env`, `mongo/Dockerfile` et `docker image ls` ; version 5 ou plus, `latest` ou sans version refusée | code 4, fichier et ligne ou image nommés (`docker image rm …` affiché) |
 | 5 | Port de l'application libre (`APP_PORT`, sinon `PORT_FRONT`, de l'environnement puis de `.env` ; défaut 8080) | code 5 avant tout `docker compose up` : port nommé, `APP_PORT=<port libre>` à écrire dans `.env`, `docker compose ps -a` relu (vide) |
-| 6 | Construction, `up -d`, attente de `mongo`, `api` et `web` « healthy » (`DELAI_SANTE`, 300 s par défaut) | code 1, service en panne nommé avec ses journaux ; journal de mongo contenant `featureCompatibilityVersion` : code 62, explication et commande `docker volume rm <volume>` affichée, jamais exécutée |
+| 6 | Construction, `up -d`, attente de `mongo`, `api` et `web` « healthy » (`DELAI_SANTE`, 300 s par défaut) | code 1, service en panne nommé avec ses journaux ; journal de mongo citant une incompatibilité (`featureCompatibilityVersion`, version de fichiers WiredTiger refusée… : mêmes libellés que la sonde `mongo/sonder-volume.sh`) : code 62, ligne du journal citée, explication et commande `docker volume rm <volume>` affichée, jamais exécutée |
 
 Succès (code 0) : « Application prête : http://localhost:<port>/ (port <port>) ». Chaque message est aussi écrit, horodaté, dans `journaux/demarrage-app.log` (ignoré par Git). Code 2 : paramètre invalide (port, délais). Variables utiles : `APP_PORT`, `PROJET_APP` (nom du projet Compose, défaut : `name:` de `docker-compose.yml`, `maths-en-jouant-app`), `DELAI_SANTE`, `PAUSE_SANTE`, `JOURNAL_DEMARRAGE`. Le script partage avec `./scripts/demarrer-dev.sh` les fonctions d'attente et de message du service en panne (`scripts/attente-services.sh`).
 
@@ -359,6 +359,22 @@ Preuve datée, sur la machine de l'équipe, que l'application complète tourne e
 - Chaque relevé note le hash du commit testé et exige un arbre propre hors du dossier de preuves ; il est refusé (rien copié) si le mot de passe MongoDB apparaît dans les sorties. `docs/preuves/mise-en-service/README.md` est réécrit à chaque phase (statut `EN COURS`, `CONFORME` ou `NON CONFORME`, tableau des critères) après `./scripts/gitleaks.sh --fichiers` sur le dossier. `./scripts/preuve-mise-en-service.sh rediger` le réécrit seul. Il ne reste qu'à versionner le dossier.
 
 Codes : 0 conforme, 1 critère non conforme ou secret trouvé, 2 usage ou phase précédente absente, 3 Docker inutilisable, 4 prérequis non remplis.
+
+### Preuve du démarrage contrôlé et des commandes du README
+
+Constat réel de `./demarrer-app.sh` et des cinq blocs de la section « Lancer l'application » du `README.md`, exécutés tels quels (extraits du README, `bash -c` à la racine d'un clone neuf `DOSSIER_CLONE`, défaut `~/lmej-preuve-demarrer-app`, `core.autocrlf=true`, sans `.env`) avec le vrai Docker :
+
+```bash
+./scripts/preuve-demarrer-app.sh releve
+# PowerShell : wsl --shutdown, puis rouvrir WSL, sans rien relancer
+./scripts/preuve-demarrer-app.sh apres-wsl
+```
+
+- `releve` refuse (code 4, rien lancé ni effacé) si le dépôt a des modifications locales, si le clone existe, si des conteneurs ou le volume `maths-en-jouant-app_donnees-mongo` existent (données de l'application : la preuve n'efface jamais ce qu'elle n'a pas créé) ou si les ports 8080/8081 sont occupés. Il relève ensuite la sortie brute de `docker info --format '{{.OperatingSystem}}'`, occupe le port 8080 (code 5 et « Aucun conteneur créé » attendus), joue le bloc 1 (port publié interrogé par `curl` et `docker compose port web 8080`), le bloc 2 (`APP_PORT=8081`), la commande d'arrêt du README (volume gardé), réécrit le volume (créé par la preuve) avec la version 8 de MongoDB, relance `./demarrer-app.sh` (code 62, **libellé exact** du journal de mongo relevé, volume gardé), joue le bloc 3 (remise à zéro), puis le bloc 4 si Docker est installé dans WSL sans section `[boot]`, et le bloc 5 aussitôt hors WSL.
+- `apres-wsl` (WSL seulement) ne lance rien avant son constat : noyau redémarré (`btime`), Docker et `mongo`/`api`/`web` revenus seuls et sains, accueil 200 ; puis bloc 5 (Docker dans WSL) ou bloc 1 (Docker Desktop), avec le message « … Docker redémarrera avec WSL. » ou « Docker Desktop détecté » attendu.
+- Le dossier `docs/preuves/demarrer-app/` (`DOSSIER_PREUVE`) reçoit `README.md` (statut `EN ATTENTE`, `EN COURS`, `CONFORME` ou `NON CONFORME`, commit testé, tableau des critères), `criteres.txt`, `1-releve/` et `2-apres-wsl/` (sorties brutes, dossier personnel remplacé par `~`). `rediger` réécrit seulement le `README.md`. Le job CI `demarrer-app` lance `releve` sur un runner Linux (artefact `preuve-demarrer-app`).
+
+Codes : 0 conforme (ou en cours sans écart), 1 critère non conforme, 2 usage ou relevé absent, 3 Docker inutilisable (rien d'écrit), 4 prérequis non remplis.
 
 ### Constat de la commande du bouton DevPilot
 

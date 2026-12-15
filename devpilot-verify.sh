@@ -87,7 +87,7 @@ declare -A empreintes=()
 echo "=== shellcheck des scripts de démarrage DevPilot ==="
 # Même contrôle que le job CI « compose-devpilot ». shellcheck du PATH, sinon ~/.cache/maths-en-jouant/shellcheck ;
 # absent : avertissement (vérifié par la CI) ; SHELLCHECK_OBLIGATOIRE=1 → échec.
-scripts_shellcheck=(scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/attente-services.sh demarrer-app.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh scripts/preuve-sonde-volume.sh scripts/preuve-mise-en-service.sh)
+scripts_shellcheck=(scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/attente-services.sh demarrer-app.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh scripts/preuve-sonde-volume.sh scripts/preuve-mise-en-service.sh scripts/preuve-demarrer-app.sh)
 shellcheck_bin=$(command -v shellcheck || true)
 [ -n "$shellcheck_bin" ] || [ ! -x "$HOME/.cache/maths-en-jouant/shellcheck" ] || shellcheck_bin=$HOME/.cache/maths-en-jouant/shellcheck
 if [ -n "$shellcheck_bin" ]; then

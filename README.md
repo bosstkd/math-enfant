@@ -82,7 +82,7 @@ Arrêt, données gardées : `docker compose -p maths-en-jouant-app -f docker-com
 | `ÉCHEC : Le service <nom> n'est pas en bonne santé` | 1 | Lire les journaux du service affichés juste en dessous, corriger, relancer. |
 | `ÉCHEC : la construction des images a échoué` | 1 | Lire la sortie affichée (réseau, place disque), relancer. |
 
-Données créées par la version 8 de MongoDB (journal `featureCompatibilityVersion`, code 62) : MongoDB 4.4.29 ne sait
+Données créées par la version 8 de MongoDB (journal `featureCompatibilityVersion` ou fichiers WiredTiger refusés, code 62) : MongoDB 4.4.29 ne sait
 pas lire ce volume. **Attention : ces commandes effacent définitivement les progressions enregistrées sur ce poste**
 (le navigateur de l'enfant garde sa propre copie ; le mot de passe MongoDB, dans `secrets-mongo`, est gardé). À faire
 une seule fois :
