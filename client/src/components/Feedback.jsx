@@ -4,6 +4,7 @@ import Dessin from './Dessin.jsx';
 import CorrectionRetenue from './CorrectionRetenue.jsx';
 import Mascotte from './Mascotte.jsx';
 import { CorrectionPanier } from './Panier.jsx';
+import { CorrectionGrenouille } from './LigneNumerique.jsx';
 import { Argent } from './PorteMonnaie.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
 import { exempleMonnaie } from '../logique/marche.js';
@@ -140,6 +141,8 @@ export function MonnaieRendue({ exercice, solution = false }) {
 // Paiement juste (porte-monnaie, `estPaiement`) : confirmation « Payé ! » / « Monnaie rendue ! » avec le tiroir-caisse,
 // équivalent visuel du son de caisse.
 // Le panier (`explication.panier`) : <CorrectionPanier> (sachets remplis / partage fait + calcul écrit).
+// La grenouille (`explication.grenouille`) : <CorrectionGrenouille> (ligne numérique) ; la grenouille attend sur le
+// départ pendant l'indice, puis fait chaque saut jusqu'au bon résultat (solution, ou tout de suite si c'est juste).
 export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
   const [solutionVue, setSolutionVue] = useState(false);
@@ -155,6 +158,14 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
         </p>
       )}
       {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
+      {explication.grenouille && (
+        <CorrectionGrenouille
+          key={indice ? 'indice' : 'solution'}
+          exercice={exercice}
+          montrer={!indice}
+          libelle={indice ? explication.indice : explication.solution}
+        />
+      )}
       {!correcte && (
         <>
           {exercice.contexte === 'marche' && exercice.operation === 'addition' && (
@@ -169,7 +180,7 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
               libelle={indice ? explication.indice : explication.solution}
             />
           )}
-          {!explication.assemblage && !explication.retenue && !explication.monnaie && !explication.panier && (
+          {!explication.assemblage && !explication.retenue && !explication.monnaie && !explication.panier && !explication.grenouille && (
             <Illustration
               explication={explication}
               libelle={indice ? explication.indice : explication.solution}

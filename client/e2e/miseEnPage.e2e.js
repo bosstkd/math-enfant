@@ -241,6 +241,37 @@ for (const { nom, viewport } of ECRANS) {
       });
     }
 
+    for (const operation of ['addition', 'soustraction']) {
+      test(`la grenouille (${operation}) niveau 3 : 21 graduations, indice, sauts jusqu’à l’arrivée et fin de série`, async ({ page }) => {
+        await page.addInitScript((op) => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ [op]: 3 })), operation);
+        const partie = partieDernierCalcul('grenouille', operation, 3);
+        const exercice = partie.serie[partie.index];
+        await injecterPartie(page, clePartie('grenouille', operation), partie);
+        await page.goto(`./operation/${operation}/grenouille`);
+        const ligne = page.getByRole('group', { name: 'Ligne des nombres' });
+        await expect(ligne.getByRole('button')).toHaveCount(21);
+        await verifierMiseEnPage(page, `grenouille ${operation} (énoncé niv. 3)`);
+
+        // Graduation à revoir : la grenouille attend sur le départ pendant l'indice.
+        const autre = exercice.fenetre[0] === exercice.resultat ? exercice.fenetre[1] : exercice.fenetre[0];
+        await ligne.getByRole('button', { name: String(autre), exact: true }).click();
+        const correction = page.getByTestId('correction-grenouille');
+        await expect(correction).toHaveAttribute('data-fait', '0');
+        await verifierMiseEnPage(page, `grenouille ${operation} (indice)`);
+        await page.getByRole('button', { name: 'Réessayer' }).click();
+
+        // Graduation juste : chaque saut est joué (fin d'animation → saut suivant) jusqu'au résultat.
+        await ligne.getByRole('button', { name: String(exercice.resultat), exact: true }).click();
+        await expect(correction).toHaveAttribute('data-fini', 'true', { timeout: 20_000 });
+        await expect(correction.getByTestId('grenouille')).toHaveAttribute('data-position', String(exercice.resultat));
+        await expect(correction.getByTestId('arc')).toHaveCount(exercice.bonds + exercice.sauts);
+        await verifierMiseEnPage(page, `grenouille ${operation} (sauts faits)`);
+        await page.getByRole('button', { name: 'Suivant' }).click();
+        await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+        await verifierMiseEnPage(page, `grenouille ${operation} (fin de série)`);
+      });
+    }
+
     test('petite boutique multiplication niveau 3 : panier de 6 à 9 articles lisible', async ({ page }) => {
       await page.addInitScript(() => {
         localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ multiplication: 3 }));

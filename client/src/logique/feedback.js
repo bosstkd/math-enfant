@@ -1,5 +1,6 @@
 import { trouverOperation } from '../data/operations.js';
 import { sceneRetenue } from './retenue.js';
+import { texteSauts } from './grenouille.js';
 
 // Banque de messages d'encouragement et modèles d'explication (logique pure, sans React).
 // Règle : aucun mot négatif (« faux », « nul », « raté »…) — vérifié par test/feedback.test.js.
@@ -126,6 +127,25 @@ const MODELES_PANIER = {
   }),
 };
 
+// La grenouille qui saute (`contexte: 'grenouille'`) : additionner, c'est avancer ; soustraire, c'est reculer.
+// La correction visuelle (sauts sur la ligne numérique) est dessinée par <CorrectionGrenouille>.
+// L'indice donne le départ et les sauts, jamais l'arrivée.
+const sautsGrenouille = (exercice) => texteSauts(exercice);
+const MODELES_GRENOUILLE = {
+  addition: (e) => ({
+    phrase: `De ${e.a}, ${sautsGrenouille(e)} en avant : la grenouille arrive sur ${e.resultat}.`,
+    indice: `Pars de ${e.a} et fais ${sautsGrenouille(e)} vers la droite !`,
+    signe: '+',
+    groupes: [],
+  }),
+  soustraction: (e) => ({
+    phrase: `De ${e.a}, ${sautsGrenouille(e)} en arrière : la grenouille arrive sur ${e.resultat}.`,
+    indice: `Pars de ${e.a} et fais ${sautsGrenouille(e)} vers la gauche !`,
+    signe: null,
+    groupes: [],
+  }),
+};
+
 // Représentation compacte des illustrations (lisible sur un téléphone de 360 px) :
 // - une dizaine d'objets est dessinée comme un seul « paquet de 10 » (objet + nombre) ;
 // - multiplication / division : au-delà de SEUIL_OBJETS objets, chaque groupe devient un seul paquet.
@@ -191,6 +211,7 @@ export function expliquer(exercice) {
     (exercice.contexte === 'boutique' && MODELES_BOUTIQUE[exercice.operation]) ||
     (exercice.contexte === 'marche' && MODELES_MARCHE[exercice.operation]) ||
     (exercice.contexte === 'panier' && MODELES_PANIER[exercice.operation]) ||
+    (exercice.contexte === 'grenouille' && MODELES_GRENOUILLE[exercice.operation]) ||
     MODELES[exercice.operation];
   if (!modele) throw new Error(`Opération inconnue : ${exercice.operation}`);
   const { a, b, resultat, operation } = exercice;
@@ -200,7 +221,9 @@ export function expliquer(exercice) {
   const symbole = trouverOperation(operation).symbole;
   // Monnaie à rendre : la correction propre au marché remplace la scène de retenue.
   const monnaie = exercice.contexte === 'marche' && Boolean(MODELES_MARCHE[operation]);
-  const retenue = monnaie ? null : sceneRetenue({ ...exercice, termes });
+  // Grenouille : la ligne numérique remplace aussi la scène de retenue.
+  const grenouille = exercice.contexte === 'grenouille' && Boolean(MODELES_GRENOUILLE[operation]);
+  const retenue = monnaie || grenouille ? null : sceneRetenue({ ...exercice, termes });
   return {
     ...base,
     ...(retenue && { ...MODELES_RETENUE[retenue.type](exercice), retenue }),
@@ -212,6 +235,7 @@ export function expliquer(exercice) {
       : base.groupes.map((g) => ({ ...g, morceaux: morceauxGroupe(g, compact) })),
     ...(monnaie && { monnaie: true }),
     ...(exercice.contexte === 'panier' && MODELES_PANIER[operation] && { panier: true }),
+    ...(grenouille && { grenouille: true }),
     objet: exercice.objet ?? OBJETS[operation],
     question: `${termes.join(` ${symbole} `)} = ?`,
     solution: `${termes.join(` ${symbole} `)} = ${resultat}`,

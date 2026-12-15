@@ -63,7 +63,12 @@ export async function verifierMiseEnPage(page, nomEcran) {
       boutons: [...document.querySelectorAll(document.querySelector('.espace-enfant')
         ? 'button, a[href], [role="button"], input:not([type="hidden"]), select, textarea' : 'button')].filter(visible).map((b) => {
         const r = b.getBoundingClientRect();
-        return { texte: b.textContent.trim() || b.getAttribute('aria-label') || '', classe: b.getAttribute('class') || '', largeur: r.width, hauteur: r.height, droite: r.right };
+        // Bouton dans un cadre qui défile horizontalement (ligne numérique de la grenouille) : c'est le cadre, pas le
+        // bouton, qui doit tenir dans l'écran (le bouton est atteint en faisant défiler ce cadre).
+        let cadreDefilant = b.parentElement;
+        while (cadreDefilant && !['auto', 'scroll'].includes(getComputedStyle(cadreDefilant).overflowX)) cadreDefilant = cadreDefilant.parentElement;
+        const droite = cadreDefilant && cadreDefilant !== contenu ? cadreDefilant.getBoundingClientRect().right : r.right;
+        return { texte: b.textContent.trim() || b.getAttribute('aria-label') || '', classe: b.getAttribute('class') || '', largeur: r.width, hauteur: r.height, droite };
       }),
     };
   });

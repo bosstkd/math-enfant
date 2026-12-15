@@ -40,7 +40,7 @@ Un bouton rose **« 📒 Mon album »** ouvre l'album d'autocollants (voir plus 
 
 Si le parent a retiré certaines opérations, seuls les mondes des opérations choisies apparaissent sur la carte (au prochain affichage de la page d'accueil).
 
-**Le décor du monde** : dans l'espace d'une opération et dans ses jeux (petite boutique, marché, panier), l'écran reprend le décor du monde — un liseré de sa couleur en haut et son paysage en bas de l'écran (vagues de l'île, collines de la forêt, montagnes, remparts du château).
+**Le décor du monde** : dans l'espace d'une opération et dans ses jeux (petite boutique, marché, panier, grenouille), l'écran reprend le décor du monde — un liseré de sa couleur en haut et son paysage en bas de l'écran (vagues de l'île, collines de la forêt, montagnes, remparts du château).
 
 Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté. L'application est vérifiée automatiquement avec les moteurs des trois familles de navigateurs : celui de Safari (iPhone, iPad), celui de Chrome (Android) et Firefox. Ces vérifications se font sur ordinateur : un essai sur un vrai iPhone ou iPad reste conseillé.
 
@@ -120,6 +120,22 @@ Dans l'espace **Multiplication** et dans l'espace **Division**, une carte « **L
 
 Une partie compte 5 situations ; elle compte pour le **niveau** et la ligne **Multiplication** ou **Division** de « Mes progrès » (pas de ligne à part pour le panier) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Au niveau 1 : 2 ou 3 sachets de 1 à 5 objets, 2 ou 3 enfants recevant 1 à 5 objets ; niveau 2 : jusqu'à 4 sachets de 2 à 7 objets, 2 à 4 enfants ; niveau 3 : sachets de 6 à 10 objets, enfants recevant 6 à 10 objets (toute la table), avec 3 à 5 sachets ou enfants, moins quand chacun en reçoit beaucoup, pour ne jamais dépasser 40 objets à déplacer. Aucun chronomètre, aucune pénalité.
 
+## La grenouille (addition et soustraction)
+
+Dans l'espace **Addition** et dans l'espace **Soustraction**, une carte « **La grenouille** » ouvre un jeu sur une ligne de nombres : additionner, c'est avancer ; soustraire, c'est reculer. Chaque carte n'apparaît que si le parent a laissé l'opération proposée à l'enfant (sinon la page renvoie à l'accueil).
+
+1. Pilou dit « Touche le nombre où elle arrive ! ». L'énoncé, court et illustré, dit où est la grenouille et combien de sauts elle fait, par exemple « La grenouille est sur 7. Elle fait 5 sauts en avant. » (en arrière dans l'espace Soustraction).
+2. Sous l'énoncé, la **ligne des nombres** : la grenouille est assise sur sa graduation. Sur téléphone, la ligne défile de gauche à droite avec le doigt (au plus 21 graduations, chacune large de 64 pixels).
+3. L'enfant **touche la graduation** où il pense qu'elle arrive.
+4. **Réponse juste** : Pilou félicite et la grenouille fait chaque saut, l'un après l'autre, vers la droite (addition) ou vers la gauche (soustraction), en laissant un arc pointillé à chaque saut, jusqu'au bon nombre. « Revoir » rejoue les sauts.
+5. **Réponse à revoir** : Pilou encourage ; la grenouille attend sur son départ et un indice dit quoi faire (« Pars de 7 et fais 5 sauts vers la droite ! ») sans donner l'arrivée. « Réessayer » revient à la ligne ; « Solution » fait sauter la grenouille jusqu'au bon résultat et écrit le calcul (« 7 + 5 = 12 »).
+
+Niveaux : au niveau 1, la ligne va de 0 à 10 avec des sauts de 1 (1 à 5 sauts) ; au niveau 2, de 0 à 20 (3 à 10 sauts) ; au niveau 3, la ligne va jusqu'à 100 et la grenouille fait d'abord des **bonds de 10** puis des sauts de 1 (par exemple « Elle fait 1 bond de 10 et 3 sauts en avant. ») ; la partie de ligne affichée (21 graduations) contient toujours le départ et l'arrivée.
+
+Si l'appareil demande de **réduire les animations**, la grenouille ne vole pas d'une graduation à l'autre : l'enfant touche « **Un saut** » pour la faire avancer d'un saut à la fois.
+
+Une partie compte 5 sauts à deviner ; elle compte pour le **niveau** et la ligne **Addition** ou **Soustraction** de « Mes progrès » (pas de ligne à part pour la grenouille) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Aucun chronomètre, aucune limite d'essais, aucun classement.
+
 ## Le jeu « Dizaines et unités »
 
 Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
@@ -136,7 +152,7 @@ Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de
 
 ## Pilou présente les jeux
 
-La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage) ou le jeu **Dizaines et unités**, Pilou, l'air curieux, présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage), **La grenouille** ou le jeu **Dizaines et unités**, Pilou, l'air curieux, présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
 
 1. Touchez **« C'est parti ! »** pour fermer la présentation.
 2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.

@@ -103,6 +103,7 @@ const ICONES_BOUTONS = [
   ['boutique', 'surface'], // carte « Petite boutique »
   ['etal', 'surface'], // carte « Le marché »
   ['panier', 'surface'], // carte « Le panier »
+  ['grenouille', 'surface'], // carte « La grenouille », « Un saut »
   ['hibou', 'surface'], // « Présentation »
   ['son', 'surface'], // bouton son
   ['son-coupe', 'surface'],

@@ -528,6 +528,21 @@ export const DESSINS = {
       <circle cx="44" cy="36" r="5" fill="#fb8500" {...trait} />
     </>
   ),
+  // Jeu « La grenouille qui saute » : la grenouille (carte de l'espace, ligne numérique, énoncé).
+  grenouille: () => (
+    <>
+      <path d="M8 56 Q4 46 16 44 L22 52 Z M56 56 Q60 46 48 44 L42 52 Z" fill="#2d9a4e" {...trait} />
+      <ellipse cx="32" cy="42" rx="22" ry="16" fill="#52b947" {...trait} />
+      <ellipse cx="32" cy="46" rx="13" ry="9" fill="#c7f0a8" />
+      <circle cx="20" cy="22" r="9" fill="#52b947" {...trait} />
+      <circle cx="44" cy="22" r="9" fill="#52b947" {...trait} />
+      <circle cx="20" cy="21" r="5" fill="#fff" {...trait} />
+      <circle cx="44" cy="21" r="5" fill="#fff" {...trait} />
+      <circle cx="21" cy="21" r="2.5" fill={CONTOUR} />
+      <circle cx="45" cy="21" r="2.5" fill={CONTOUR} />
+      <Sourire y={36} l={9} />
+    </>
+  ),
   // Jeu « Le panier » : le panier (carte de l'espace) et un sachet à remplir.
   panier: () => (
     <>
