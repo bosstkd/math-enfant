@@ -14,6 +14,9 @@ import {
   NOM_APPLICATION,
   NOM_COURT,
   ZONE_SECURITE_MASKABLE,
+  EXTENSIONS_PRECACHE,
+  GLOBS_PRECACHE,
+  MOTIF_API,
   adresseExterne,
   couleursManifeste,
   htmlApplication,
@@ -79,11 +82,23 @@ describe('service worker (vite-plugin-pwa)', () => {
     expect(FICHIER_ENREGISTRE).toBe(FICHIER_SERVICE_WORKER);
   });
 
-  it('aucune mise en cache à l’exécution (l’API va au réseau), aucune adresse externe dans la configuration', () => {
-    expect(options.workbox.runtimeCaching).toEqual([]);
+  it('API en réseau seul (NetworkOnly, aucun cache), exclue du repli de navigation ; aucune adresse externe', () => {
+    expect(options.workbox.runtimeCaching).toEqual([{ urlPattern: MOTIF_API, handler: 'NetworkOnly' }]);
+    expect(options.workbox.runtimeCaching.every((r) => r.handler === 'NetworkOnly' && !r.options)).toBe(true);
+    for (const url of ['/test/les-maths-en-jouant/api/profils/x/progression', '/api/sante']) expect(MOTIF_API.test(url), url).toBe(true);
+    for (const url of ['/test/les-maths-en-jouant/', '/operation/addition', '/assets/index.js']) expect(MOTIF_API.test(url), url).toBe(false);
     expect(options.workbox.navigateFallbackDenylist.some((re) => re.test('/test/les-maths-en-jouant/api/profils'))).toBe(true);
     const texte = JSON.stringify(options, (_, v) => (v instanceof RegExp ? String(v) : v));
     expect(texte).not.toMatch(/https?:/);
+  });
+
+  it('précache à l’installation : enveloppe (html, js, css), illustrations, police, sons, icônes ; repli de navigation index.html', () => {
+    expect(options.workbox.globPatterns).toEqual(GLOBS_PRECACHE);
+    const extensions = /\{(.+)\}/.exec(GLOBS_PRECACHE[0])[1].split(',');
+    for (const ext of ['html', 'js', 'css', 'svg', 'png', 'woff2', 'wav']) expect(extensions, ext).toContain(ext);
+    expect(EXTENSIONS_PRECACHE.filter((e) => e !== 'webmanifest').every((e) => extensions.includes(e))).toBe(true);
+    expect(options.workbox.navigateFallback).toBe('index.html');
+    expect(options.includeAssets).toContain(ICONE_APPLE.src);
   });
 
   it('vite.config.js branche le plugin avec le préfixe de build et le remplacement de index.html', () => {

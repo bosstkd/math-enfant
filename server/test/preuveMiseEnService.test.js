@@ -148,7 +148,9 @@ function troisPhases(d, env = {}) {
   return { initial, docker, wsl };
 }
 
-describe('scripts/preuve-mise-en-service.sh (docker simulé, dépôt factice)', () => {
+// Chaque test lance jusqu'à trois relevés bash simulés : plusieurs secondes sur une machine chargée (répétition de
+// l'image tests en parallèle) ; le délai de 5 s par défaut y était dépassé.
+describe('scripts/preuve-mise-en-service.sh (docker simulé, dépôt factice)', { timeout: 60_000 }, () => {
   it('relevé initial : sorties demandées, hash du commit, README « EN COURS », code 0', () => {
     const d = depot();
     const { r, readme, fichier, npx, gitleaks, preuve } = lancer(d, 'initial');

@@ -16,6 +16,17 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
 2. La page d'accueil s'affiche directement : aucun compte, aucun nom ni aucune information personnelle n'est demandé.
 
+## Jouer sans connexion
+
+Après une première ouverture avec Internet, l'application garde tout ce qu'il faut pour jouer (écrans, dessins, police, sons, Pilou, icônes) :
+
+1. Sans connexion (avion, voiture, zone sans réseau), ouvrez l'application comme d'habitude, ou l'icône installée : la carte d'aventure s'affiche, jamais une page d'erreur du navigateur.
+2. Tous les jeux se jouent normalement : réponses, indices, solutions, niveaux et autocollants.
+3. Dans « Mes progrès » et « Mon album », si les données sauvegardées ne peuvent pas être lues, Pilou dit : « Pas de connexion pour l'instant, tes jeux sont toujours là ! ». Les progrès et autocollants déjà connus de l'appareil restent affichés.
+4. Au retour de la connexion, les séries jouées entre-temps partent seules vers la sauvegarde et apparaissent dans « Mes progrès » et dans l'espace parent, sans rien faire.
+
+Quand une nouvelle version de l'application est publiée, elle se télécharge discrètement et ne s'applique qu'à la prochaine ouverture : aucune partie en cours n'est interrompue, aucune fenêtre ne s'ouvre.
+
 ## Installer l'application sur l'écran d'accueil (parent)
 
 L'application peut être installée comme une application ordinaire : son icône (Pilou, la mascotte) apparaît alors sur l'écran d'accueil, et l'enfant l'ouvre d'un geste, en plein écran, sans navigateur ni barre d'adresse.
@@ -293,6 +304,8 @@ Les autocollants sont gardés dans le navigateur (ils restent après un recharge
 | 🌱 À découvrir | aucune série n'a encore été jouée dans cette opération |
 
 3. Touchez **« Accueil »** pour revenir à la page d'accueil et choisir une opération.
+
+Sans connexion, Pilou dit « Pas de connexion pour l'instant, tes jeux sont toujours là ! » et le tableau montre les progrès gardés sur l'appareil.
 
 Le tableau ne montre que les progrès de l'enfant : aucun score, aucun classement, aucune comparaison avec d'autres enfants. Il est retenu de la même façon que les niveaux (dans le navigateur et sur le serveur).
 

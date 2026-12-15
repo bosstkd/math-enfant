@@ -17,6 +17,7 @@ import {
   couleursManifeste,
   urlsPrecache,
 } from '../pwa.js';
+import { serviceWorkerActif } from './serviceWorker.js';
 
 const theme = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../src/theme.css'), 'utf8');
 
@@ -25,18 +26,6 @@ const sansApi = (contexte) => contexte.route('**/api/**', (route) => route.fulfi
 
 /** Largeur et hauteur lues dans l'en-tête IHDR d'un PNG. */
 const taillePng = (octets) => `${octets.readUInt32BE(16)}x${octets.readUInt32BE(20)}`;
-
-async function serviceWorkerActif(page) {
-  return page.evaluate(async () => {
-    const enregistrement = await navigator.serviceWorker.ready;
-    const actif = enregistrement.active;
-    // « ready » peut se résoudre pendant l'activation : on attend l'état final.
-    if (actif.state !== 'activated') {
-      await new Promise((fin) => actif.addEventListener('statechange', () => actif.state === 'activated' && fin()));
-    }
-    return { etat: enregistrement.active?.state, script: enregistrement.active?.scriptURL, portee: enregistrement.scope };
-  });
-}
 
 /** Chromium complet avec un profil persistant temporaire (supprimé à la fin). */
 async function avecProfil(options, action) {

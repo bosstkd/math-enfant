@@ -3,8 +3,10 @@
 // e2e/application.pwa.js) : une seule source pour les noms, les couleurs et les icônes.
 //
 // Couleurs = jetons de la charte (src/theme.css, story #236), relus dans le fichier : jamais recopiées ici.
-// Service worker SANS skipWaiting ni clientsClaim : une nouvelle version attend la fermeture de tous les onglets ;
-// la page qui l'enregistre n'est contrôlée qu'au chargement suivant. Enregistré seulement dans le build de production
+// Service worker SANS skipWaiting ni clientsClaim : une nouvelle version est téléchargée et installée en arrière-plan,
+// puis attend la fermeture de tous les onglets (lancement suivant) ; aucune page n'est rechargée ni interrompue.
+// La page qui l'enregistre n'est contrôlée qu'au chargement suivant. Hors ligne (story #246) : enveloppe précachée,
+// navigation → index.html, API en réseau seul. Enregistré seulement dans le build de production
 // (src/services/applicationInstallable.js) : rien en développement ni dans les tests jsdom.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -61,6 +63,13 @@ export function manifeste(base = '/', css = lireTheme()) {
   };
 }
 
+// Fichiers du build mis en cache à l'installation du service worker (+ manifeste et icônes, ajoutés par le plugin).
+export const GLOBS_PRECACHE = ['**/*.{js,css,html,svg,png,woff2,wav}'];
+// Extensions attendues dans la liste de précache d'un build (vérifié par test/application.test.js et e2e).
+export const EXTENSIONS_PRECACHE = ['html', 'js', 'css', 'woff2', 'wav', 'png', 'webmanifest'];
+// Appels d'API (« <base>api/… ») : exclus du repli de navigation et servis en NetworkOnly.
+export const MOTIF_API = /\/api\//;
+
 /** Options de vite-plugin-pwa. */
 export function optionsPwa(base = '/', css = lireTheme()) {
   return {
@@ -76,12 +85,15 @@ export function optionsPwa(base = '/', css = lireTheme()) {
       skipWaiting: false,
       clientsClaim: false,
       cleanupOutdatedCaches: true,
-      // Tout ce qu'affiche l'espace enfant (scripts, styles, dessins, police, sons, icônes) : jamais d'adresse externe.
-      globPatterns: ['**/*.{js,css,html,svg,woff2,wav}'], // + manifeste et icônes (ajoutés par le plugin)
+      // Précache à l'installation (story #246) : enveloppe (html, js, css) et ressources statiques — illustrations
+      // et mascotte (SVG, souvent intégrés au js en data:), police, sons, icônes, manifeste. Jamais d'adresse externe.
+      globPatterns: GLOBS_PRECACHE,
+      // Toute navigation (même hors ligne, même vers une route profonde) reçoit l'enveloppe ; jamais l'API.
       navigateFallback: 'index.html',
-      navigateFallbackDenylist: [/\/api\//],
-      // Aucune mise en cache à l'exécution : l'API (progrès, réglages, album) va toujours au réseau.
-      runtimeCaching: [],
+      navigateFallbackDenylist: [MOTIF_API],
+      // API (progrès, réglages, album) : réseau seulement, jamais lue ni écrite dans un cache. Hors ligne, l'appel
+      // échoue comme sans service worker : la file d'envois (#178) et la fusion (#179) prennent le relais.
+      runtimeCaching: [{ urlPattern: MOTIF_API, handler: 'NetworkOnly' }],
     },
   };
 }

@@ -476,9 +476,12 @@ esac`;
 
 describe('scripts/forcer-panne-mongo-devpilot.sh (panne de mongo forcée, D543)', () => {
   // docker simulé : la santé de mongo dépend du fichier de surcharge reçu (FICHIER_SURCHARGE, copié pour relecture).
+  // Copié au « config » (synchrone, avec -f surcharge) : le « up » est lancé en arrière-plan et son groupe est tué dès
+  // mongo vu non sain ; sur une machine chargée, la copie faite par le « up » n'avait parfois pas encore eu lieu.
   const docker = `case "$*" in
   info) exit \${INFO_CODE:-0} ;;
-  *" up -d --build") cp "$FICHIER_SURCHARGE" "$(dirname "$0")/surcharge-vue.yml"; /bin/sleep 30 ;;
+  *" -f "*" config --quiet") cp "$FICHIER_SURCHARGE" "$(dirname "$0")/surcharge-vue.yml" ;;
+  *" up -d --build") /bin/sleep 30 ;;
   *" ps -a -q mongo"|*" ps -a -q api"|*" ps -a -q web") echo "id-\${a##* }" ;;
   *" id-mongo")
     if grep -q 'sleep 1; false' "$FICHIER_SURCHARGE"; then echo "starting running"

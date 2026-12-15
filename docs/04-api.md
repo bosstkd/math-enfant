@@ -2,6 +2,8 @@
 
 L'API est exposée sous le chemin `/api`. Depuis l'interface, elle est appelée par des chemins relatifs, via le service web qui la relaie.
 
+Le service worker de l'application ne met jamais l'API en cache (stratégie « réseau seul ») : chaque réponse vient du serveur. Hors connexion, l'appel échoue ; l'interface garde alors les données dans le navigateur et les renvoie au retour du réseau.
+
 ## Accès
 
 Le profil de l'enfant est anonyme. Le navigateur crée d'abord une **clé du profil** (64 caractères hexadécimaux, secret aléatoire gardé dans son stockage), puis l'identifiant du profil, **dérivé de cette clé** : UUID (format v4) tiré de l'empreinte SHA-256 de `maths-en-jouant/profil:` suivi de la clé (`partage/profil.js`, code commun au navigateur et au serveur). Connaître l'UUID ne permet pas de retrouver la clé. Le navigateur envoie la clé dans l'en-tête `X-Cle-Parent` dès sa **première requête** (lecture des réglages à l'accueil) ; seule son empreinte SHA-256 est stockée.
