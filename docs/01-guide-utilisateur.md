@@ -264,6 +264,14 @@ La carte « Dizaines et unités » se consulte seulement (niveau et taux de bonn
 
 Le choix est enregistré automatiquement, dans le navigateur et sur le serveur. Les progrès de l'opération retirée sont conservés.
 
+### Couper les sons
+
+1. Sous le tableau, la case **« Sons »** est cochée par défaut : les sons sont autorisés.
+2. Décochez-la pour couper tous les sons de l'espace enfant. Le bouton son de l'enfant reste visible, mais bloqué sur « son coupé », avec un petit cadenas : l'enfant ne peut pas remettre le son.
+3. Recochez-la pour autoriser de nouveau les sons : le dernier choix de l'enfant (son actif ou coupé) s'applique aussitôt.
+
+Ce réglage est enregistré automatiquement avec les autres réglages, dans le navigateur et sur le serveur.
+
 Touchez **« Accueil »** pour quitter l'espace parent.
 
 ## Revenir à l'accueil
@@ -288,9 +296,11 @@ L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musi
 | Toucher Pilou | « hou-hou » du hibou | Pilou salue de l'aile et saute |
 
 1. Les sons commencent seulement après le premier toucher de l'enfant sur l'écran : rien ne sonne à l'ouverture de l'application.
-2. Pour couper le son, baissez le volume de l'appareil ; sur iPhone et iPad, le mode silencieux coupe aussi les sons de l'application.
-3. Toutes les informations restent visibles à l'écran : un enfant qui joue sans le son ne manque rien.
-4. L'espace parent ne fait aucun son.
+2. **Bouton son** : sur chaque écran de l'enfant, un gros bouton rond en haut à droite montre un haut-parleur. Le toucher coupe le son (haut-parleur barré) ; le toucher de nouveau le remet. Les sons sont actifs au premier lancement. Ce choix est gardé sur l'appareil (rien d'autre n'est enregistré, aucune information personnelle) et retrouvé à la prochaine ouverture.
+3. Si le parent a coupé les sons (espace parent, case « Sons »), le bouton reste sur « son coupé » avec un cadenas et ne réagit pas : aucun son n'est joué.
+4. On peut aussi baisser le volume de l'appareil ; sur iPhone et iPad, le mode silencieux coupe aussi les sons de l'application.
+5. Toutes les informations restent visibles à l'écran : un enfant qui joue sans le son ne manque rien.
+6. L'espace parent ne fait aucun son.
 
 ## Sécurité pour l'enfant
 

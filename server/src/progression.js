@@ -203,11 +203,14 @@ export function creerDepotMongo(db) {
       }
     },
     // Enregistre si la clé correspond à celle du profil (ou si le profil n'en a pas encore) ; sinon renvoie null.
-    async enregistrerReglages(profilId, operationsActives, empreinte) {
+    // `sons` (booléen) : enregistré avec les opérations ; undefined = inchangé.
+    async enregistrerReglages(profilId, operationsActives, empreinte, sons) {
+      const champs = { operationsActives, misAJourLe: new Date(), empreinteCleParent: empreinte };
+      if (typeof sons === 'boolean') champs.sons = sons;
       try {
         const document = await reglages.findOneAndUpdate(
           { profilId, $or: [{ empreinteCleParent: { $exists: false } }, { empreinteCleParent: empreinte }] },
-          { $set: { operationsActives, misAJourLe: new Date(), empreinteCleParent: empreinte }, $inc: { version: 1 } },
+          { $set: champs, $inc: { version: 1 } },
           { upsert: true, returnDocument: 'after' },
         );
         return reglagesDepuis(document);
@@ -267,7 +270,7 @@ export function creerDepotMongo(db) {
 // Dépôt en mémoire (tests, démarrage sans base).
 export function creerDepotMemoire() {
   const donnees = new Map(); // `${profilId}/${operation}` → { operation, niveau, derniereSerie?, totaux?, idsSeries? }
-  const reglages = new Map(); // profilId → { operationsActives, misAJourLe, version, empreinteCleParent }
+  const reglages = new Map(); // profilId → { operationsActives, sons, misAJourLe, version, empreinteCleParent }
   const albums = new Map(); // profilId → { autocollants, idsAttributions }
   const limites = new Map(); // clé de compteur → { n, fin }
   return {
@@ -302,11 +305,12 @@ export function creerDepotMemoire() {
       reglages.set(profilId, { ...actuel, empreinteCleParent: empreinte });
       return true;
     },
-    async enregistrerReglages(profilId, operationsActives, empreinte) {
+    async enregistrerReglages(profilId, operationsActives, empreinte, sons) {
       const actuel = reglages.get(profilId);
       if (actuel?.empreinteCleParent && actuel.empreinteCleParent !== empreinte) return null;
       reglages.set(profilId, {
         operationsActives: [...operationsActives],
+        sons: typeof sons === 'boolean' ? sons : actuel?.sons,
         misAJourLe: new Date(),
         version: (actuel?.version ?? 0) + 1,
         empreinteCleParent: empreinte,

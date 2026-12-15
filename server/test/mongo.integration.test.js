@@ -248,6 +248,10 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
       version: 2,
     });
     expect((await depot.lireReglages(p)).operationsActives).toEqual(['addition', 'division']);
+    // réglage « Sons » (story #232) : autorisés par défaut, coupés par le parent, gardés si absents
+    expect((await depot.lireReglages(p)).sons).toBe(true);
+    expect(await depot.enregistrerReglages(p, ['addition'], cle, false)).toMatchObject({ sons: false, version: 3 });
+    expect(await depot.enregistrerReglages(p, ['division'], cle)).toMatchObject({ sons: false, version: 4 });
   });
 
   it('album : $inc par autocollant, attribution renvoyée comptée une fois (même en simultané)', async () => {

@@ -94,3 +94,37 @@ test('aucun son avant le premier toucher, puis sons de la correction, sans erreu
   for (const url of fichiers) expect(url).toMatch(/^data:audio\/wav|\/test\/les-maths-en-jouant\/assets\/\w+-[\w-]+\.wav$/);
   expect(erreurs).toEqual([]);
 });
+
+// Bouton son (story #232) : gros bouton visible, choix de l'enfant gardé après rechargement, aucun son quand il
+// est coupé ; réglage « Sons » du parent coupé → bouton bloqué avec cadenas, toujours visible.
+test('bouton son : coupé par l’enfant (gardé au rechargement, aucun son), bloqué par le parent', async ({ page }) => {
+  await simulerApi(page);
+  await page.addInitScript(espionAudio);
+  await page.goto('./');
+  const bouton = page.getByTestId('bouton-son');
+  await expect(bouton).toHaveAccessibleName('Son actif');
+  const taille = await bouton.boundingBox();
+  expect(taille.width).toBeGreaterThanOrEqual(48);
+  expect(taille.height).toBeGreaterThanOrEqual(48);
+
+  await bouton.click();
+  await expect(bouton).toHaveAccessibleName('Son coupé');
+  await page.getByRole('button', { name: /Addition/ }).click();
+  await expect(page.getByTestId('bouton-son')).toBeVisible();
+  await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Correction' })).toBeVisible();
+  const lectures = (await page.evaluate(() => window.__sons.lectures)).map(nomDuree);
+  expect(lectures.filter((n) => n !== 'vide')).toEqual([]);
+
+  await page.reload();
+  await expect(page.getByTestId('bouton-son')).toHaveAccessibleName('Son coupé');
+
+  await page.evaluate(() =>
+    localStorage.setItem('maths-en-jouant.reglages', JSON.stringify({ operationsActives: ['addition'], sons: false, version: 99 })),
+  );
+  await page.goto('./album');
+  const bloque = page.getByTestId('bouton-son');
+  await expect(bloque).toBeDisabled();
+  await expect(bloque).toHaveAttribute('data-etat', 'coupe');
+  await expect(bloque.locator('[data-dessin="cadenas"]')).toBeAttached();
+});

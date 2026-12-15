@@ -112,7 +112,7 @@ Réponse `200` (niveau conservé) :
 
 ## GET /api/profils/{profilId}/reglages
 
-Renvoie les opérations proposées à l'enfant (réglages de l'espace parent). Sans réglage enregistré, toutes les opérations sont actives, `version` vaut `0` et `le` vaut `null`. `version` est un compteur incrémenté par le serveur à chaque enregistrement : c'est lui (et non la date `le`, donnée à titre indicatif) qui sert à la synchronisation. **Clé du profil obligatoire** (en-tête `X-Cle-Parent`), comme pour la modification.
+Renvoie les opérations proposées à l'enfant et le réglage « Sons » (`sons` : `false` = le parent a coupé tous les sons de l'espace enfant) (réglages de l'espace parent). Sans réglage enregistré, toutes les opérations sont actives, les sons autorisés (`sons: true`), `version` vaut `0` et `le` vaut `null`. `version` est un compteur incrémenté par le serveur à chaque enregistrement : c'est lui (et non la date `le`, donnée à titre indicatif) qui sert à la synchronisation. **Clé du profil obligatoire** (en-tête `X-Cle-Parent`), comme pour la modification.
 
 Réponse `200` :
 
@@ -120,6 +120,7 @@ Réponse `200` :
 {
   "profilId": "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b",
   "operationsActives": ["addition", "division"],
+  "sons": true,
   "version": 3,
   "le": "2026-12-13T09:30:00.000Z"
 }
@@ -127,7 +128,7 @@ Réponse `200` :
 
 ## PUT /api/profils/{profilId}/reglages
 
-Enregistre les opérations actives. La liste doit contenir **au moins une** des quatre opérations (`dizaines` n'en est pas une), sans doublon ; elle est renvoyée dans l'ordre addition, soustraction, multiplication, division, avec la nouvelle `version` et la date d'enregistrement (`le`).
+Enregistre les opérations actives et, si `sons` est présent, le réglage « Sons » (booléen ; autre valeur → `400` ; absent → réglage inchangé). La liste doit contenir **au moins une** des quatre opérations (`dizaines` n'en est pas une), sans doublon ; elle est renvoyée dans l'ordre addition, soustraction, multiplication, division, avec la nouvelle `version` et la date d'enregistrement (`le`).
 
 **Clé du profil obligatoire** : en-tête `X-Cle-Parent` (64 caractères hexadécimaux, voir « Accès »). La première clé reçue pour un profil le protège ; toute requête ultérieure doit présenter la même clé. Connaître l'identifiant du profil ne suffit pas pour lire ou changer ses réglages.
 
@@ -140,7 +141,7 @@ X-Cle-Parent: 9f2c…(64 caractères hexadécimaux)
 Corps :
 
 ```json
-{ "operationsActives": ["division", "addition"] }
+{ "operationsActives": ["division", "addition"], "sons": false }
 ```
 
 Réponse `200` : même forme que la lecture.

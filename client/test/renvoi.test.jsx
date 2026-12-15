@@ -75,7 +75,7 @@ describe('Renvoi automatique des enregistrements en attente', () => {
     expect(reglagesEnAttente()).toBe(false);
     const [url, options] = fetch.mock.calls[0];
     expect(url).toMatch(/\/reglages$/);
-    expect(JSON.parse(options.body)).toEqual({ operationsActives: ['addition', 'division'] });
+    expect(JSON.parse(options.body)).toEqual({ operationsActives: ['addition', 'division'], sons: true });
   });
 
   it('désabonnement : plus aucun renvoi', async () => {

@@ -8,14 +8,14 @@
 // Un mot qui n'apparaît plus dans aucun texte doit être retiré (testé) : la liste reste exactement le vocabulaire
 // affiché. Le message d'échec du test donne la liste à jour à recopier après relecture.
 export const MOTS_RELUS = [
-  'a', 'à', 'accueil', 'achat', 'achète', 'acquis', 'acquise', 'addition', 'ait', 'ajoute', 'ajouter', 'album',
+  'a', 'à', 'accueil', 'achat', 'achète', 'acquis', 'acquise', 'actif', 'addition', 'ait', 'ajoute', 'ajouter', 'album',
   'ananas', 'arbre', 'arc', 'argent', 'articles', 'as', 'astuce', 'au', 'autant', 'autocollant', 'autocollants',
   'avec', 'avoir', 'b', 'baguette', 'ballon', 'banane', 'barre', 'barres', 'bien', 'bienvenue', 'bille', 'billet',
   'biscuit', 'bonbon', 'bonne', 'boucle', 'boulangerie', 'bout', 'boutique', 'bravo', 'brioche', 'briques', 'c',
   'ça', 'cadenas', 'cahier', 'caisse', 'calcul', 'carotte', 'ce', 'ceux', 'chacun', 'champion', 'chaque', 'chat',
   'chercher', 'chien', 'chiffre', 'choisir', 'choisis', 'ciel', 'ciseaux', 'citrouille', 'clic', 'client',
   'coccinelle', 'coche', 'combien', 'compose', 'composer', 'compte', 'compter', 'construis', 'contenu', 'continue',
-  'continuer', 'contre', 'cookie', 'correction', 'coucou', 'couleur', 'courage', 'couronne', 'coûte', 'crayon',
+  'continuer', 'contre', 'cookie', 'correction', 'coucou', 'couleur', 'coupe', 'coupé', 'courage', 'couronne', 'coûte', 'crayon',
   'croissant', 'cube', 'cubes', 'd', 'dans', 'dauphin', 'de', 'débloqué', 'decomposer', 'décomposer', 'decouvrir',
   'découvrir', 'des', 'devient', 'dinosaure', 'division', 'dix', 'dizaine', 'dizaines', 'doit', 'doivent', 'donne',
   'donner', 'donnes', 'du', 'échange', 'égales', 'en', 'encore', 'encourage', 'enfant', 'enfants', 'enleve',
@@ -27,7 +27,7 @@ export const MOTS_RELUS = [
   'les', 'licorne', 'lire', 'lis', 'livre', 'lui', 'lune', 'maison', 'marche', 'marché', 'mascotte', 'maths', 'mes',
   'mets', 'mettre', 'mini', 'mode', 'modes', 'mon', 'monnaie', 'monte', 'multiplication', 'neutre', 'niveau',
   'nombre', 'nombres', 'nouveau', 'objet', 'objets', 'obtenu', 'on', 'operation', 'opération', 'ou', 'paie', 'pain',
-  'panda', 'panier', 'papillon', 'pareils', 'parents', 'pars', 'part', 'partage', 'partager', 'partagés', 'parti',
+  'panda', 'panier', 'papillon', 'par', 'pareils', 'parents', 'pars', 'part', 'partage', 'partager', 'partagés', 'parti',
   'parts', 'pasteque', 'pastèque', 'payé', 'peluche', 'personnage', 'petite', 'piece', 'pièce', 'pilou', 'planète',
   'plateau', 'poire', 'poisson', 'pomme', 'porte', 'posées', 'poser', 'posés', 'pour', 'pousse', 'premier',
   'présentation', 'presente', 'presque', 'prix', 'progrès', 'progresses', 'puis', 'que', 'quel', 'qui', 'reçoit',

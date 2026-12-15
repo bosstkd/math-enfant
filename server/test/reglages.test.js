@@ -32,7 +32,7 @@ describe('API des réglages (opérations actives)', () => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
     const rep = await lire(`${url}/api/profils/${PROFIL}/reglages`);
     expect(rep.status).toBe(200);
-    expect(await rep.json()).toEqual({ profilId: PROFIL, operationsActives: TOUTES, version: 0, le: null });
+    expect(await rep.json()).toEqual({ profilId: PROFIL, operationsActives: TOUTES, sons: true, version: 0, le: null });
   });
 
   it('enregistre les opérations actives par profil, dans l’ordre des opérations', async () => {
@@ -121,10 +121,11 @@ describe('Modèle des réglages', () => {
   });
 
   it('reglagesDepuis : document illisible → toutes actives', () => {
-    expect(reglagesDepuis(null)).toEqual({ operationsActives: TOUTES, version: 0, le: null });
-    expect(reglagesDepuis({ operationsActives: [] })).toEqual({ operationsActives: TOUTES, version: 0, le: null });
+    expect(reglagesDepuis(null)).toEqual({ operationsActives: TOUTES, sons: true, version: 0, le: null });
+    expect(reglagesDepuis({ operationsActives: [] })).toEqual({ operationsActives: TOUTES, sons: true, version: 0, le: null });
     expect(reglagesDepuis({ operationsActives: ['addition'], version: 3, empreinteCleParent: 'x' })).toEqual({
       operationsActives: ['addition'],
+      sons: true,
       version: 3,
       le: null,
     });
@@ -157,6 +158,16 @@ describe('Modèle des réglages', () => {
     expect(options).toEqual({ upsert: true, returnDocument: 'after' });
   });
 
+  it('MongoDB : réglage « Sons » enregistré avec les opérations, absent = inchangé', async () => {
+    const col = { createIndex: vi.fn(), findOne: vi.fn(async () => null), findOneAndUpdate: vi.fn(async (_f, maj) => ({ ...maj.$set, version: 1 })) };
+    const depot = creerDepotMongo({ collection: () => col });
+    const empreinte = empreinteCle(CLE);
+    expect(await depot.enregistrerReglages(PROFIL, ['addition'], empreinte, false)).toMatchObject({ sons: false });
+    expect(col.findOneAndUpdate.mock.calls[0][1].$set.sons).toBe(false);
+    await depot.enregistrerReglages(PROFIL, ['addition'], empreinte);
+    expect('sons' in col.findOneAndUpdate.mock.calls[1][1].$set).toBe(false);
+  });
+
   it('MongoDB : profil protégé par une autre clé (insertion en double refusée) → null', async () => {
     const col = {
       createIndex: vi.fn(),
@@ -168,5 +179,29 @@ describe('Modèle des réglages', () => {
     expect(await depot.enregistrerReglages(PROFIL, ['addition'], empreinteCle(AUTRE_CLE))).toBeNull();
     col.findOneAndUpdate.mockRejectedValueOnce(new Error('réseau'));
     await expect(depot.enregistrerReglages(PROFIL, ['addition'], empreinteCle(CLE))).rejects.toThrow('réseau');
+  });
+});
+
+describe('API des réglages : sons (story #232)', () => {
+  it('sons autorisés par défaut ; le parent les coupe puis les remet, avec les opérations', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const chemin = `${url}/api/profils/${PROFIL}/reglages`;
+    expect((await (await lire(chemin)).json()).sons).toBe(true);
+    const coupe = await put(chemin, { operationsActives: ['addition'], sons: false });
+    expect(coupe.status).toBe(200);
+    expect(await coupe.json()).toMatchObject({ operationsActives: ['addition'], sons: false, version: 1 });
+    expect((await (await lire(chemin)).json()).sons).toBe(false);
+    // ancien client sans « sons » : réglage gardé
+    expect(await (await put(chemin, { operationsActives: ['division'] })).json()).toMatchObject({ sons: false, version: 2 });
+    expect(await (await put(chemin, { operationsActives: ['division'], sons: true })).json()).toMatchObject({ sons: true, version: 3 });
+  });
+
+  it.each([['texte', 'non'], ['nombre', 0], ['null', null]])('sons invalide (%s) → 400, rien enregistré', async (_nom, sons) => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const rep = await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'], sons });
+    expect(rep.status).toBe(400);
+    expect((await depot.lireReglages(PROFIL)).version).toBe(0);
   });
 });

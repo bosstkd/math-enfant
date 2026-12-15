@@ -18,7 +18,7 @@ import { ICONES_NOTION } from '../src/logique/progression.js';
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 // Icônes posées directement dans les pages et composants (anciens émojis).
-const ICONES_ECRANS = ['maison', 'fleche-retour', 'boutique', 'trophee', 'briques', 'etoile', 'livre', 'cadenas', 'hibou'];
+const ICONES_ECRANS = ['maison', 'fleche-retour', 'boutique', 'trophee', 'briques', 'etoile', 'livre', 'cadenas', 'hibou', 'son', 'son-coupe'];
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const fichiersSource = (dossier = SRC) =>
   readdirSync(dossier, { withFileTypes: true }).flatMap((e) =>

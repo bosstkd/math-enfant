@@ -6,6 +6,7 @@
 // - Les fichiers sont des ressources de l'application (import Vite → même origine, sous BASE_HREF) : aucune adresse externe.
 // - Web Audio respecte le mode silencieux de l'iPhone (session « ambient » demandée quand elle existe).
 // - Aucune musique de fond : seulement des sons courts déclenchés par un geste de l'enfant.
+// - Bouton son (story #232) : `autorise()` est relu à chaque son ; réglage « Sons » du parent puis choix de l'enfant.
 // - Toute impossibilité (navigateur sans Web Audio, fichier illisible) est silencieuse : jamais d'erreur en console.
 import bravo from '../assets/sons/bravo.wav';
 import caisse from '../assets/sons/caisse.wav';
@@ -14,6 +15,7 @@ import encourage from '../assets/sons/encourage.wav';
 import fanfare from '../assets/sons/fanfare.wav';
 import mascotte from '../assets/sons/mascotte.wav';
 import piece from '../assets/sons/piece.wav';
+import { etatSonLocal } from './preferenceSon.js';
 
 export const FICHIERS_SONS = { bravo, encourage, clic, piece, caisse, fanfare, mascotte };
 
@@ -29,12 +31,23 @@ const silencieux = (promesse) => {
   promesse?.catch?.(ignorer);
 };
 
-export function creerServiceSon({ fichiers = FICHIERS_SONS, charger = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)) } = {}) {
+export function creerServiceSon({
+  fichiers = FICHIERS_SONS,
+  charger = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)),
+  autorise = () => true,
+} = {}) {
   let fenetre = null;
   let contexte = null;
   const bruts = new Map(); // nom → promesse du fichier (ArrayBuffer | null)
   const tampons = new Map(); // nom → AudioBuffer décodé
   let sonDuGeste = false; // un son a déjà été joué pendant le clic en cours (pas de « clic » en plus)
+  const sonAutorise = () => {
+    try {
+      return autorise() !== false;
+    } catch {
+      return false;
+    }
+  };
 
   // Préchargement : les fichiers sont téléchargés dès le démarrage (aucun son, aucun contexte audio).
   function precharger() {
@@ -91,10 +104,11 @@ export function creerServiceSon({ fichiers = FICHIERS_SONS, charger = (url) => f
     return true;
   }
 
-  // Joue le son `nom` ; rien avant le premier toucher, rien si le son n'est pas encore prêt. Renvoie true si joué.
+  // Joue le son `nom` ; rien avant le premier toucher, rien si le son n'est pas encore prêt ni si les sons
+  // sont coupés (parent ou enfant). Renvoie true si joué.
   function jouer(nom) {
     sonDuGeste = true;
-    if (!contexte) return false;
+    if (!contexte || !sonAutorise()) return false;
     const tampon = tampons.get(nom);
     if (!tampon) return false;
     try {
@@ -148,6 +162,6 @@ export function creerServiceSon({ fichiers = FICHIERS_SONS, charger = (url) => f
   return { demarrer, jouer, debloquer, estDebloque: () => contexte !== null, estPret: (nom) => tampons.has(nom) };
 }
 
-const service = creerServiceSon();
+const service = creerServiceSon({ autorise: () => etatSonLocal().actif });
 export const demarrerSons = (fenetre, doc) => service.demarrer(fenetre, doc);
 export const jouerSon = (nom) => service.jouer(nom);

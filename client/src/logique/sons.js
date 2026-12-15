@@ -28,3 +28,13 @@ export function sonReponse(exercice, correcte) {
   if (!correcte) return 'encourage';
   return estPaiement(exercice) ? 'caisse' : 'bravo';
 }
+
+// Bouton son (story #232) : le réglage du parent prime, puis le choix de l'enfant (mémorisé sur l'appareil).
+// - parent : sons autorisés (réglage « Sons » de l'espace parent, oui par défaut) ;
+// - enfant : son actif (oui par défaut au premier lancement).
+// Sons coupés par le parent : rien n'est joué et le bouton reste sur « son coupé », bloqué (cadenas) ;
+// le choix de l'enfant est gardé et s'applique de nouveau quand le parent remet les sons.
+export function etatSon({ parent = true, enfant = true } = {}) {
+  const bloque = parent === false;
+  return { actif: !bloque && enfant !== false, bloque };
+}

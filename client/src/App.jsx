@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import EspaceEnfant from './components/EspaceEnfant.jsx';
 import Accueil from './pages/Accueil.jsx';
 import Album from './pages/Album.jsx';
 import Boutique from './pages/Boutique.jsx';
@@ -25,14 +26,17 @@ export default function App() {
 
   return (
     <Routes>
-      <Route path="/" element={<Accueil />} />
-      <Route path="/operation/:id" element={<EspaceOperation />} />
-      <Route path="/operation/:id/boutique" element={<Boutique />} />
-      <Route path="/operation/:id/marche" element={<Marche />} />
-      <Route path="/operation/:id/panier" element={<Panier />} />
-      <Route path="/dizaines" element={<Dizaines />} />
-      <Route path="/progression" element={<Progression />} />
-      <Route path="/album" element={<Album />} />
+      {/* Espace enfant : mise en page commune (bouton son). */}
+      <Route element={<EspaceEnfant />}>
+        <Route path="/" element={<Accueil />} />
+        <Route path="/operation/:id" element={<EspaceOperation />} />
+        <Route path="/operation/:id/boutique" element={<Boutique />} />
+        <Route path="/operation/:id/marche" element={<Marche />} />
+        <Route path="/operation/:id/panier" element={<Panier />} />
+        <Route path="/dizaines" element={<Dizaines />} />
+        <Route path="/progression" element={<Progression />} />
+        <Route path="/album" element={<Album />} />
+      </Route>
       <Route path="/parent" element={<ModeParent />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

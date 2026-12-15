@@ -626,6 +626,20 @@ export const DESSINS = {
       <rect x="30" y="42" width="4" height="9" fill={CONTOUR} />
     </>
   ),
+  // Bouton son (story #232) : haut-parleur avec ondes / haut-parleur barré.
+  son: () => (
+    <>
+      <path d="M8 24 L20 24 L34 10 L34 54 L20 40 L8 40 Z" fill="#ffd166" {...trait} />
+      <path d="M42 24 Q48 32 42 40" fill="none" stroke="#118ab2" strokeWidth="5" strokeLinecap="round" />
+      <path d="M48 16 Q60 32 48 48" fill="none" stroke="#118ab2" strokeWidth="5" strokeLinecap="round" />
+    </>
+  ),
+  'son-coupe': () => (
+    <>
+      <path d="M8 24 L20 24 L34 10 L34 54 L20 40 L8 40 Z" fill="#c9bba8" {...trait} />
+      <path d="M42 22 L58 42 M58 22 L42 42" fill="none" stroke="#8d99ae" strokeWidth="6" strokeLinecap="round" />
+    </>
+  ),
   hibou: () => (
     <>
       <path d="M14 16 L20 6 L26 14 M38 14 L44 6 L50 16" fill="#8d5524" {...trait} />

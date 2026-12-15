@@ -3,7 +3,7 @@ import { profilDepuisCle } from '../../partage/profil.js';
 import { attributionValide, autocollantValide } from './album.js';
 import { LIMITES, creerLimiteurPartage } from './limiteur.js';
 import { niveauValide, notionValide, profilValide, serieValide } from './progression.js';
-import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides } from './reglages.js';
+import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides, sonsValide } from './reglages.js';
 
 // Crée l'application Express.
 // - `etatBase` renvoie true si MongoDB est joignable.
@@ -117,7 +117,7 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     }
   });
 
-  // Réglages du mode parent : opérations proposées à l'enfant.
+  // Réglages du mode parent : opérations proposées à l'enfant et sons autorisés.
   app.get('/api/profils/:profilId/reglages', async (req, res, next) => {
     const { profilId } = req.params;
     const depot = depotOu(res, profilId);
@@ -136,11 +136,13 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
     if (!operationsActivesValides(actives)) {
       return res.status(400).json({ erreur: 'Opérations actives invalides (au moins une opération connue, sans doublon)' });
     }
+    const sons = req.body?.sons;
+    if (!sonsValide(sons)) return res.status(400).json({ erreur: 'Réglage des sons invalide (vrai ou faux)' });
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
       if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      const reglages = await depot.enregistrerReglages(profilId, actives, empreinteCle(req.get(ENTETE_CLE_PARENT)));
+      const reglages = await depot.enregistrerReglages(profilId, actives, empreinteCle(req.get(ENTETE_CLE_PARENT)), sons);
       if (!reglages) return res.status(403).json({ erreur: 'Clé parent refusée pour ce profil' });
       res.json({ profilId, ...reglages });
     } catch (err) {

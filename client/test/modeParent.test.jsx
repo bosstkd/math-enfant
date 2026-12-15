@@ -99,7 +99,7 @@ describe('Consultation des progrès', () => {
     expect(within(dizaines).queryByRole('checkbox')).toBeNull();
     expect(dizaines.dataset.reglable).toBe('false');
     // Les 4 opérations gardent leur case ; les dizaines ne sont jamais envoyées dans les réglages.
-    expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+    expect(within(screen.getByRole('list', { name: 'Progrès par opération' })).getAllByRole('checkbox')).toHaveLength(4);
   });
 });
 
@@ -149,7 +149,7 @@ describe('Choix des opérations', () => {
     await resoudre(utilisateur);
     await utilisateur.click(within(screen.getByTestId('parent-addition')).getByRole('checkbox'));
     const appel = fetch.mock.calls.find(([url, o]) => /\/reglages$/.test(url) && o?.method === 'PUT');
-    expect(JSON.parse(appel[1].body)).toEqual({ operationsActives: ['soustraction', 'multiplication', 'division'] });
+    expect(JSON.parse(appel[1].body)).toEqual({ operationsActives: ['soustraction', 'multiplication', 'division'], sons: true });
   });
 });
 
