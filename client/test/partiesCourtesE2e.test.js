@@ -39,6 +39,8 @@ describe('Parties courtes des tests navigateur', () => {
     expect(clePartie('panier', 'partage')).toBe('panier-partage');
     expect(clePartie('grenouille', 'addition')).toBe('grenouille-addition');
     expect(clePartie('grenouille', 'soustraction')).toBe('grenouille-soustraction');
+    expect(clePartie('balance', 'addition')).toBe('balance-addition');
+    expect(clePartie('balance', 'soustraction')).toBe('balance-soustraction');
   });
 
   it.each([
@@ -53,6 +55,8 @@ describe('Parties courtes des tests navigateur', () => {
     ['panier', 'partage', 'division'],
     ['grenouille', 'addition', 'addition'],
     ['grenouille', 'soustraction', 'soustraction'],
+    ['balance', 'addition', 'addition'],
+    ['balance', 'soustraction', 'soustraction'],
   ])('%s %s : reprise au dernier calcul, acceptée par partieValide', (jeu, cible, operation) => {
     const partie = partieDernierCalcul(jeu, cible, 1, hasardGraine(3));
     const r = relue(partie, operation);

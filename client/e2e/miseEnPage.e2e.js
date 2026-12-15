@@ -272,6 +272,39 @@ for (const { nom, viewport } of ECRANS) {
       });
     }
 
+    for (const operation of ['addition', 'soustraction']) {
+      test(`la balance (${operation}) niveau 3 : plateaux de 20 objets au plus, boutons, indice et fin de série`, async ({ page }) => {
+        await page.addInitScript((op) => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ [op]: 3 })), operation);
+        const partie = partieDernierCalcul('balance', operation, 3);
+        const exercice = partie.serie[partie.index];
+        await injecterPartie(page, clePartie('balance', operation), partie);
+        await page.goto(`./operation/${operation}/balance`);
+        const balance = page.getByTestId('balance');
+        await expect(balance).toHaveAttribute('data-penche', operation === 'addition' ? 'gauche' : 'droite');
+        // Plateau de droite le plus chargé possible : 20 objets (addition), puis mise en page mesurée.
+        const plus = page.getByRole('button', { name: 'Ajouter un objet' });
+        const moins = page.getByRole('button', { name: 'Retirer un objet' });
+        if (operation === 'addition') while (await plus.isEnabled()) await plus.click();
+        await verifierMiseEnPage(page, `balance ${operation} (énoncé niv. 3)`);
+
+        // Vérifier sans équilibre : indice et illustration.
+        await page.getByRole('button', { name: 'Vérifier' }).click();
+        await expect(page.getByTestId('solution')).toHaveText(new RegExp(`\\? = ${exercice.fixe}$`));
+        await verifierMiseEnPage(page, `balance ${operation} (indice)`);
+        await page.getByRole('button', { name: 'Réessayer' }).click();
+
+        // Équilibre : le plateau de droite porte autant que le plateau fixe.
+        const nombre = page.getByTestId('nombre-droite');
+        while (Number(await nombre.textContent()) > exercice.fixe) await moins.click();
+        while (Number(await nombre.textContent()) < exercice.fixe) await plus.click();
+        await expect(balance).toHaveAttribute('data-penche', 'equilibre');
+        await page.getByRole('button', { name: 'Vérifier' }).click();
+        await verifierMiseEnPage(page, `balance ${operation} (bravo)`);
+        await page.getByRole('button', { name: 'Suivant' }).click();
+        await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+      });
+    }
+
     test('petite boutique multiplication niveau 3 : panier de 6 à 9 articles lisible', async ({ page }) => {
       await page.addInitScript(() => {
         localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ multiplication: 3 }));

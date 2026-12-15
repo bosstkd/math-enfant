@@ -8,6 +8,7 @@ import { proposeBoutique } from '../logique/boutique.js';
 import { jeuMarche, proposeMarche } from '../logique/marche.js';
 import { jeuPanier, proposePanier } from '../logique/panier.js';
 import { jeuGrenouille, proposeGrenouille } from '../logique/grenouille.js';
+import { jeuBalance, proposeBalance } from '../logique/balance.js';
 import { operationsActivesLocales } from '../services/reglages.js';
 import Dessin from '../components/Dessin.jsx';
 import { styleMonde } from '../data/mondes.js';
@@ -72,6 +73,14 @@ function Espace({ operation }) {
             <Dessin nom="grenouille" />
           </span>
           {jeuGrenouille(operation.id).titre}
+        </button>
+      )}
+      {proposeBalance(operation.id) && (
+        <button type="button" className="carte-jeu" onClick={() => naviguer(`/operation/${operation.id}/balance`)}>
+          <span className="carte-jeu__icone" aria-hidden="true">
+            <Dessin nom="balance" />
+          </span>
+          {jeuBalance(operation.id).titre}
         </button>
       )}
       <Exercice operation={operation} niveau={niveau} onFinSerie={finSerie} memoriser={`calcul-${operation.id}`} />

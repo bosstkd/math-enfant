@@ -528,6 +528,17 @@ export const DESSINS = {
       <circle cx="44" cy="36" r="5" fill="#fb8500" {...trait} />
     </>
   ),
+  // Jeu « La balance » : balance à deux plateaux (carte de l'espace, titre, consigne).
+  balance: () => (
+    <>
+      <path d="M26 58 L38 58 L35 18 L29 18 Z" fill="#8d6e63" {...trait} />
+      <rect x="6" y="14" width="52" height="5" rx="2" fill="#6d4c41" {...trait} />
+      <circle cx="32" cy="14" r="4" fill="#ffcc33" {...trait} />
+      <path d="M10 19 L4 34 M10 19 L16 34 M54 19 L48 34 M54 19 L60 34" fill="none" {...trait} />
+      <path d="M2 34 L18 34 Q10 44 2 34 Z" fill="#ffcc33" {...trait} />
+      <path d="M46 34 L62 34 Q54 44 46 34 Z" fill="#ffcc33" {...trait} />
+    </>
+  ),
   // Jeu « La grenouille qui saute » : la grenouille (carte de l'espace, ligne numérique, énoncé).
   grenouille: () => (
     <>

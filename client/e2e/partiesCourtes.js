@@ -10,6 +10,7 @@ import { genererSerie } from '../src/logique/generateur.js';
 import { genererSerieMarche, genererSerieMonnaie } from '../src/logique/marche.js';
 import { genererSeriePanier } from '../src/logique/panier.js';
 import { genererSerieGrenouille } from '../src/logique/grenouille.js';
+import { genererSerieBalance } from '../src/logique/balance.js';
 
 export const CLE_PARTIES = 'maths-en-jouant.parties';
 
@@ -30,7 +31,7 @@ export function partieAuCalcul(serie, niveau, index = serie.length - 1) {
   return { niveau, serie, index, premiers: Array.from({ length: index }, () => true), brouillon: null };
 }
 
-/** Série générée par `jeu` : `calcul`, `boutique`, `marche`, `monnaie`, `panier`, `grenouille` ou `dizaines` (avec `cible` = opération, étal ou mode). */
+/** Série générée par `jeu` : `calcul`, `boutique`, `marche`, `monnaie`, `panier`, `grenouille`, `balance` ou `dizaines` (avec `cible` = opération, étal ou mode). */
 export function serieDuJeu(jeu, cible, niveau = 1, aleatoire = Math.random) {
   if (jeu === 'calcul') return genererSerie(cible, niveau, aleatoire);
   if (jeu === 'boutique') return genererSerieBoutique(cible, niveau, aleatoire);
@@ -38,6 +39,7 @@ export function serieDuJeu(jeu, cible, niveau = 1, aleatoire = Math.random) {
   if (jeu === 'monnaie') return genererSerieMonnaie(cible, niveau, aleatoire);
   if (jeu === 'panier') return genererSeriePanier(cible === 'sachets' ? 'multiplication' : 'division', niveau, aleatoire);
   if (jeu === 'grenouille') return genererSerieGrenouille(cible, niveau, aleatoire);
+  if (jeu === 'balance') return genererSerieBalance(cible, niveau, aleatoire);
   if (jeu === 'dizaines') return genererSerieDizaines(cible, niveau, aleatoire);
   throw new Error(`Jeu inconnu : ${jeu}`);
 }

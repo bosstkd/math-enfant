@@ -146,6 +146,33 @@ const MODELES_GRENOUILLE = {
   }),
 };
 
+// La balance (`contexte: 'balance'`) : calcul à trou « depart + ? = fixe » / « depart − ? = fixe ».
+// `question` / `solution` propres (le trou), illustration existante (objets à compter) ; l'indice dit où aller
+// (de `depart` jusqu'à `fixe`), jamais combien en ajouter ou en retirer.
+const MODELES_BALANCE = {
+  addition: ({ depart, fixe, resultat }) => ({
+    phrase: `${depart} et encore ${resultat}, ça fait ${fixe} : la balance est en équilibre.`,
+    indice: `Compte de ${depart} jusqu’à ${fixe} !`,
+    question: `${depart} + ? = ${fixe}`,
+    solution: `${depart} + ${resultat} = ${fixe}`,
+    signe: '+',
+    groupes: [
+      { nombre: depart, enleves: 0 },
+      { nombre: resultat, enleves: 0 },
+    ],
+    groupesIndice: [{ nombre: depart, enleves: 0 }],
+  }),
+  soustraction: ({ depart, fixe, resultat }) => ({
+    phrase: `On en retire ${resultat} sur ${depart}, il en reste ${fixe} : la balance est en équilibre.`,
+    indice: `Retire jusqu’à en garder ${fixe} !`,
+    question: `${depart} − ? = ${fixe}`,
+    solution: `${depart} − ${resultat} = ${fixe}`,
+    signe: null,
+    groupes: [{ nombre: depart, enleves: resultat }],
+    groupesIndice: [{ nombre: depart, enleves: 0 }],
+  }),
+};
+
 // Représentation compacte des illustrations (lisible sur un téléphone de 360 px) :
 // - une dizaine d'objets est dessinée comme un seul « paquet de 10 » (objet + nombre) ;
 // - multiplication / division : au-delà de SEUIL_OBJETS objets, chaque groupe devient un seul paquet.
@@ -212,6 +239,7 @@ export function expliquer(exercice) {
     (exercice.contexte === 'marche' && MODELES_MARCHE[exercice.operation]) ||
     (exercice.contexte === 'panier' && MODELES_PANIER[exercice.operation]) ||
     (exercice.contexte === 'grenouille' && MODELES_GRENOUILLE[exercice.operation]) ||
+    (exercice.contexte === 'balance' && MODELES_BALANCE[exercice.operation]) ||
     MODELES[exercice.operation];
   if (!modele) throw new Error(`Opération inconnue : ${exercice.operation}`);
   const { a, b, resultat, operation } = exercice;
@@ -223,7 +251,9 @@ export function expliquer(exercice) {
   const monnaie = exercice.contexte === 'marche' && Boolean(MODELES_MARCHE[operation]);
   // Grenouille : la ligne numérique remplace aussi la scène de retenue.
   const grenouille = exercice.contexte === 'grenouille' && Boolean(MODELES_GRENOUILLE[operation]);
-  const retenue = monnaie || grenouille ? null : sceneRetenue({ ...exercice, termes });
+  // Balance : calcul à trou, la scène de retenue (qui calcule a ± b) n'a pas de sens.
+  const balance = exercice.contexte === 'balance' && Boolean(MODELES_BALANCE[operation]);
+  const retenue = monnaie || grenouille || balance ? null : sceneRetenue({ ...exercice, termes });
   return {
     ...base,
     ...(retenue && { ...MODELES_RETENUE[retenue.type](exercice), retenue }),
@@ -237,7 +267,7 @@ export function expliquer(exercice) {
     ...(exercice.contexte === 'panier' && MODELES_PANIER[operation] && { panier: true }),
     ...(grenouille && { grenouille: true }),
     objet: exercice.objet ?? OBJETS[operation],
-    question: `${termes.join(` ${symbole} `)} = ?`,
-    solution: `${termes.join(` ${symbole} `)} = ${resultat}`,
+    question: base.question ?? `${termes.join(` ${symbole} `)} = ?`,
+    solution: base.solution ?? `${termes.join(` ${symbole} `)} = ${resultat}`,
   };
 }

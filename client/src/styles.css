@@ -2444,3 +2444,139 @@ body {
 .correction-grenouille__scene {
   width: 100%;
 }
+
+/* Jeu « La balance » : deux plateaux d'au plus 20 objets (5 par rangée), fléau qui penche du côté le plus lourd,
+   gros boutons « − » / « + » et « Vérifier ». L'inclinaison est posée en style (transform) par le composant ;
+   transition courte, coupée en mouvement réduit (la balance change de position sans animation). */
+.balance-jeu__titre {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--espace-s);
+  font-size: var(--texte-grand);
+  color: var(--couleur-texte);
+}
+
+.balance-jeu__enonce {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-l);
+}
+
+.balance-jeu__consigne {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-s);
+  font-size: var(--texte-normal);
+  font-weight: bold;
+  color: var(--couleur-texte);
+}
+
+.balance-jeu__icone {
+  flex-shrink: 0;
+  font-size: var(--texte-tres-grand);
+}
+
+.balance-jeu__calcul {
+  margin: 0;
+  font-size: var(--texte-grand);
+  font-weight: bold;
+  color: var(--couleur-texte);
+}
+
+.balance {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: var(--espace-xl);
+}
+
+.balance__plateaux {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--espace-l);
+  align-items: end;
+}
+
+.balance__plateau {
+  min-height: 120px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: var(--espace-s);
+  border-bottom: 8px solid var(--couleur-texte);
+  border-radius: 0 0 var(--arrondi-xl) var(--arrondi-xl);
+  background: var(--couleur-surface);
+  box-shadow: 0 3px 0 var(--ombre-legere);
+  transition-property: transform;
+  transition-duration: 0.4s;
+  transition-timing-function: ease-out;
+}
+
+.balance__objets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  font-size: var(--texte-moyen);
+}
+
+.balance__objet {
+  display: flex;
+  justify-content: center;
+}
+
+.balance__objet--ajoute {
+  border-radius: var(--arrondi-s);
+  background: var(--couleur-accent-pale);
+}
+
+.balance__fleau {
+  width: 90%;
+  height: 12px;
+  margin-top: var(--espace-s);
+  border-radius: var(--arrondi-s);
+  background: var(--couleur-texte);
+  transition-property: transform;
+  transition-duration: 0.4s;
+  transition-timing-function: ease-out;
+}
+
+.balance__pied {
+  width: 24px;
+  height: 56px;
+  border-radius: 0 0 var(--arrondi-s) var(--arrondi-s);
+  background: var(--couleur-texte);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .balance * {
+    transition: none;
+  }
+}
+
+.balance-jeu__controles {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-xl);
+}
+
+.bouton-balance {
+  min-width: var(--touche-haute);
+  min-height: var(--touche-haute);
+}
+
+.balance-jeu__nombre {
+  min-width: var(--touche);
+  text-align: center;
+  font-size: var(--texte-grand);
+  font-weight: bold;
+  color: var(--couleur-texte);
+}

@@ -40,7 +40,7 @@ Un bouton rose **« 📒 Mon album »** ouvre l'album d'autocollants (voir plus 
 
 Si le parent a retiré certaines opérations, seuls les mondes des opérations choisies apparaissent sur la carte (au prochain affichage de la page d'accueil).
 
-**Le décor du monde** : dans l'espace d'une opération et dans ses jeux (petite boutique, marché, panier, grenouille), l'écran reprend le décor du monde — un liseré de sa couleur en haut et son paysage en bas de l'écran (vagues de l'île, collines de la forêt, montagnes, remparts du château).
+**Le décor du monde** : dans l'espace d'une opération et dans ses jeux (petite boutique, marché, panier, grenouille, balance), l'écran reprend le décor du monde — un liseré de sa couleur en haut et son paysage en bas de l'écran (vagues de l'île, collines de la forêt, montagnes, remparts du château).
 
 Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté. L'application est vérifiée automatiquement avec les moteurs des trois familles de navigateurs : celui de Safari (iPhone, iPad), celui de Chrome (Android) et Firefox. Ces vérifications se font sur ordinateur : un essai sur un vrai iPhone ou iPad reste conseillé.
 
@@ -136,6 +136,21 @@ Si l'appareil demande de **réduire les animations**, la grenouille ne vole pas 
 
 Une partie compte 5 sauts à deviner ; elle compte pour le **niveau** et la ligne **Addition** ou **Soustraction** de « Mes progrès » (pas de ligne à part pour la grenouille) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Aucun chronomètre, aucune limite d'essais, aucun classement.
 
+## La balance (addition et soustraction)
+
+Dans l'espace **Addition** et dans l'espace **Soustraction**, une carte « **La balance** » ouvre un jeu de calcul à trou avec une balance à deux plateaux. Chaque carte n'apparaît que si le parent a laissé l'opération proposée à l'enfant (sinon la page renvoie à l'accueil).
+
+1. Pilou dit « Mets la balance en équilibre ! ». Au-dessus de la balance, le calcul à trou : « 5 + ? = 8 » (addition) ou « 9 − ? = 4 » (soustraction).
+2. Le **plateau de gauche** porte un nombre fixe d'objets (8 pommes, ou 4 biscuits). Le **plateau de droite** commence avec 5 pommes (addition : il en manque) ou 9 biscuits (soustraction : il y en a trop).
+3. Avec les gros boutons **« + »** et **« − »**, l'enfant ajoute ou retire **un objet à la fois** sur le plateau de droite (le nombre posé est écrit entre les deux boutons ; les pommes ajoutées sont surlignées). La balance **penche du côté le plus lourd** et redevient droite quand les deux plateaux portent autant d'objets.
+4. L'enfant touche **« Vérifier »**. Balance en équilibre : Pilou félicite. Sinon, Pilou encourage et donne un indice (« Compte de 5 jusqu'à 8 ! ») avec les objets à compter, sans le résultat ; « Réessayer » retrouve la balance telle qu'il l'avait laissée, « Solution » écrit le calcul complet (« 5 + 3 = 8 »).
+
+Niveaux : au niveau 1, le plateau le plus chargé porte 2 à 10 objets ; au niveau 2, 6 à 15 ; au niveau 3, 11 à 20 (jamais plus de 20 objets sur un plateau).
+
+Si l'appareil demande de **réduire les animations**, la balance change d'inclinaison d'un coup, sans mouvement.
+
+Une partie compte 5 balances ; elle compte pour le **niveau** et la ligne **Addition** ou **Soustraction** de « Mes progrès » (pas de ligne à part pour la balance) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit, objets posés compris. Aucun chronomètre, aucune limite d'essais, aucun classement.
+
 ## Le jeu « Dizaines et unités »
 
 Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
@@ -152,7 +167,7 @@ Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de
 
 ## Pilou présente les jeux
 
-La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage), **La grenouille** ou le jeu **Dizaines et unités**, Pilou, l'air curieux, présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage), **La grenouille**, **La balance** ou le jeu **Dizaines et unités**, Pilou, l'air curieux, présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
 
 1. Touchez **« C'est parti ! »** pour fermer la présentation.
 2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.
