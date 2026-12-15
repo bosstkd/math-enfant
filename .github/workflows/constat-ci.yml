@@ -1,0 +1,27 @@
+name: Constat CI main
+
+# Après chaque run du workflow « CI » sur main (et à la demande) : constate sur GitHub Actions que les jobs
+# « tests » (./scripts/tests-conteneurs.sh) et « secrets » (scripts/gitleaks.sh) de ce commit sont au vert.
+# Rouge ici = CI de main rouge (ou job requis absent) ; constat écrit dans le résumé du run.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  constat-ci-main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Jobs tests et secrets de CI au vert sur main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA_ATTENDU: ${{ github.event.workflow_run.head_sha }}
+        run: bash scripts/constater-ci-main.sh "$GITHUB_REPOSITORY" main

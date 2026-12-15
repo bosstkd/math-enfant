@@ -5,16 +5,19 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ACCES_ROUTES, CLE_PARENT, OUVERT, routesDeclarees } from '../src/acces.js';
 import { creerApp } from '../src/app.js';
 import { creerDepotMemoire } from '../src/progression.js';
-import { ENTETE_CLE_PARENT } from '../src/reglages.js';
+import { profilDepuisCle } from '../../partage/profil.js';
+import { ENTETE_CLE_PARENT, empreinteCle } from '../src/reglages.js';
 
-const PROFIL = '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70';
 const cle = () => randomBytes(32).toString('hex');
+// Navigateur : clé aléatoire, profil dérivé de cette clé (services/progression.js du client).
+const CLE_NAVIGATEUR = cle();
+const PROFIL = profilDepuisCle(CLE_NAVIGATEUR);
 
 let serveur;
-async function demarrer(depot) {
+async function demarrer(depot, profil = PROFIL) {
   serveur = creerApp({ obtenirDepot: () => depot }).listen(0);
   await new Promise((r) => serveur.once('listening', r));
-  return `http://127.0.0.1:${serveur.address().port}/api/profils/${PROFIL}`;
+  return `http://127.0.0.1:${serveur.address().port}/api/profils/${profil}`;
 }
 afterEach(() => serveur?.close());
 
@@ -49,7 +52,7 @@ describe('Modèle d’accès déclaré', () => {
 describe('API album ouverte (comme la progression)', () => {
   it('lecture et ajout sans aucune authentification, même pour un profil protégé par une clé parent', async () => {
     const url = await demarrer(creerDepotMemoire());
-    const clePossedee = cle();
+    const clePossedee = CLE_NAVIGATEUR;
     expect((await put(`${url}/reglages`, { operationsActives: ['addition'] }, { [ENTETE_CLE_PARENT]: clePossedee })).status).toBe(200);
 
     // Sans en-tête : accepté.
@@ -85,7 +88,7 @@ describe('Clé du profil : progression et réglages protégés', () => {
   it('la première requête du navigateur protège le profil : un tiers qui connaît l’UUID ne lit ni n’envoie rien (403)', async () => {
     const depot = creerDepotMemoire();
     const url = await demarrer(depot);
-    const proprietaire = cle();
+    const proprietaire = CLE_NAVIGATEUR;
     // première requête du navigateur (lecture des réglages à l'accueil) : le profil lui est attribué
     expect((await lire(`${url}/reglages`, proprietaire)).status).toBe(200);
     expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: proprietaire })).status).toBe(200);
@@ -103,13 +106,36 @@ describe('Clé du profil : progression et réglages protégés', () => {
     expect(lu.niveaux.addition).toBe(2);
   });
 
-  it('profil déjà approprié par un tiers : le navigateur reçoit 403 avant d’avoir envoyé la moindre donnée', async () => {
+  it('un tiers qui connaît l’UUID avant la toute première requête ne peut pas s’approprier le profil', async () => {
     const depot = creerDepotMemoire();
     const url = await demarrer(depot);
-    expect((await lire(`${url}/progression`, cle())).status).toBe(200); // tiers en premier
-    const reponse = await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: cle() });
-    expect(reponse.status).toBe(403);
+    // Le tiers arrive le premier, avec sa propre clé : l'identifiant n'est pas dérivé de sa clé → refus.
+    const tiers = cle();
+    expect((await lire(`${url}/progression`, tiers)).status).toBe(403);
+    expect((await lire(`${url}/reglages`, tiers)).status).toBe(403);
+    expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: tiers })).status).toBe(403);
     expect((await depot.lire(PROFIL)).totaux.addition).toEqual({ bonnes: 0, exercices: 0 });
+    // Le navigateur garde son UUID d'origine : sa clé réserve le profil, le tiers reste refusé.
+    expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: CLE_NAVIGATEUR })).status).toBe(200);
+    expect((await lire(`${url}/progression`, tiers)).status).toBe(403);
+    expect((await depot.lire(PROFIL)).totaux.addition).toEqual({ bonnes: 5, exercices: 5 });
+  });
+
+  it('identifiant non dérivé d’une clé (ancien profil jamais envoyé) : personne ne peut le réserver', async () => {
+    const ancien = randomUUID();
+    const url = await demarrer(creerDepotMemoire(), ancien);
+    expect((await lire(`${url}/reglages`, cle())).status).toBe(403);
+    expect((await lire(`${url}/reglages`, CLE_NAVIGATEUR)).status).toBe(403);
+  });
+
+  it('ancien profil déjà réservé (avant la dérivation) : sa clé reste acceptée, toute autre refusée', async () => {
+    const depot = creerDepotMemoire();
+    const ancien = randomUUID();
+    const sienne = cle();
+    await depot.verifierCle(ancien, empreinteCle(sienne), true);
+    const url = await demarrer(depot, ancien);
+    expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: sienne })).status).toBe(200);
+    expect((await lire(`${url}/progression`, cle())).status).toBe(403);
   });
 
   it('l’album ne renvoie que des données de jeu : identifiant anonyme et nombre d’exemplaires par autocollant', async () => {

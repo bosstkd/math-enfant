@@ -77,17 +77,42 @@ export function fichiersEspaceEnfant(sources = lireSources()) {
   return [...classerFichiers(sources)].filter(([, c]) => c === 'enfant').map(([f]) => join(src, f));
 }
 
+// Attributs DOM/SVG standard (et clés de style) dont la valeur n'est jamais affichée : classes, rôles, identifiants,
+// attributs de test, tracés et styles SVG ; comparaisons (`=== 'string'`, `case 'x':`). Les props propres aux
+// composants (ex. `nom="une unité"`, affiché) restent relues.
+const ATTRIBUTS_TECHNIQUES =
+  /(?:\b(?:className|role|type|key|id|htmlFor|focusable|d|points|transform|viewBox|fill|stroke|strokeLinecap|strokeLinejoin|fontWeight|textAnchor|dominantBaseline|xmlns)|\bdata-[\w-]+|\baria-(?:hidden|pressed|live|current|checked))\s*[:=]\s*\{?\s*$/;
+const COMPARAISON = /(?:===|!==|\bcase|getElementById\()\s*$/;
+// Forme technique : identifiant (camelCase, snake_case, clé pointée, `enfant-1`), chemin, tracé ou transformation SVG.
+// Un mot composé (« porte-monnaie ») peut être affiché : seul le contexte (className…) le dit technique.
+const IDENTIFIANT =
+  /^(?:[a-z]+[A-Z][A-Za-z0-9]*|[A-Za-z0-9-]*[A-Za-z0-9](?:[_./:][A-Za-z0-9:-]+)+|[a-z]+(?:-[a-z]+)*-\d+|\.{0,2}\/[\w/:.-]*|(?=[^\n]*\d)[MLQCAZHVS][\dMLQCAZHVSmlqcazhvs\s.,-]*|(?:rotate|translate|scale)\([^)]*\))$/;
+
+// Vrai si la chaîne est technique (jamais montrée à l'enfant) d'après son contexte ou sa forme.
+export function estTechnique(texte, avant = '') {
+  return ATTRIBUTS_TECHNIQUES.test(avant) || COMPARAISON.test(avant) || IDENTIFIANT.test(texte.trim());
+}
+
 // Chaînes littérales ('…', "…", `…`) et textes JSX (>texte<), commentaires retirés.
-export function textesDuSource(code) {
+// `techniques: false` écarte les chaînes techniques (estTechnique) : sert au vocabulaire fermé ; la recherche de
+// mots négatifs, elle, relit toutes les chaînes.
+export function textesDuSource(code, { techniques = true } = {}) {
   const sansCommentaires = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
   const lignes = sansCommentaires.split('\n').filter((l) => !/^\s*(import|export \* from)\b/.test(l)).join('\n');
   const textes = [];
   for (const m of lignes.matchAll(/'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g)) {
-    textes.push((m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, ' '));
+    const texte = (m[1] ?? m[2] ?? m[3]).replace(/\$\{[^}]*\}/g, ' ');
+    if (techniques || !estTechnique(texte, lignes.slice(Math.max(0, m.index - 80), m.index))) textes.push(texte);
   }
-  for (const m of lignes.matchAll(/>([^<>{}]*\p{L}[^<>{}]*)</gu)) textes.push(m[1]);
-  // Texte JSX seul sur sa ligne (entre une balise ouvrante et une balise fermante).
-  for (const m of lignes.matchAll(/>\s*\n\s*([\p{L}][^<>{}=;]*)\n\s*</gu)) textes.push(m[1]);
+  // Texte JSX (>texte<). Pour le vocabulaire : `>` d'une balise (pas `=>`, `->`, `>=`) suivi d'un `<` ouvrant une
+  // balise, code (&&, ===, ;) écarté ; pour les mots négatifs : tout passage entre `>` et `<`.
+  const entreChevrons = techniques ? />([^<>{}]*\p{L}[^<>{}]*)</gu : /(?<![=-])>(?!=)([^<>{}]*\p{L}[^<>{}]*)<(?=[/\p{L}])/gu;
+  const jsx = [
+    ...lignes.matchAll(entreChevrons),
+    // Texte JSX seul sur sa ligne (entre une balise ouvrante et une balise fermante).
+    ...lignes.matchAll(/>\s*\n\s*([\p{L}][^<>{}=;]*)\n\s*</gu),
+  ].map((m) => m[1]);
+  textes.push(...(techniques ? jsx : jsx.filter((t) => !/&&|\|\||[=;]/.test(t))));
   return textes.map((t) => t.trim()).filter((t) => /\p{L}/u.test(t));
 }
 
@@ -99,7 +124,7 @@ export function motsDuTexte(texte) {
 function vocabulaireEspaceEnfant() {
   const mots = new Map();
   for (const f of fichiersEspaceEnfant()) {
-    for (const t of textesDuSource(readFileSync(f, 'utf8'))) {
+    for (const t of textesDuSource(readFileSync(f, 'utf8'), { techniques: false })) {
       for (const m of motsDuTexte(t)) if (!mots.has(m)) mots.set(m, `${relative(src, f)} : « ${t} »`);
     }
   }
@@ -225,6 +250,50 @@ describe('Vocabulaire relu de l’espace enfant (liste fermée)', () => {
     const relus = new Set(MOTS_RELUS);
     const nouveaux = [...vocabulaireEspaceEnfant()].filter(([mot]) => !relus.has(mot)).map(([mot, ou]) => `${mot} (${ou})`);
     expect(nouveaux, 'Mot nouveau : relire puis l’ajouter à MOTS_RELUS (test/vocabulaireEnfant.js), ou à FAMILLES_NEGATIVES s’il décourage').toEqual([]);
+  });
+
+  it('chaque mot relu apparaît encore dans un texte affiché (ni mot périmé, ni identifiant technique)', () => {
+    const vus = vocabulaireEspaceEnfant();
+    const perimes = MOTS_RELUS.filter((m) => !vus.has(m));
+    expect(perimes, 'Mot absent de tout texte de l’espace enfant : le retirer de MOTS_RELUS (test/vocabulaireEnfant.js)').toEqual([]);
+  });
+
+  it('chaînes techniques écartées du vocabulaire, textes affichés (même dans une prop de composant) relus', () => {
+    for (const [texte, avant] of [
+      ['bouton-reponse bouton', '<button className='],
+      ['group', '<div role='],
+      ['autocollant-gagne', 'data-testid='],
+      ['true', 'aria-hidden='],
+      ['round', 'strokeLinecap: '],
+      ['string', "typeof x === "],
+      ['regroupement', 'case '],
+      ['root', 'document.getElementById('],
+      ['setSolutionVue', ''],
+      ['maths-en-jouant.album', ''],
+      ['/operation/:id/boutique', ''],
+      ['../logique/dizaines.js', ''],
+      ['enfant-3', ''],
+      ['M12 30 Q14 10 32 10 Z', ''],
+      ['rotate(30 16 50)', 'transform={rieur ? '],
+    ]) {
+      expect(estTechnique(texte, avant), texte).toBe(true);
+    }
+    for (const [texte, avant] of [
+      ['une unité', '<Compteur nom='],
+      ['Porte-monnaie', 'aria-label='],
+      ['Va', ''],
+      ['La', ''],
+      ['porte-monnaie', ''],
+      ['Mes progrès', '<button>'],
+      ['C’est parti !', 'const MESSAGE = '],
+      ['Valider', '<button className="bouton-valider">'],
+    ]) {
+      expect(estTechnique(texte, avant), texte).toBe(false);
+    }
+    const code = `<p className="titre-app" role="status" aria-label="Porte-monnaie">Bravo</p>;\nif (x === 'string' && n >= 0 && k < 3) f();`;
+    expect(textesDuSource(code, { techniques: false })).toEqual(['Porte-monnaie', 'Bravo']);
+    // la recherche de mots négatifs relit tout, chaînes techniques comprises
+    expect(textesDuSource(code)).toEqual(expect.arrayContaining(['titre-app', 'status', 'string', 'Bravo']));
   });
 
   it('aucun mot relu n’est décourageant', () => {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { avecAuthentification, configurationMongo, uriMongo } from '../src/configuration.js';
+import { avecAuthentification, configurationMongo, motDePasseMongo, uriMongo } from '../src/configuration.js';
 
 const BASE = 'mongodb://mongo:27017/maths-en-jouant';
 // URI attendue avec identifiants (assemblée pour ne pas ressembler à un secret en dur).
@@ -57,7 +57,7 @@ describe('configurationMongo', () => {
   });
 });
 
-describe('Authentification MongoDB : désactivée par défaut, exigible en production', () => {
+describe('Authentification MongoDB : active par défaut sous Compose, exigée par MONGO_AUTH_OBLIGATOIRE', () => {
   const identifiants = { MONGO_INITDB_ROOT_USERNAME: 'a', MONGO_INITDB_ROOT_PASSWORD: 'b' };
 
   it('MONGO_AUTH_OBLIGATOIRE=1 : refus sans identifiants, accepté avec ; sans effet par défaut ou sans base', () => {
@@ -77,14 +77,31 @@ describe('Authentification MongoDB : désactivée par défaut, exigible en produ
     });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('MONGO_AUTH_OBLIGATOIRE=1');
-    expect(r.stderr).toContain('activer-auth-mongo.sh');
+    expect(r.stderr).toContain('MONGO_INITDB_ROOT_PASSWORD_FILE');
   });
 
-  it('Compose transmet MONGO_AUTH_OBLIGATOIRE (défaut 0) au service api', () => {
+  it('mot de passe lu dans MONGO_INITDB_ROOT_PASSWORD_FILE (Compose : généré dans secrets-mongo)', () => {
+    const fichiers = { '/secrets/mongo-motdepasse': 'genere123\n' };
+    const lireFichier = (c) => {
+      if (!(c in fichiers)) throw new Error('ENOENT');
+      return fichiers[c];
+    };
+    const env = { MONGODB_URI: BASE, MONGO_INITDB_ROOT_USERNAME: 'maths-en-jouant', MONGO_AUTH_OBLIGATOIRE: '1' };
+    const avecFichier = configurationMongo({ ...env, MONGO_INITDB_ROOT_PASSWORD_FILE: '/secrets/mongo-motdepasse' }, lireFichier);
+    expect(avecFichier).toMatchObject({ authentification: true, refus: false, partiel: false });
+    expect(avecFichier.uri).toBe(uriMongo(BASE, 'maths-en-jouant', 'genere123'));
+    // la variable directe prime sur le fichier
+    expect(motDePasseMongo({ MONGO_INITDB_ROOT_PASSWORD: 'direct', MONGO_INITDB_ROOT_PASSWORD_FILE: '/secrets/mongo-motdepasse' }, lireFichier)).toBe('direct');
+    // fichier absent : pas d'authentification → refus en production
+    const absent = configurationMongo({ ...env, MONGO_INITDB_ROOT_PASSWORD_FILE: '/secrets/absent' }, lireFichier);
+    expect(absent).toMatchObject({ authentification: false, refus: true, partiel: true });
+  });
+
+  it('Compose active l’authentification par défaut : MONGO_AUTH_OBLIGATOIRE (défaut 1) transmis au service api', () => {
     for (const fichier of ['docker-compose.yml', 'docker-compose.devpilot.yml']) {
       const contenu = readFileSync(new URL(`../../${fichier}`, import.meta.url), 'utf8');
       const api = contenu.split(/^  (?=\w+:$)/m).find((b) => b.startsWith('api:'));
-      expect(api, fichier).toMatch(/^\s+MONGO_AUTH_OBLIGATOIRE: \$\{MONGO_AUTH_OBLIGATOIRE:-0\}$/m);
+      expect(api, fichier).toMatch(/^\s+MONGO_AUTH_OBLIGATOIRE: \$\{MONGO_AUTH_OBLIGATOIRE:-1\}$/m);
     }
   });
 });

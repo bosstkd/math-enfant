@@ -10,6 +10,9 @@ import { niveauValide } from './progression.js';
 
 export const ID_DIZAINES = 'dizaines';
 export const MODES_DIZAINES = ['composer', 'lire', 'decomposer'];
+
+// Mode retenu (dernier mode touché, relu au retour) : un des MODES_DIZAINES, sinon le premier (« Composer »).
+export const modeDizainesValide = (valeur) => (MODES_DIZAINES.includes(valeur) ? valeur : MODES_DIZAINES[0]);
 export const MAX_PAR_SORTE = 9; // le plateau contient au plus 9 barres et 9 cubes
 
 // Nombres proposés selon le niveau (#168) : 10–50 au niveau 1, 10–99 ensuite.

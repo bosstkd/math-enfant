@@ -1,5 +1,6 @@
-// Partie en cours d'un jeu (ex. petite boutique) : retrouvée telle quelle si l'enfant quitte puis revient,
-// pour que la série de 5 achats soit terminée et enregistrée comme les autres (pas d'enregistrement par réponse).
+// Partie en cours (séries de calcul `calcul-<op>`, petite boutique `boutique-<op>`, marché `marche-<étal>` ou `monnaie-<étal>`, panier `panier-sachets` ou `panier-partage`, dizaines `dizaines-<mode>`) :
+// retrouvée telle quelle si l'enfant quitte puis revient, pour que la série de 5 soit terminée et enregistrée
+// comme les autres (pas d'enregistrement par réponse).
 // Pur : la lecture / écriture locale est dans services/parties.js.
 
 // Partie relue : `{ niveau, serie, index, premiers, brouillon }` jouée à `niveau` sur l'opération `operation`,

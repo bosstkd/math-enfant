@@ -2,6 +2,15 @@
 
 Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'application.
 
+## Lancer l'application sur l'ordinateur (équipe)
+
+1. Ouvrez un terminal WSL dans le dossier de l'application.
+2. Tapez `./demarrer-app.sh` puis Entrée.
+3. Le script vérifie l'ordinateur et affiche chaque contrôle en français. S'il s'arrête, lisez le message : il dit quoi faire (par exemple changer `APP_PORT` dans le fichier `.env` si le port est déjà pris). Il n'efface jamais vos données.
+4. Quand il affiche « Application prête : http://localhost:8080/ (port 8080) », ouvrez cette adresse dans le navigateur de Windows (Edge, Chrome ou Firefox) : WSL2 la relaie sans réglage.
+5. Le port 8080 est déjà pris ? Écrivez par exemple `APP_PORT=8081` à la fin du fichier `.env`, relancez `./demarrer-app.sh`, puis ouvrez `http://localhost:8081`.
+6. Pour que l'application revienne seule après un redémarrage de l'ordinateur, Docker doit redémarrer avec WSL (Docker Desktop lancé à l'ouverture de session, ou systemd activé dans WSL). La marche à suivre et chaque message possible du script sont expliqués dans la section « Lancer l'application » du `README.md` à la racine du projet.
+
 ## Ouvrir l'application
 
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
@@ -29,7 +38,7 @@ Un bouton rose **« 📒 Mon album »** ouvre l'album d'autocollants (voir plus 
 
 Si le parent a retiré certaines opérations, seules les opérations choisies apparaissent sur la page d'accueil.
 
-Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté. L'application est vérifiée dans les trois familles de navigateurs : Safari (iPhone, iPad), Chrome (Android) et Firefox.
+Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté. L'application est vérifiée automatiquement avec les moteurs des trois familles de navigateurs : celui de Safari (iPhone, iPad), celui de Chrome (Android) et Firefox. Ces vérifications se font sur ordinateur : un essai sur un vrai iPhone ou iPad reste conseillé.
 
 ## Choisir une opération
 
@@ -43,6 +52,7 @@ Les boutons sont grands pour être faciles à toucher avec le doigt, même sur u
 3. Touchez le bouton de votre choix : Pilou réagit aussitôt (voir ci-dessous).
 4. Une rangée de **cinq petits ronds** montre où l'on en est dans la série : un rond se colore à chaque calcul fait.
 5. Après le cinquième calcul, Pilou fait le bilan de la série (voir « Les niveaux » ci-dessous) et propose une nouvelle série de 5 calculs.
+6. Une série quittée avant la fin (bouton « Accueil », page fermée ou rechargée) est gardée sur l'appareil : en revenant dans la même opération, l'enfant la reprend au même calcul ; elle compte une fois terminée. Si le niveau a changé entre-temps, une nouvelle série commence.
 
 ## La petite boutique
 
@@ -53,30 +63,76 @@ Dans chacun des quatre espaces (**Addition**, **Soustraction**, **Multiplication
 3. **Addition** — Pilou dit « Compose le total ! » : 2 ou 3 articles sont dans le panier ; l'enfant pose sur le plateau des pièces (1 €, 2 €) et des billets (5 €, 10 €, 20 €, 50 €) pour faire le prix total.
 4. **Soustraction** — Pilou dit « Rends la monnaie ! » : un article et la somme donnée (« Tu donnes 20 € ») s'affichent ; l'enfant pose la monnaie à rendre. La somme donnée est toujours plus grande que le prix.
 5. **Multiplication** — Pilou dit « Compose le total ! » : le panier contient plusieurs fois le même article (par exemple 4 × 📒 Cahier 5 €) ; l'enfant compose le prix total avec les pièces et billets. En cas d'aide, Pilou explique l'addition répétée (« 5 + 5 + 5 + 5 = 20 € »).
-6. **Division** — Pilou dit « Partage en parts égales ! » : des articles (au niveau 1) ou de l'argent pour jouer sont à partager entre 2 à 5 enfants dessinés. L'enfant touche une part (elle se soulève), puis touche un enfant pour la lui donner ; toucher à nouveau la part la repose. Pour corriger son partage à tout moment, il touche les parts reçues par un enfant (« Reprendre une part ») : une part retourne dans le tas. Quand il a fini (ou dès qu'il le souhaite), il choisit parmi 3 réponses « Chacun reçoit ? ». Le partage tombe toujours juste : il n'y a jamais de reste. En cas d'aide, Pilou montre les parts égales (« On partage 12 € entre 3 enfants : 4 € chacun. »).
+6. **Division** — Pilou dit « Partage en parts égales ! » : des articles (au niveau 1) ou de l'argent pour jouer sont à partager entre 2 à 5 enfants dessinés. L'enfant touche une part (elle se soulève), puis touche un enfant pour la lui donner ; toucher à nouveau la part la repose. Pour corriger son partage à tout moment, il touche les parts reçues par un enfant (« Reprendre une part ») : une part retourne dans le tas. Si un enfant a reçu des parts de valeurs différentes (par exemple des billets de 5 € et des pièces de 2 €), elles sont rangées par valeur et l'enfant touche celle qu'il veut reprendre. Quand il a fini (ou dès qu'il le souhaite), il choisit parmi 3 réponses « Chacun reçoit ? ». Le partage tombe toujours juste : il n'y a jamais de reste. En cas d'aide, Pilou montre les parts égales (« On partage 12 € entre 3 enfants : 4 € chacun. »).
 7. Toucher une pièce ou un billet de la réserve le pose sur le plateau ; toucher une pièce posée la retire. Le total du plateau n'est pas affiché : c'est à l'enfant de compter.
 8. Le gros bouton **Valider** (ou la réponse choisie, pour le partage) vérifie la réponse : Pilou encourage et explique le calcul, exactement comme pour les autres calculs (indice, « Réessayer », « Solution », « Suivant »). Avec « Réessayer », l'argent posé (ou le partage commencé) est retrouvé tel quel : il suffit de le corriger.
 9. Une partie compte 5 achats ou partages. Le bilan compte pour le **niveau** et le tableau **Mes progrès** de l'opération, comme une série de calculs. Une partie quittée avant la fin est gardée sur l'appareil : en revenant dans la boutique de la même opération, l'enfant la reprend là où il l'avait laissée (même achat, même argent posé) ; elle compte une fois terminée. Si le niveau a changé entre-temps, une nouvelle partie commence.
 
 Au niveau 1, tous les montants (prix, totaux, sommes données, sommes ou articles à partager) restent inférieurs ou égaux à 20 ; aux niveaux 2 et 3, ils vont jusqu'à 100 € (addition : 2 articles au niveau 2, 3 au niveau 3 ; multiplication : 2 à 5 articles identiques aux niveaux 1 et 2, 6 à 9 au niveau 3 ; division : 21 à 50 € au niveau 2, 51 à 100 € au niveau 3, en pièces ou billets de même valeur, 20 parts au plus). Le bouton en haut ramène à l'espace de l'opération.
 
+## Le marché (addition)
+
+Dans l'espace **Addition**, une carte « Le marché » ouvre un jeu de courses. Elle n'apparaît que si le parent a laissé l'addition proposée à l'enfant (sinon la page renvoie à l'accueil).
+
+1. Le bandeau « **Argent pour jouer** » reste affiché pendant tout le jeu : l'argent est pour de faux, il n'y a ni achat réel, ni publicité, ni lien vers un autre site.
+2. Pilou dit « Choisis un étal ! » : trois gros boutons proposent **Fruits et légumes**, **Boulangerie** et **Jouets**. Chaque étal a ses objets dessinés avec leur prix (par exemple Carotte 2 €, Baguette 2 €, Robot 20 €). Le bouton de l'étal choisi, en haut du jeu, permet d'en changer.
+3. Pilou dit « Paie le panier ! » : 2 ou 3 objets de l'étal sont dans le panier, chacun avec son prix.
+4. L'enfant touche les pièces (1 €, 2 €) et les billets (5 €, 10 €, 20 €, 50 €) pour les poser sur le plateau ; toucher une pièce ou un billet posé le retire. Sous le plateau, « **Tu donnes … €** » affiche en permanence le montant posé. Aucun glisser-déposer : tout se fait en touchant.
+5. **Valider** : si le montant posé est égal au total du panier, Pilou félicite. Sinon, Pilou encourage et montre l'addition des prix avec les objets dessinés (« 2 € + 4 € + 5 € = ? ») et un indice ; « Réessayer » retrouve l'argent posé pour le corriger, « Solution » affiche le total (« = 11 € »).
+6. Une partie compte 5 paniers. Elle compte pour le **niveau** de l'addition et pour la ligne **Addition** de « Mes progrès » (pas de ligne à part pour le marché). Une partie terminée donne un **autocollant** pour l'album. Une partie quittée est reprise au même panier en revenant dans le même étal.
+
+Au niveau 1, le total du panier est d'au plus 20 € ; aux niveaux 2 et 3, il va de 21 à 100 € (2 objets au niveau 2, 3 au niveau 3). Aucun chronomètre, aucun score affiché.
+
+## Rendre la monnaie (soustraction)
+
+Dans l'espace **Soustraction**, une carte « Rendre la monnaie » ouvre le même marché, mais c'est l'enfant qui tient l'étal. Elle n'apparaît que si le parent a laissé la soustraction proposée à l'enfant (sinon la page renvoie à l'accueil).
+
+1. Le bandeau « **Argent pour jouer** » reste affiché, comme au marché.
+2. Pilou dit « Choisis un étal ! » : **Fruits et légumes**, **Boulangerie** ou **Jouets** (mêmes objets et mêmes prix qu'au marché).
+3. Pilou dit « Rends la monnaie ! » : un client (un enfant dessiné) achète 1 à 3 objets. L'écran montre chaque objet avec son prix, le **prix** total de l'achat et le **billet** donné par le client (5 €, 10 €, 20 € ou 50 €, toujours plus que le prix).
+4. L'enfant touche les pièces et billets du porte-monnaie pour composer la monnaie sur le plateau ; toucher l'argent posé le retire. « **Tu rends … €** » affiche en permanence la somme posée.
+5. **Valider** : toute combinaison est juste si sa somme est égale au billet moins le prix (par exemple pour 7 € : 5 € + 2 €, ou 2 € + 2 € + 2 € + 1 €). Sinon, Pilou encourage et montre le billet, moins les objets achetés et leur prix, égale « ? », avec un indice (« Pars de 13 € et compte jusqu'à 20 € ! ») ; « Réessayer » retrouve l'argent posé, « Solution » montre la monnaie attendue et un exemple de pièces et billets justes.
+6. Une partie compte 5 clients. Elle compte pour le **niveau** de la soustraction et pour la ligne **Soustraction** de « Mes progrès ». Une partie terminée donne un **autocollant**. Une partie quittée est reprise au même client en revenant dans le même étal.
+
+Au niveau 1, le billet est de 5, 10 ou 20 € (1 ou 2 objets) ; aux niveaux 2 et 3, il va jusqu'à 50 € (montants jusqu'à 100 €, 1 à 3 objets). Aucun chronomètre, aucune pénalité.
+
+## Le panier (multiplication et division)
+
+Dans l'espace **Multiplication** et dans l'espace **Division**, une carte « **Le panier** » ouvre un jeu d'objets à manipuler au toucher (pommes, fraises, bonbons, biscuits, étoiles, billes, carottes, bananes, croissants, poires). Chaque carte n'apparaît que si le parent a laissé l'opération proposée à l'enfant (sinon la page renvoie à l'accueil) ; désactiver la multiplication masque les sachets sans toucher au partage, et inversement.
+
+**Sachets (multiplication)** :
+
+1. Pilou dit « Remplis des sachets pareils ! ». L'écran indique combien d'objets mettre dans chaque sachet (par exemple « 4 [pomme] dans chaque sachet »), montre la réserve d'objets et les sachets vides.
+2. L'enfant touche des objets de la réserve (ils se soulèvent ; toucher à nouveau un objet le repose), puis touche un **sachet** : les objets pris y tombent. Toucher les objets d'un sachet en reprend un, qui retourne dans la réserve.
+3. Il choisit ensuite « **Combien en tout ?** » parmi 3 gros boutons. La réponse est juste si tous les sachets contiennent le nombre demandé (sachets identiques) et si le total choisi est le bon.
+
+**Partage (division)** :
+
+1. Pilou dit « Partage pour que chacun en ait autant ! ». Des objets et 2 à 5 enfants dessinés s'affichent.
+2. L'enfant touche des objets puis un **enfant** pour les lui donner ; toucher les objets reçus par un enfant en reprend un.
+3. Il choisit « **Chacun reçoit ?** ». La réponse est juste si tout a été donné, chacun en ayant autant, et si le nombre choisi est le bon. Le partage tombe toujours juste (jamais de reste).
+
+**Correction** : si la réponse est à revoir, Pilou encourage et montre les sachets remplis avec l'addition « 4 + 4 + 4 = ? » (sachets), ou le tas d'objets à partager et les enfants « 12 ÷ 3 = ? » (partage), avec un indice. « Réessayer » retrouve les objets là où l'enfant les avait mis ; « Solution » montre les sachets remplis ou chaque enfant avec sa part, et le calcul écrit complet.
+
+Une partie compte 5 situations ; elle compte pour le **niveau** et la ligne **Multiplication** ou **Division** de « Mes progrès » (pas de ligne à part pour le panier) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Au niveau 1 : 2 ou 3 sachets de 1 à 5 objets, 2 ou 3 enfants recevant 1 à 5 objets ; niveau 2 : jusqu'à 4 sachets de 2 à 7 objets, 2 à 4 enfants ; niveau 3 : sachets de 6 à 10 objets, enfants recevant 6 à 10 objets (toute la table), avec 3 à 5 sachets ou enfants, moins quand chacun en reçoit beaucoup, pour ne jamais dépasser 40 objets à déplacer. Aucun chronomètre, aucune pénalité.
+
 ## Le jeu « Dizaines et unités »
 
 Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
 
 1. Sur la page d'accueil, touchez la carte **« 🧱 Dizaines et unités »**. Si le parent a retiré à la fois l'addition et la soustraction, la carte n'apparaît pas.
-2. Trois gros boutons choisissent le mode de jeu (le mode choisi est coloré) :
+2. Trois gros boutons choisissent le mode de jeu (le mode choisi est coloré ; au retour, le jeu s'ouvre sur le dernier mode choisi) :
    - **Composer** — Pilou dit « Construis ce nombre ! » : un nombre s'affiche en grand. Touchez « Barre » ou « Cube » dans la réserve pour les poser sur le plateau ; touchez une barre ou un cube posé pour le retirer. Le plateau contient au plus 9 barres et 9 cubes (le bouton de la réserve devient pâle une fois la limite atteinte). Le nombre construit n'est pas affiché : c'est à l'enfant de compter. Touchez **Valider**.
    - **Lire** — Pilou dit « Quel est ce nombre ? » : des barres et des cubes s'affichent ; touchez le bon nombre parmi 3 gros boutons.
    - **Décomposer** — Pilou dit « Combien de dizaines et d'unités ? » : un nombre s'affiche ; avec les boutons **−** et **+**, indiquez le nombre de dizaines puis le nombre d'unités (de 0 à 9), puis touchez **Valider**.
 3. Après chaque réponse, Pilou encourage. Si la réponse est juste, le bon assemblage de barres et de cubes s'affiche avec le calcul (« 47 = 4 dizaines + 7 unités »). Sinon, un indice est donné d'abord (par exemple « Une barre vaut 10, un cube vaut 1 : regarde chaque chiffre ! »), avec « Réessayer » ou « Solution » ; la solution montre le bon assemblage.
-4. Une série compte 5 nombres. Changer de mode commence une nouvelle série.
+4. Une série compte 5 nombres. Chaque mode a sa propre série : une série quittée (changement de mode, « Accueil », page fermée) est reprise au même nombre, plateau ou compteurs compris, quand l'enfant revient dans ce mode — directement au retour dans le jeu, puisqu'il s'ouvre sur le dernier mode choisi ; elle compte une fois terminée.
 
 Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de 10 à 50 ; aux niveaux 2 et 3, de 10 à 99. Comme pour les opérations, 4 réussites du premier coup sur 5 débloquent le niveau suivant. Aucun chronomètre, aucune pénalité. Le bouton « Accueil » ramène à la page d'accueil.
 
 ## Pilou présente les jeux
 
-La première fois que l'enfant ouvre la **Petite boutique** ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage) ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
 
 1. Touchez **« C'est parti ! »** pour fermer la présentation.
 2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.
@@ -208,6 +264,14 @@ La carte « Dizaines et unités » se consulte seulement (niveau et taux de bonn
 
 Le choix est enregistré automatiquement, dans le navigateur et sur le serveur. Les progrès de l'opération retirée sont conservés.
 
+### Couper les sons
+
+1. Sous le tableau, la case **« Sons »** est cochée par défaut : les sons sont autorisés.
+2. Décochez-la pour couper tous les sons de l'espace enfant. Le bouton son de l'enfant reste visible, mais bloqué sur « son coupé », avec un petit cadenas : l'enfant ne peut pas remettre le son.
+3. Recochez-la pour autoriser de nouveau les sons : le dernier choix de l'enfant (son actif ou coupé) s'applique aussitôt.
+
+Ce réglage est enregistré automatiquement avec les autres réglages, dans le navigateur et sur le serveur.
+
 Touchez **« Accueil »** pour quitter l'espace parent.
 
 ## Revenir à l'accueil
@@ -217,6 +281,27 @@ Touchez **« Accueil »** pour quitter l'espace parent.
 
 Si une adresse inconnue est saisie dans le navigateur, l'application revient automatiquement à la page d'accueil.
 
+## Les sons
+
+L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musique de fond :
+
+| Moment | Son | Ce que l'on voit en même temps |
+| --- | --- | --- |
+| Bonne réponse | petit air joyeux qui monte | Pilou saute de joie et félicite l'enfant |
+| Réponse à revoir | deux petites notes douces (jamais un buzzer) | Pilou encourage et montre un indice |
+| Toucher un bouton | petit « toc » | le bouton s'enfonce |
+| Poser une pièce ou un billet | tintement de pièce | l'argent tombe sur le plateau |
+| Payer juste ou rendre la bonne monnaie (boutique, marché) | tiroir-caisse | « Payé ! » ou « Monnaie rendue ! » avec une caisse dessinée |
+| Autocollant gagné | petite fanfare | l'autocollant apparaît en grand |
+| Toucher Pilou | « hou-hou » du hibou | Pilou salue de l'aile et saute |
+
+1. Les sons commencent seulement après le premier toucher de l'enfant sur l'écran : rien ne sonne à l'ouverture de l'application.
+2. **Bouton son** : sur chaque écran de l'enfant, un gros bouton rond en haut à droite de l'écran montre un haut-parleur (il reste en haut de la page : quand l'enfant fait défiler l'écran, il remonte avec elle et ne cache jamais un autre bouton). Le toucher coupe le son (haut-parleur barré) ; le toucher de nouveau le remet. Les sons sont actifs au premier lancement. Ce choix est gardé sur l'appareil (rien d'autre n'est enregistré, aucune information personnelle) et retrouvé à la prochaine ouverture.
+3. Si le parent a coupé les sons (espace parent, case « Sons »), le bouton reste sur « son coupé » avec un cadenas et ne réagit pas : aucun son n'est joué.
+4. On peut aussi baisser le volume de l'appareil ; sur iPhone et iPad, le mode silencieux coupe aussi les sons de l'application.
+5. Toutes les informations restent visibles à l'écran : un enfant qui joue sans le son ne manque rien.
+6. L'espace parent ne fait aucun son.
+
 ## Sécurité pour l'enfant
 
 - Aucune publicité, aucun achat, aucun lien vers un autre site (la petite boutique utilise de l'argent pour jouer, signalé par un bandeau).
@@ -224,5 +309,6 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 - Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
 - Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois. Si le serveur reste en panne alors que le réseau est là, l'application réessaie aussi d'elle-même, de plus en plus espacé (15 s, 30 s, 1 min, 2 min, puis toutes les 5 min), sans rien afficher à l'enfant.
 - Aucun chronomètre ni classement ; les autocollants ne sont ni comptés ni partagés.
+- Les sons sont rangés dans l'application elle-même : aucun son n'est chargé depuis un autre site.
 - La progression et l'album sont rattachés à un identifiant anonyme créé par l'appareil, sans aucune information personnelle. L'appareil crée aussi une clé secrète, sans rien demander : seul cet appareil peut ensuite lire ou enregistrer la progression et les réglages. Si le stockage du navigateur est effacé, l'identifiant et la clé disparaissent ensemble et l'application repart d'un nouveau profil.
 - Une série jouée hors ligne garde la date où elle a été jouée, même si elle est envoyée plus tard ; même après de très nombreuses séries hors ligne, aucun calcul n'est perdu dans les totaux de l'espace parent.

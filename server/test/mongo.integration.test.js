@@ -1,25 +1,31 @@
 // Intégration avec un vrai serveur MongoDB (aucune fausse collection) :
 // - MONGODB_URI_TEST fourni (CI : service « mongo ») → cette base est utilisée ;
-// - sinon un mongod temporaire est lancé par mongodb-memory-server (binaire téléchargé une fois
-//   dans ~/.cache/mongodb-binaries ; CPU sans AVX : voir scripts/preparer-mongodb.sh).
-// MongoDB impossible à lancer : tests sautés avec avertissement, ou échec si MONGO_OBLIGATOIRE=1.
-// Version : celle de la production (image `mongo:<n>` de docker-compose.devpilot.yml, source unique) ; une autre
-// version majeure (MongoDB 4.4 sur un processeur sans AVX) est signalée, et refusée si MONGO_VERSION_OBLIGATOIRE=1 (CI).
-import { randomUUID } from 'node:crypto';
+// - sinon un mongod temporaire 4.4.29 est lancé par mongodb-memory-server (e2e/mongoTemporaire.js : version figée,
+//   binaire téléchargé une fois dans ~/.cache/mongodb-binaries ; libssl1.1 : scripts/preparer-mongodb.sh).
+// Binaire 4.4 impossible à démarrer (libssl1.1 absente) : ÉCHEC, message en français demandant MONGODB_URI_TEST.
+// Autre impossibilité (téléchargement…) : tests sautés avec avertissement, ou échec si MONGO_OBLIGATOIRE=1.
+// Version : celle de la production (FROM mongo:4.4.29 de mongo/Dockerfile, seule version du dépôt) ; une autre version
+// est signalée, et refusée si MONGO_VERSION_OBLIGATOIRE=1 (image des tests, CI).
+import { randomBytes, randomUUID } from 'node:crypto';
+import { profilDepuisCle } from '../../partage/profil.js';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { majeureMongoProduction } from './versionMongo.js';
+import { versionMongoProduction } from './versionMongo.js';
+import { echecBibliotheque, lancerMongoTemporaire } from '../e2e/mongoTemporaire.js';
 import { creerApp } from '../src/app.js';
-import { COLLECTION, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
+import { COLLECTION_ALBUMS } from '../src/album.js';
+import { COLLECTION, COLLECTION_LIMITES, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo, etapeNiveau, niveauRetenu } from '../src/progression.js';
+import { CALCUL_JS, CALCUL_MONGO } from '../../partage/niveaux.js';
+import { LIMITES } from '../src/limiteur.js';
+import { controleVersionServeur } from '../src/versionServeur.js';
+import { OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES, verifierOperateurs } from './operateursMongo.js';
 import { COLLECTION_REGLAGES, empreinteCle } from '../src/reglages.js';
 
 const ATTENTE_DEMARRAGE = 600_000; // premier téléchargement du binaire
 
 async function demarrerMongo() {
   if (process.env.MONGODB_URI_TEST) return { uri: process.env.MONGODB_URI_TEST, arreter: async () => {} };
-  const { MongoMemoryServer } = await import('mongodb-memory-server-core');
-  const instance = await MongoMemoryServer.create();
-  return { uri: instance.getUri(), arreter: () => instance.stop() };
+  return lancerMongoTemporaire({ variable: 'MONGODB_URI_TEST' });
 }
 
 let mongo = null;
@@ -29,6 +35,7 @@ try {
   mongo = await demarrerMongo();
   client = await MongoClient.connect(mongo.uri, { serverSelectionTimeoutMS: 10_000 });
 } catch (err) {
+  if (echecBibliotheque(err)) throw err; // message français : MONGODB_URI_TEST vers le conteneur mongo 4.4
   raison = String(err?.message ?? err).split('\n')[0];
   if (process.env.MONGO_OBLIGATOIRE === '1') throw new Error(`MongoDB indispensable (MONGO_OBLIGATOIRE=1) : ${raison}`);
   console.warn(`AVERTISSEMENT : MongoDB indisponible ici, tests d'intégration sautés (exécutés par la CI) : ${raison}`);
@@ -37,12 +44,15 @@ try {
 }
 
 const disponible = Boolean(client);
+// Version lue sur le serveur réellement utilisé (story #216 : préfixe « 4.4. » exigé ci-dessous).
 const versionTestee = disponible ? (await client.db('admin').command({ buildInfo: 1 })).version : null;
-const majeureTestee = versionTestee ? Number(versionTestee.split('.')[0]) : null;
-if (disponible && majeureTestee !== majeureMongoProduction()) {
+// Affichée dans le journal (job CI « tests » : conteneur mongo:4.4.29 de docker-compose.test.yml) — story #217.
+// process.stdout.write : Vitest masque les console.log des tests réussis.
+if (disponible) process.stdout.write(`Serveur MongoDB des tests d'intégration : ${versionTestee} (buildInfo)\n`);
+if (disponible && versionTestee !== versionMongoProduction()) {
   console.warn(
-    `AVERTISSEMENT : tests d'intégration sur MongoDB ${versionTestee} (compatibilité), production MongoDB ${majeureMongoProduction()} : ` +
-      'cette version est vérifiée par la CI (MONGO_VERSION_OBLIGATOIRE=1).',
+    `AVERTISSEMENT : tests d'intégration sur une base ${versionTestee}, production ${versionMongoProduction()} : ` +
+      'version exigée par l’image des tests (MONGO_VERSION_OBLIGATOIRE=1).',
   );
 }
 const nomBase = `maths-en-jouant-test-${randomUUID().slice(0, 8)}`;
@@ -110,7 +120,8 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     for (let i = 1; i <= 60; i += 1) {
       const operation = ['addition', 'division', 'dizaines'][hasard(3)];
       const demande = 1 + hasard(3);
-      const serie = hasard(5) === 0 ? undefined : { niveau: 1 + hasard(3), bonnes: hasard(6), numero: i };
+      const reussis = [[], [1], [2], [1, 2]][hasard(4)];
+      const serie = hasard(5) === 0 ? undefined : { niveau: 1 + hasard(3), bonnes: hasard(6), numero: i, ...(reussis.length ? { niveauxReussis: reussis } : {}) };
       expect(await depot.enregistrer(p, operation, demande, serie), `envoi ${i}`).toBe(await memoire.enregistrer(p, operation, demande, serie));
     }
     const [lu, attendu] = [await depot.lire(p), await memoire.lire(p)];
@@ -189,6 +200,14 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     await depot.enregistrer(profil(), 'addition', 1, { niveau: 1, bonnes: 2, numero: 3 });
   });
 
+  it('envoi compacté : séries réussies regroupées rejouées par la base (niveau 1 → 3 en un envoi)', async () => {
+    const p = profil();
+    const serie = { niveau: 2, bonnes: 4, numero: 2, cumul: { bonnes: 5, exercices: 5 }, niveauxReussis: [1] };
+    expect(await depot.enregistrer(p, 'addition', 3, serie)).toBe(3);
+    expect(await depot.enregistrer(p, 'soustraction', 2, serie)).toBe(2); // plafond = niveau demandé
+    expect(await depot.enregistrer(p, 'division', 3, { ...serie, niveauxReussis: undefined })).toBe(1);
+  });
+
   it('date de la série = date de jeu envoyée ; cumul regroupé ajouté', async () => {
     const p = profil();
     await depot.enregistrer(p, 'division', 1, { niveau: 1, bonnes: 2, numero: 1, le: '2026-12-01T09:00:00.000Z', cumul: { bonnes: 4, exercices: 10 } });
@@ -229,6 +248,10 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
       version: 2,
     });
     expect((await depot.lireReglages(p)).operationsActives).toEqual(['addition', 'division']);
+    // réglage « Sons » (story #232) : autorisés par défaut, coupés par le parent, gardés si absents
+    expect((await depot.lireReglages(p)).sons).toBe(true);
+    expect(await depot.enregistrerReglages(p, ['addition'], cle, false)).toMatchObject({ sons: false, version: 3 });
+    expect(await depot.enregistrerReglages(p, ['division'], cle)).toMatchObject({ sons: false, version: 4 });
   });
 
   it('album : $inc par autocollant, attribution renvoyée comptée une fois (même en simultané)', async () => {
@@ -243,13 +266,163 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(index.find((i) => i.key.profilId === 1)?.unique).toBe(true);
   });
 
+  it('limites de requêtes : compteur atomique commun (requêtes simultanées), expiration par index TTL', async () => {
+    const cle = `album|${randomUUID()}|0`;
+    const comptes = await Promise.all(Array.from({ length: 8 }, () => depot.compterRequete(cle, Date.now() + 60_000)));
+    expect([...comptes].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    const doc = await db.collection(COLLECTION_LIMITES).findOne({ _id: cle });
+    expect(doc.n).toBe(8);
+    expect(doc.expire).toBeInstanceOf(Date);
+    const ttl = (await db.collection(COLLECTION_LIMITES).indexes()).find((i) => i.key.expire === 1);
+    expect(ttl?.expireAfterSeconds).toBe(0);
+  });
+
+  it('limites de requêtes : deux instances de l’API sur la même base partagent la limite', async () => {
+    const limites = { album: { ...LIMITES.album, max: 2 } };
+    const instant = Date.now() + 3_600_000; // horloge figée (fenêtre stable), compteur non expiré pendant le test
+    const serveurs = [0, 1].map(() => creerApp({ obtenirDepot: () => depot, limites, horloge: () => instant }).listen(0));
+    await Promise.all(serveurs.map((s) => new Promise((r) => (s.listening ? r() : s.once('listening', r)))));
+    try {
+      const p = randomUUID();
+      const ajouter = (s) =>
+        fetch(`http://127.0.0.1:${s.address().port}/api/profils/${p}/album/soleil`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: randomUUID() }),
+        });
+      const statuts = [];
+      for (const s of [serveurs[0], serveurs[1], serveurs[0], serveurs[1]]) statuts.push((await ajouter(s)).status);
+      // les 2 premières acceptées, les suivantes refusées sur les deux instances
+      expect(statuts).toEqual([200, 200, 429, 429]);
+    } finally {
+      serveurs.forEach((s) => s.close());
+    }
+  });
+
+  // Story #216 : index, règle de niveau (etapeNiveau) et opérations élémentaires CALCUL_MONGO exécutés par le serveur
+  // MongoDB réellement utilisé (4.4.29), jamais par le dépôt en mémoire ni par le mini-évaluateur des tests unitaires.
+  it('index créés sans erreur au démarrage sur une base neuve, sans collation ni option hors OPTIONS_INDEX_ADMISES', async () => {
+    const neuve = client.db(`${nomBase}-index`);
+    try {
+      await creerDepotMongo(neuve).initialiser();
+      const attendus = { [COLLECTION]: 2, [COLLECTION_REGLAGES]: 2, [COLLECTION_ALBUMS]: 2, [COLLECTION_LIMITES]: 2 }; // _id + index déclaré
+      for (const [nom, nombre] of Object.entries(attendus)) {
+        const index = await neuve.collection(nom).indexes();
+        expect(index, nom).toHaveLength(nombre);
+        for (const i of index) {
+          expect(i, `${nom}.${i.name}`).not.toHaveProperty('collation');
+          const options = Object.keys(i).filter((k) => !['v', 'key', 'name', 'ns'].includes(k));
+          expect(options.filter((o) => !OPTIONS_INDEX_ADMISES.includes(o)), `${nom}.${i.name}`).toEqual([]);
+        }
+      }
+      const collections = await neuve.listCollections().toArray();
+      for (const c of collections) expect(c.type, c.name).toBe('collection'); // ni vue ni collection spécialisée
+      expect(collections.every((c) => !c.options?.collation)).toBe(true);
+    } finally {
+      await neuve.dropDatabase();
+    }
+  });
+
+  it('etapeNiveau (mise à jour par pipeline) évaluée par la base = niveauRetenu, pour tout niveau enregistré, demandé et série', async () => {
+    const col = db.collection(`etape-niveau-${randomUUID().slice(0, 8)}`);
+    const series = [
+      undefined,
+      ...[1, 2, 3].flatMap((niveau) =>
+        [0, 3, 4, 5].flatMap((bonnes) => [undefined, [1], [2], [1, 2], [2, 1, 3]].map((niveauxReussis) => ({ niveau, bonnes, niveauxReussis }))),
+      ),
+    ];
+    const cas = [];
+    for (let demande = 1; demande <= 3; demande += 1) for (const serie of series) cas.push({ demande, serie });
+    const stockes = [1, 2, 3, 9, 'deux', undefined];
+    await col.insertMany(
+      cas.flatMap((_, i) => stockes.filter((n) => n !== undefined).map((niveau) => ({ _id: `${i}|${niveau}`, cas: i, niveau }))),
+    );
+    try {
+      await Promise.all(
+        cas.map(async ({ demande, serie }, i) => {
+          await col.updateMany({ cas: i }, [etapeNiveau(demande, serie)]);
+          // Document absent : upsert par pipeline, comme le premier envoi d'un profil (findOneAndUpdate du dépôt).
+          await col.findOneAndUpdate({ _id: `${i}|absent` }, [etapeNiveau(demande, serie), { $set: { cas: i } }], { upsert: true });
+        }),
+      );
+      const docs = await col.find().toArray();
+      expect(docs).toHaveLength(cas.length * stockes.length);
+      for (const d of docs) {
+        const [i, stocke] = d._id.split('|');
+        const brut = stocke === 'absent' ? undefined : Number.isNaN(Number(stocke)) ? stocke : Number(stocke);
+        const { demande, serie } = cas[Number(i)];
+        expect(d.niveau, JSON.stringify({ stocke: brut, demande, serie })).toBe(niveauRetenu(brut, demande, serie));
+      }
+    } finally {
+      await col.drop();
+    }
+  });
+
+  it('opérations élémentaires CALCUL_MONGO ($cond, $in, $lte, $max, $let) évaluées par la base = CALCUL_JS', async () => {
+    const col = db.collection(`calcul-mongo-${randomUUID().slice(0, 8)}`);
+    const valeurs = [undefined, null, 0, 1, 2, 3, 4, 2.5, '2'];
+    const docs = [];
+    valeurs.forEach((x, i) => docs.push({ _id: `x${i}`, ...(x === undefined ? {} : { x }) }));
+    for (const a of [1, 2, 3]) for (const b of [1, 2, 3]) for (const c of [true, false]) docs.push({ _id: `${a}${b}${c}`, a, b, c });
+    await col.insertMany(docs);
+    try {
+      await col.updateMany({}, [
+        {
+          $set: {
+            niveauLu: CALCUL_MONGO.niveauLu('$x'),
+            auPlus: CALCUL_MONGO.auPlus('$a', '$b'),
+            max: CALCUL_MONGO.max('$a', '$b'),
+            si: CALCUL_MONGO.si('$c', '$a', '$b'),
+            avec: CALCUL_MONGO.avec('$a', (v) => CALCUL_MONGO.max(v, '$b')),
+          },
+        },
+      ]);
+      const lus = await col.find().toArray();
+      expect(lus).toHaveLength(docs.length);
+      for (const d of lus) {
+        const quoi = JSON.stringify(d);
+        if (d._id.startsWith('x')) {
+          expect(d.niveauLu, quoi).toBe(CALCUL_JS.niveauLu(d.x));
+          continue;
+        }
+        expect(d.auPlus, quoi).toBe(CALCUL_JS.auPlus(d.a, d.b));
+        expect(d.max, quoi).toBe(CALCUL_JS.max(d.a, d.b));
+        expect(d.si, quoi).toBe(CALCUL_JS.si(d.c, d.a, d.b));
+        expect(d.avec, quoi).toBe(CALCUL_JS.avec(d.a, (v) => CALCUL_JS.max(v, d.b)));
+      }
+    } finally {
+      await col.drop();
+    }
+  });
+
+  it('opérateurs admis (OPERATEURS_ADMIS) : chaque exemple exécuté sur cette base donne le résultat attendu', async () => {
+    expect(OPERATEURS_ADMIS.length).toBeGreaterThan(5);
+    expect(await verifierOperateurs(db), `MongoDB ${versionTestee}`).toEqual([]);
+  });
+
+  // Story #225 : rôle de l'ancien service mongo-compat (même image) repris ici : exemples rejoués dans une base neuve,
+  // sans index ni données des autres tests.
+  it('opérateurs admis : mêmes résultats dans une base neuve du même serveur', async () => {
+    const neuve = client.db(`maths-en-jouant-operateurs-${randomUUID().slice(0, 8)}`);
+    try {
+      expect(await neuve.listCollections().toArray()).toEqual([]);
+      expect(await verifierOperateurs(neuve), `MongoDB ${versionTestee}`).toEqual([]);
+    } finally {
+      await neuve.dropDatabase().catch(() => {});
+    }
+  });
+
   it('API complète branchée sur la vraie base : PUT puis GET', async () => {
-    const p = profil();
+    const cleNavigateur = randomBytes(32).toString('hex');
+    const p = profilDepuisCle(cleNavigateur); // profil dérivé de la clé (partage/profil.js)
+    // Profil libre, réservation refusée (clé dont il n'est pas dérivé) : rien n'est écrit.
+    expect(await depot.verifierCle(p, empreinteCle('e'.repeat(64)), false)).toBe(false);
+    expect(await db.collection(COLLECTION_REGLAGES).countDocuments({ profilId: p })).toBe(0);
     const serveur = creerApp({ obtenirDepot: () => depot }).listen(0);
     await new Promise((r) => serveur.once('listening', r));
     try {
       const url = `http://127.0.0.1:${serveur.address().port}/api/profils/${p}/progression`;
-      const cle = { 'X-Cle-Parent': 'd'.repeat(64) };
+      const cle = { 'X-Cle-Parent': cleNavigateur };
       const rep = await fetch(`${url}/addition`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...cle },
@@ -271,10 +444,22 @@ describe('Disponibilité de MongoDB pour les tests d’intégration', () => {
     else expect(raison).toBe('');
   });
 
-  it.skipIf(!disponible)('version testée connue ; celle de la production exigée si MONGO_VERSION_OBLIGATOIRE=1 (CI)', () => {
+  // Story #216 : le serveur réellement utilisé (buildInfo().version) est un MongoDB 4.4, toujours exigé.
+  it.skipIf(!disponible)('buildInfo().version du serveur réellement utilisé commence par « 4.4. »', () => {
+    expect(versionTestee.startsWith('4.4.'), `MongoDB ${versionTestee} au lieu d’un serveur 4.4`).toBe(true);
+  });
+
+  it.skipIf(!disponible)('version testée connue ; celle de la production exigée si MONGO_VERSION_OBLIGATOIRE=1 (image des tests)', () => {
     expect(versionTestee).toMatch(/^\d+\.\d+/);
-    if (process.env.MONGO_VERSION_OBLIGATOIRE === '1') expect(majeureTestee).toBe(majeureMongoProduction());
-    // Version de compatibilité tolérée en local : jamais plus ancienne que 4.4 (mises à jour par pipeline ≥ 4.2).
-    expect(majeureTestee).toBeGreaterThanOrEqual(4);
+    if (process.env.MONGO_VERSION_OBLIGATOIRE === '1') expect(versionTestee).toBe(versionMongoProduction());
+    // mongod temporaire (sans MONGODB_URI_TEST) : toujours la version figée, jamais un binaire récent.
+    if (!process.env.MONGODB_URI_TEST) expect(versionTestee).toBe(versionMongoProduction());
+  });
+
+  // Story #225 : garde-fou de la dette « MongoDB 4.4 en fin de vie », sur la version lue comme le fait index.js.
+  // versionTestee = buildInfo lu sur le serveur réel au chargement du fichier.
+  it.skipIf(!disponible)('serveur réel (4.4) : API refusée avec MISE_EN_PRODUCTION=1, avertissement sinon', () => {
+    expect(controleVersionServeur(versionTestee, { MISE_EN_PRODUCTION: '1' }).niveau).toBe('refus');
+    expect(controleVersionServeur(versionTestee, {}).niveau).toBe('avertissement');
   });
 });

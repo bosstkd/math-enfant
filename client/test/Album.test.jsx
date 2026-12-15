@@ -90,6 +90,17 @@ describe('Autocollant gagné en fin de série', () => {
     expect(envoisAlbumEnAttente()).toEqual([]);
   });
 
+  it('trop de requêtes (429, limite de l’API) : l’attribution reste en attente, rien de perdu, puis part plus tard', async () => {
+    fetch.mockImplementation(() => Promise.resolve(new Response('{"erreur":"x"}', { status: 429, headers: { 'Retry-After': '60' } })));
+    gagnerAutocollant(() => 0);
+    await relancerEnvois();
+    expect(envoisAlbumEnAttente()).toHaveLength(1);
+    expect(Object.keys(albumLocal())).toHaveLength(1);
+    fetch.mockImplementation(() => Promise.resolve(new Response('{}', { status: 200 })));
+    await relancerEnvois();
+    expect(envoisAlbumEnAttente()).toEqual([]);
+  });
+
   it('synchronisation : album du serveur fusionné (attributions en attente comptées une fois)', async () => {
     localStorage.setItem(CLE_ALBUM, JSON.stringify({ soleil: 1 }));
     localStorage.setItem(CLE_ENVOIS_ALBUM, JSON.stringify([{ id: crypto.randomUUID(), autocollant: 'soleil' }]));

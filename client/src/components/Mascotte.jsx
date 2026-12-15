@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { jouerSon } from '../services/sons.js';
+
 // Mascotte « Pilou » : petit hibou dessiné en SVG, accompagné d'une bulle de message.
 // `humeur` : état animé (CSS seul, quelques mouvements puis repos, coupé si mouvement réduit) :
 // - `neutre` (défaut) : posé ;
@@ -5,14 +8,26 @@
 // - `joie` : yeux rieurs, joues roses, ailes levées, petit saut (bonne réponse, fin de série) ;
 // - `encourage` : sourire, aile levée « pouce », hochement de tête (réponse à revoir).
 // Aucun état triste ni fâché : il n'en existe pas de dessin.
+// Toucher Pilou : il répond par son « hou-hou » (services/sons.js) et un salut animé (`mascotte--coucou`,
+// rejoué à chaque toucher), équivalent visuel du son.
 export const HUMEURS = ['neutre', 'presente', 'joie', 'encourage'];
 
 export default function Mascotte({ message, humeur = 'neutre' }) {
   const etat = HUMEURS.includes(humeur) ? humeur : 'neutre';
+  const [coucou, setCoucou] = useState(0);
+  const toucher = () => {
+    jouerSon('mascotte');
+    setCoucou(coucou + 1);
+  };
   const rieur = etat === 'joie';
   return (
-    <div className={`mascotte mascotte--${etat}`} data-testid="mascotte" data-humeur={etat}>
-      <svg className="mascotte__dessin" viewBox="0 0 100 100" role="img" aria-label="Pilou, la mascotte hibou">
+    <div
+      className={`mascotte mascotte--${etat}${coucou > 0 ? ' mascotte--coucou' : ''}`}
+      data-testid="mascotte"
+      data-humeur={etat}
+      data-coucou={coucou}
+    >
+      <svg key={coucou} className="mascotte__dessin" onClick={toucher} viewBox="0 0 100 100" role="img" aria-label="Pilou, la mascotte hibou">
         <g className="mascotte__corps">
           <ellipse
             className="mascotte__aile mascotte__aile--gauche"

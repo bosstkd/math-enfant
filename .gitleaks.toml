@@ -1,0 +1,27 @@
+# Configuration gitleaks (passée par scripts/gitleaks.sh, en local et dans le job CI « secrets »).
+# Règles par défaut de gitleaks + UNE exception, indépendante des commits (aucune empreinte, historique jamais réécrit) :
+# une valeur fictive de test s'écrit « valeur-fictive-<suffixe> » (minuscules, chiffres, tirets) dans un dossier
+# server/test/ ou client/test/ (chemin relatif ou absolu selon --source). Tout test qui a besoin d'une valeur
+# ressemblant à un secret emploie ce marqueur, au lieu d'allonger une liste ;
+# Limite : l'exception ne vaut que pour la règle generic-api-key. Une valeur fictive reconnue par une règle à
+# format précis (jeton GitHub, clé AWS, JWT, clé privée…) serait signalée même marquée : elle s'assemble à
+# l'exécution (server/test/jetonsFictifs.js, jetonFictif(regle) ; aucun littéral, contrôlé par secrets.test.js).
+# on n'ajoute jamais d'empreinte (.gitleaksignore interdit, contrôlé par server/test/secrets.test.js).
+# Un vrai secret se révoque, il ne s'ignore pas.
+# Exception portée par la règle « generic-api-key » (seule à viser ces valeurs) : avec gitleaks 8.30.1, une
+# exception globale [[allowlists]] « condition = AND » ignore tout le dossier de tests (constaté) ; au niveau
+# de la règle, chemin ET valeur sont bien exigés (vérifié avec le vrai gitleaks par server/test/secrets.test.js).
+title = "Les Maths en Jouant"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Valeurs fictives des tests (marqueur valeur-fictive-)"
+condition = "AND"
+paths = ['''(^|/)(server|client)/test/''']
+regexTarget = "secret"
+regexes = ['''^valeur-fictive-[a-z0-9-]+$''']

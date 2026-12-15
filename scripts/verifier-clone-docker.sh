@@ -3,12 +3,15 @@
 #   git clone → cp .env.example .env → docker compose up --build → accueil sur http://localhost:8080
 # Usage : ./scripts/verifier-clone-docker.sh [dépôt]   (défaut : dépôt GitHub de référence ;
 #         la CI passe le dossier du dépôt extrait pour vérifier le commit en cours).
+# Rejouable : projet Compose fixe « maths-clone », restes supprimés avant le lancement.
 # Nécessite Docker, Docker Compose, git et curl. Nettoie conteneurs, volumes et dossier temporaire à la fin.
 set -euo pipefail
 
 depot=${1:-https://github.com/bosstkd/math-enfant.git}
-url=http://localhost:8080
-projet="maths-clone-$$"
+# Port de l'interface sur l'hôte (PORT_FRONT, comme docker-compose.yml) ; la variable du shell prime sur le .env copié.
+url=http://localhost:${PORT_FRONT:-8080}
+# Projet fixe : un lancement précédent interrompu (kill -9) est nettoyé au début, il ne bloque pas le port.
+projet=maths-clone
 dossier=$(mktemp -d)
 
 nettoyer() {
@@ -22,6 +25,8 @@ trap nettoyer EXIT
 echo "1/4 git clone $depot"
 git clone --quiet "$depot" "$dossier/math-enfant"
 cd "$dossier/math-enfant"
+echo "Nettoyage préalable : docker compose -p $projet down --remove-orphans"
+docker compose -p "$projet" down -v --remove-orphans >/dev/null 2>&1 || true
 
 echo "2/4 cp .env.example .env"
 cp .env.example .env

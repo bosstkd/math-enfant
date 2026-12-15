@@ -1,0 +1,90 @@
+# Suite de tests conteneurisée, en une seule commande (sur un clone neuf, sans .env : chaque variable a sa valeur
+# de test par défaut, écrite « VAR:-valeur_test » dans chaque substitution ; un .env copié de .env.example donne les mêmes valeurs) :
+#   npm run test:docker   (scripts/tests-conteneurs.sh, projet « lmej-test » : down -v, construction, up --build --wait,
+#                          run du service tests, puis down -v par trap, code de sortie des tests conservé)
+#   Étapes séparées, mêmes commandes en CI : npm run test:docker:construire|demarrer|tester|nettoyer
+# Démarrage ordonné : mongo (mongo:4.4.29, seule version du dépôt) prêt (ping) → api prête (/api/sante, base
+# connectée) → front construit et servi → tests (toute la suite Vitest, server/ puis client/, contre ce MongoDB et
+# cette API ; les exemples d'opérateurs MongoDB admis y sont exécutés sur une base neuve).
+# Code de sortie = celui du service « tests » : 0 si tous les tests passent, différent de 0 sinon.
+# Base jetable sans authentification, jamais publiée : aucun port publié, un seul réseau interne (sans accès à
+# l'hôte ni à Internet) ; un MongoDB local sur 27017 ne gêne donc pas. Aucun secret. Aucun volume déclaré (données
+# perdues avec les conteneurs : « npm run test:docker:nettoyer » = docker compose -p lmej-test … down -v).
+# Nom de projet fixe (= -p lmej-test du script) : « docker compose -f docker-compose.test.yml … » vise le même projet.
+name: lmej-test
+
+networks:
+  interne:
+    internal: true
+
+services:
+  mongo:
+    networks: [interne]
+    image: mongo:4.4.29@sha256:52c42cbab240b3c5b1748582cc13ef46d521ddacae002bbbda645cebed270ec0
+    healthcheck:
+      # Client « mongo » de MongoDB 4.4.
+      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+  api:
+    networks: [interne]
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    environment:
+      PORT: ${PORT:-3000}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}
+      # Base de test sans compte (jetable, interne au réseau Compose).
+      MONGO_AUTH_OBLIGATOIRE: "0"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "src/verifierSante.js"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+  front:
+    networks: [interne]
+    build:
+      context: .
+      dockerfile: client/Dockerfile
+      args:
+        BASE_HREF: ${BASE_HREF:-/}
+    environment:
+      API_PORT: ${PORT:-3000}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+  tests:
+    networks: [interne]
+    build:
+      context: .
+      dockerfile: tests/Dockerfile
+    environment:
+      # Tests d'intégration MongoDB sur ce mongo:4.4.29 : obligatoires (jamais sautés) et en version de production.
+      MONGODB_URI_TEST: ${MONGODB_URI_TEST:-mongodb://mongo:27017/maths-en-jouant-test}
+      MONGO_OBLIGATOIRE: "1"
+      MONGO_VERSION_OBLIGATOIRE: "1"
+      # Réseau interne vérifié par une exécution réelle (server/test/reseauInterne.integration.test.js) : services
+      # internes joignables, Internet injoignable ; la suite entière tourne donc sans Internet.
+      RESEAU_INTERNE_OBLIGATOIRE: "1"
+      # Services démarrés vérifiés par server/test/conteneurs.integration.test.js (santé API, front, relais /api/).
+      URL_API_TEST: http://api:${PORT:-3000}
+      URL_FRONT_TEST: http://front:8080
+    depends_on:
+      mongo:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      front:
+        condition: service_healthy

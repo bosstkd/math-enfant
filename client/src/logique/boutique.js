@@ -6,6 +6,7 @@
 
 import { TAILLE_SERIE, propositions } from './generateur.js';
 import { niveauValide } from './progression.js';
+import { achatPremier, choisir, serieSansDoublon, somme, tirer } from './hasard.js';
 import { IDS_OPERATIONS } from '../../../partage/referentiel.js';
 
 // La boutique est proposée pour les quatre opérations (référentiel commun partage/referentiel.js).
@@ -45,37 +46,29 @@ export const SOMMES_PAYEES = { 1: [5, 10, 20], 2: [20, 50], 3: [50, 100] };
 // Objet dessiné dans l'illustration de la correction (nom de dessin SVG).
 export const OBJET_ARGENT = 'piece';
 
-const entier = (min, max, al) => min + Math.floor(al() * (max - min + 1));
-const choisir = (liste, al) => liste[Math.min(liste.length - 1, Math.floor(al() * liste.length))];
-const somme = (valeurs) => valeurs.reduce((s, v) => s + v, 0);
-
 // Montant composé sur le plateau du porte-monnaie.
 export const totalPlateau = (valeurs) => somme(valeurs);
 
-// Tire `nombre` articles distincts parmi `liste`.
-function tirer(liste, nombre, al) {
-  const reste = [...liste];
-  const choix = [];
-  while (choix.length < nombre && reste.length > 0) choix.push(reste.splice(entier(0, reste.length - 1, al), 1)[0]);
-  return choix;
-}
-
 // Addition : 2 ou 3 articles dans le panier (niveau 1 : 2 ou 3 ; niveau 2 : 2 ; niveau 3 : 3).
 // Niveau 1 : total ≤ 20 € ; niveaux 2 et 3 : total entre 21 et 100 €.
-const NOMBRE_ARTICLES = { 1: [2, 3], 2: [2], 3: [3] };
-const TOTAL_MIN = { 1: 2, 2: 21, 3: 21 };
+// Règles de montant communes à la petite boutique et au marché (logique/marche.js).
+export const NOMBRE_ARTICLES = { 1: [2, 3], 2: [2], 3: [3] };
+export const TOTAL_MIN = { 1: 2, 2: 21, 3: 21 };
 
-function panierAddition(niveau, al) {
-  const max = PLAFONDS[niveau];
-  const nombre = choisir(NOMBRE_ARTICLES[niveau], al);
-  const possibles = ARTICLES.filter((a) => a.prix <= max);
+// Panier d'addition tiré dans `catalogue` (défaut : articles de la boutique) : 2 ou 3 articles distincts,
+// total entre TOTAL_MIN et le plafond du niveau.
+export function panierAddition(niveau, al = Math.random, catalogue = ARTICLES) {
+  const n = niveauValide(niveau);
+  const max = PLAFONDS[n];
+  const nombre = choisir(NOMBRE_ARTICLES[n], al);
+  const possibles = catalogue.filter((a) => a.prix <= max);
   for (let essai = 0; essai < 50; essai += 1) {
     const panier = tirer(possibles, nombre, al);
     const total = somme(panier.map((a) => a.prix));
-    if (total <= max && total >= TOTAL_MIN[niveau]) return panier;
+    if (total <= max && total >= TOTAL_MIN[n]) return panier;
   }
-  // Repli toujours valable : les articles les moins chers (1 + 2 + 3 = 6 €).
-  return [...possibles].sort((x, y) => x.prix - y.prix).slice(0, nombre);
+  // Repli : le panier valable le plus proche (recherche exhaustive), sinon les articles les moins chers.
+  return achatPremier(possibles, nombre, TOTAL_MIN[n], max) ?? [...possibles].sort((x, y) => x.prix - y.prix).slice(0, nombre);
 }
 
 function enonceAddition(niveau, al) {
@@ -216,17 +209,7 @@ export function genererEnonceBoutique(operation, niveau = 1, aleatoire = Math.ra
 
 // Série d'énoncés ; évite deux énoncés identiques quand c'est possible.
 export function genererSerieBoutique(operation, niveau = 1, aleatoire = Math.random, taille = TAILLE_SERIE) {
-  const serie = [];
-  const vus = new Set();
-  let essais = 0;
-  while (serie.length < taille) {
-    const enonce = genererEnonceBoutique(operation, niveau, aleatoire);
-    essais += 1;
-    if (vus.has(enonce.enonce) && essais < taille * 20) continue;
-    vus.add(enonce.enonce);
-    serie.push(enonce);
-  }
-  return serie;
+  return serieSansDoublon(() => genererEnonceBoutique(operation, niveau, aleatoire), taille);
 }
 
 // — Brouillons (état de l'énoncé conservé par <Exercice> après « Réessayer » et dans une partie reprise) —
@@ -252,8 +235,25 @@ export function donnerPart(destinataires, part, enfant) {
 }
 
 // Reprend une part donnée à l'enfant `enfant` (la dernière de la liste) : elle retourne dans le tas.
-export function reprendrePart(destinataires, enfant) {
-  const part = destinataires.lastIndexOf(enfant);
+// `valeur` (avec `parts`, valeurs des parts de l'énoncé) : l'enfant choisit laquelle reprendre (ex. un billet de 5 €
+// plutôt qu'une pièce de 2 €) ; seule une part de cette valeur est reprise.
+export function reprendrePart(destinataires, enfant, { valeur, parts } = {}) {
+  let part = -1;
+  destinataires.forEach((d, i) => {
+    if (d === enfant && (valeur === undefined || parts?.[i] === valeur)) part = i;
+  });
   if (part < 0) return destinataires;
   return destinataires.map((d, i) => (i === part ? null : d));
+}
+
+// Parts reçues par l'enfant `enfant`, regroupées par valeur (ordre de première réception) : [{ valeur, indices }].
+export function recusParValeur(destinataires, parts, enfant) {
+  const groupes = [];
+  destinataires.forEach((d, i) => {
+    if (d !== enfant) return;
+    const groupe = groupes.find((g) => g.valeur === parts[i]);
+    if (groupe) groupe.indices.push(i);
+    else groupes.push({ valeur: parts[i], indices: [i] });
+  });
+  return groupes;
 }

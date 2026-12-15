@@ -1,4 +1,5 @@
-# Contexte de build Docker = racine du dépôt (images client/ et server/).
+# Contexte de build Docker = racine du dépôt (images client/, server/, mongo/ et tests/).
+# docs/ reste dans le contexte : l'image tests/ relit la documentation (server/test/readme.test.js).
 .git
 **/node_modules
 **/dist
@@ -9,4 +10,6 @@
 .env.*
 **/.env
 **/.env.*
-docs
+# Modèle de configuration sans secret : relu par les tests (image tests/).
+!.env.example
+journaux

@@ -1,0 +1,40 @@
+// Sons de l'espace enfant (story #231) : quel son pour quel événement, et son équivalent visuel.
+// Logique pure ; la lecture est faite par le service unique `services/sons.js`.
+
+// Les 7 sons (un fichier `src/assets/sons/<nom>.wav` chacun, fabriqué par scripts/generer-sons.mjs) :
+// bonne réponse joyeuse, réponse à revoir (son doux, jamais un buzzer), toucher d'un bouton, pièce qui tombe,
+// tiroir-caisse au paiement juste, fanfare de l'autocollant, réaction de Pilou.
+// Chacun a son équivalent visuel (test/sons.test.jsx) : message et humeur de Pilou, bouton enfoncé, argent qui
+// tombe sur le plateau, confirmation du paiement, autocollant qui apparaît, Pilou animé.
+export const SONS = ['bravo', 'encourage', 'clic', 'piece', 'caisse', 'fanfare', 'mascotte'];
+
+// Réponse payée avec le porte-monnaie (boutique : addition, soustraction, multiplication ; marché : payer
+// ou rendre la monnaie) : le partage de la division et le panier n'en sont pas.
+export function estPaiement(exercice) {
+  return Array.isArray(exercice?.articles) && exercice.operation !== 'division';
+}
+
+// Confirmation affichée avec le son du tiroir-caisse.
+export const MESSAGES_PAIEMENT = {
+  addition: 'Payé !',
+  multiplication: 'Payé !',
+  soustraction: 'Monnaie rendue !',
+};
+export const messagePaiement = (exercice) => MESSAGES_PAIEMENT[exercice.operation] ?? MESSAGES_PAIEMENT.addition;
+
+// Son d'une réponse : tiroir-caisse pour un paiement juste, joie pour une autre bonne réponse,
+// son doux sinon (jamais de buzzer).
+export function sonReponse(exercice, correcte) {
+  if (!correcte) return 'encourage';
+  return estPaiement(exercice) ? 'caisse' : 'bravo';
+}
+
+// Bouton son (story #232) : le réglage du parent prime, puis le choix de l'enfant (mémorisé sur l'appareil).
+// - parent : sons autorisés (réglage « Sons » de l'espace parent, oui par défaut) ;
+// - enfant : son actif (oui par défaut au premier lancement).
+// Sons coupés par le parent : rien n'est joué et le bouton reste sur « son coupé », bloqué (cadenas) ;
+// le choix de l'enfant est gardé et s'applique de nouveau quand le parent remet les sons.
+export function etatSon({ parent = true, enfant = true } = {}) {
+  const bloque = parent === false;
+  return { actif: !bloque && enfant !== false, bloque };
+}

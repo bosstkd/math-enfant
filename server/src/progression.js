@@ -10,7 +10,7 @@
 // `idsSeries` = ancien anti-doublon par `id` (clients antérieurs, sans `numero`) : 100 derniers identifiants.
 import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
-import { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauApresSerie, serieReussie } from '../../partage/niveaux.js';
+import { CALCUL_MONGO, NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauxReussis, regleNiveau } from '../../partage/niveaux.js';
 import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
 // Listes communes au client (source unique : partage/referentiel.js).
@@ -20,6 +20,8 @@ export const OPERATIONS = IDS_OPERATIONS;
 export const NOTIONS = IDS_NOTIONS;
 export { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE };
 export const COLLECTION = 'progressions';
+export const COLLECTION_LIMITES = 'limites'; // compteurs des limites de requêtes (limiteur.js)
+const COMPTEURS_MEMOIRE_MAX = 10_000; // dépôt mémoire : compteurs expirés purgés au-delà
 export const IDS_SERIES_GARDES = 100;
 export const CUMUL_MAX = 500000; // calculs regroupés au plus dans un envoi compacté (`serie.cumul`)
 export const AVANCE_HORLOGE_MS = 5 * 60 * 1000; // tolérance d'horloge du navigateur pour `serie.le`
@@ -49,7 +51,10 @@ export const cumulValide = (c) =>
     c.bonnes <= c.exercices &&
     c.exercices % TAILLE_SERIE === 0 &&
     c.exercices <= CUMUL_MAX);
-// Bilan d'une série envoyé par le client : { niveau, bonnes, id?, numero?, le?, cumul? }.
+// Niveaux des séries réussies regroupées dans cet envoi (file compactée) : au plus un par niveau.
+export const niveauxReussisValide = (l) =>
+  l === undefined || (Array.isArray(l) && l.length <= NIVEAU_MAX - NIVEAU_MIN + 1 && l.every(niveauValide));
+// Bilan d'une série envoyé par le client : { niveau, bonnes, id?, numero?, le?, cumul?, niveauxReussis? }.
 export const serieValide = (s) =>
   s !== null &&
   typeof s === 'object' &&
@@ -59,7 +64,8 @@ export const serieValide = (s) =>
   idSerieValide(s.id) &&
   numeroSerieValide(s.numero) &&
   dateSerieValide(s.le) &&
-  cumulValide(s.cumul);
+  cumulValide(s.cumul) &&
+  niveauxReussisValide(s.niveauxReussis);
 
 // Date retenue pour la série : celle où elle a été jouée (envoyée par le navigateur, même en retard),
 // jamais dans le futur (horloge en avance → date de réception) ; absente → date de réception.
@@ -78,36 +84,18 @@ const ajoutsTotaux = (serie) => ({
 // Niveau conservé après un envoi : la règle de passage (partage/niveaux.js) est recalculée par le serveur.
 // - `stocke` : niveau déjà enregistré ; `demande` : niveau envoyé par le client (plafond) ; `serie` : bilan joué.
 // - Seule une série d'au moins 4/5 jouée au niveau enregistré (pas au-dessus) débloque le niveau suivant (3 au plus).
+// - Envoi compacté (`serie.niveauxReussis`) : chaque série réussie regroupée est rejouée dans l'ordre croissant,
+//   donc deux séries fusionnées (niveau 1 puis 2) justifient chacune leur montée.
 // - Sans série, ou série insuffisante : le niveau reste celui enregistré. Jamais de baisse.
 export function niveauRetenu(stocke, demande, serie) {
-  const actuel = niveauValide(stocke) ? stocke : NIVEAU_MIN;
-  const cible = cibleSerie(demande, serie);
-  return cible !== null && serie.niveau <= actuel ? Math.max(actuel, cible) : actuel;
+  return regleNiveau(stocke, niveauxReussis(serie), demande);
 }
 
-// Niveau que la série peut débloquer, connu sans lire la base : niveau suivant celui de la série (si elle est
-// réussie), plafonné par le niveau demandé ; null si la série ne débloque rien. Il ne s'applique que si la série
-// a été jouée au niveau enregistré ou en dessous (condition évaluée par la base, voir `etapeNiveau`).
-export function cibleSerie(demande, serie) {
-  if (!serie || !serieReussie(serie.bonnes)) return null;
-  return Math.min(niveauApresSerie(serie.niveau, serie.bonnes), demande);
-}
-
-// Même règle que `niveauRetenu`, exprimée pour MongoDB (mise à jour par pipeline) : le niveau enregistré est lu
-// et réécrit par une seule opération atomique, donc deux envois simultanés ne peuvent pas s'écraser
-// (le second voit le niveau écrit par le premier).
+// Même règle (`regleNiveau`, écrite une seule fois dans partage/niveaux.js) traduite en expression MongoDB par
+// `CALCUL_MONGO` : le niveau enregistré est lu et réécrit par une seule opération atomique, donc deux envois
+// simultanés ne peuvent pas s'écraser (le second voit le niveau écrit par le premier).
 export function etapeNiveau(demande, serie) {
-  const niveaux = Array.from({ length: NIVEAU_MAX - NIVEAU_MIN + 1 }, (_, i) => NIVEAU_MIN + i);
-  const actuel = { $cond: [{ $in: ['$niveau', niveaux] }, '$niveau', NIVEAU_MIN] };
-  const cible = cibleSerie(demande, serie);
-  return {
-    $set: {
-      niveau:
-        cible === null
-          ? actuel
-          : { $let: { vars: { actuel }, in: { $cond: [{ $lte: [serie.niveau, '$$actuel'] }, { $max: ['$$actuel', cible] }, '$$actuel'] } } },
-    },
-  };
+  return { $set: { niveau: regleNiveau('$niveau', niveauxReussis(serie), demande, CALCUL_MONGO) } };
 }
 
 const DOUBLON = 11000; // code MongoDB « clé en double »
@@ -147,11 +135,26 @@ export function creerDepotMongo(db) {
   const collection = db.collection(COLLECTION);
   const reglages = db.collection(COLLECTION_REGLAGES);
   const albums = db.collection(COLLECTION_ALBUMS);
+  const limites = db.collection(COLLECTION_LIMITES);
   return {
     async initialiser() {
       await collection.createIndex({ profilId: 1, operation: 1 }, { unique: true });
       await reglages.createIndex({ profilId: 1 }, { unique: true });
       await albums.createIndex({ profilId: 1 }, { unique: true });
+      // compteurs de limites de requêtes supprimés par MongoDB une fois leur fenêtre passée
+      await limites.createIndex({ expire: 1 }, { expireAfterSeconds: 0 });
+    },
+    // Limites de requêtes (limiteur.js) : +1 sur le compteur `cle` (une fenêtre), créé avec sa date d'expiration
+    // `fin` ; une seule requête atomique, commune à toutes les instances de l'API. Renvoie le nombre compté.
+    async compterRequete(cle, fin) {
+      const maj = { $inc: { n: 1 }, $setOnInsert: { expire: new Date(fin) } };
+      try {
+        return (await limites.findOneAndUpdate({ _id: cle }, maj, { upsert: true, returnDocument: 'after' })).n;
+      } catch (err) {
+        // deux instances créent le même compteur en même temps : l'une est refusée par l'index _id, elle recompte
+        if (err?.code !== DOUBLON) throw err;
+        return (await limites.findOneAndUpdate({ _id: cle }, { $inc: { n: 1 } }, { returnDocument: 'after' })).n;
+      }
     },
     async lireAlbum(profilId) {
       return albumDepuis(await albums.findOne({ profilId }, { projection: { _id: 0, autocollants: 1 } }));
@@ -180,11 +183,12 @@ export function creerDepotMongo(db) {
       return reglagesDepuis(await reglages.findOne({ profilId }, { projection: { _id: 0 } }));
     },
     // Clé du profil (en-tête X-Cle-Parent) : vrai si l'empreinte est celle du profil. Profil encore libre :
-    // la première clé reçue (première requête du navigateur qui l'a créé) se l'approprie.
-    async verifierCle(profilId, empreinte) {
+    // réservé par cette clé seulement si `reservable` (app.js : identifiant dérivé de la clé, partage/profil.js).
+    async verifierCle(profilId, empreinte, reservable = true) {
       const projection = { _id: 0, empreinteCleParent: 1 };
       const existant = await reglages.findOne({ profilId }, { projection });
       if (existant?.empreinteCleParent) return existant.empreinteCleParent === empreinte;
+      if (!reservable) return false;
       try {
         const document = await reglages.findOneAndUpdate(
           { profilId, empreinteCleParent: { $exists: false } },
@@ -199,11 +203,14 @@ export function creerDepotMongo(db) {
       }
     },
     // Enregistre si la clé correspond à celle du profil (ou si le profil n'en a pas encore) ; sinon renvoie null.
-    async enregistrerReglages(profilId, operationsActives, empreinte) {
+    // `sons` (booléen) : enregistré avec les opérations ; undefined = inchangé.
+    async enregistrerReglages(profilId, operationsActives, empreinte, sons) {
+      const champs = { operationsActives, misAJourLe: new Date(), empreinteCleParent: empreinte };
+      if (typeof sons === 'boolean') champs.sons = sons;
       try {
         const document = await reglages.findOneAndUpdate(
           { profilId, $or: [{ empreinteCleParent: { $exists: false } }, { empreinteCleParent: empreinte }] },
-          { $set: { operationsActives, misAJourLe: new Date(), empreinteCleParent: empreinte }, $inc: { version: 1 } },
+          { $set: champs, $inc: { version: 1 } },
           { upsert: true, returnDocument: 'after' },
         );
         return reglagesDepuis(document);
@@ -263,10 +270,18 @@ export function creerDepotMongo(db) {
 // Dépôt en mémoire (tests, démarrage sans base).
 export function creerDepotMemoire() {
   const donnees = new Map(); // `${profilId}/${operation}` → { operation, niveau, derniereSerie?, totaux?, idsSeries? }
-  const reglages = new Map(); // profilId → { operationsActives, misAJourLe, version, empreinteCleParent }
+  const reglages = new Map(); // profilId → { operationsActives, sons, misAJourLe, version, empreinteCleParent }
   const albums = new Map(); // profilId → { autocollants, idsAttributions }
+  const limites = new Map(); // clé de compteur → { n, fin }
   return {
     async initialiser() {},
+    async compterRequete(cle, fin) {
+      if (limites.size >= COMPTEURS_MEMOIRE_MAX) for (const [c, l] of limites) if (l.fin <= Date.now()) limites.delete(c);
+      const actuel = limites.get(cle) ?? { n: 0, fin };
+      actuel.n += 1;
+      limites.set(cle, actuel);
+      return actuel.n;
+    },
     async lireAlbum(profilId) {
       return albumDepuis(albums.get(profilId));
     },
@@ -283,17 +298,19 @@ export function creerDepotMemoire() {
     async lireReglages(profilId) {
       return reglagesDepuis(reglages.get(profilId));
     },
-    async verifierCle(profilId, empreinte) {
+    async verifierCle(profilId, empreinte, reservable = true) {
       const actuel = reglages.get(profilId);
       if (actuel?.empreinteCleParent) return actuel.empreinteCleParent === empreinte;
+      if (!reservable) return false;
       reglages.set(profilId, { ...actuel, empreinteCleParent: empreinte });
       return true;
     },
-    async enregistrerReglages(profilId, operationsActives, empreinte) {
+    async enregistrerReglages(profilId, operationsActives, empreinte, sons) {
       const actuel = reglages.get(profilId);
       if (actuel?.empreinteCleParent && actuel.empreinteCleParent !== empreinte) return null;
       reglages.set(profilId, {
         operationsActives: [...operationsActives],
+        sons: typeof sons === 'boolean' ? sons : actuel?.sons,
         misAJourLe: new Date(),
         version: (actuel?.version ?? 0) + 1,
         empreinteCleParent: empreinte,

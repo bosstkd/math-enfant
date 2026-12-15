@@ -11,20 +11,33 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 - Trois niveaux de difficulté par opération : 4 bonnes réponses sur 5 débloquent le niveau suivant ; le niveau ne redescend jamais.
 - Le niveau atteint est retrouvé au retour dans l'application, grâce à un profil anonyme (identifiant aléatoire, sans nom) enregistré dans le navigateur et sur le serveur.
 - Un tableau « Mes progrès » : pour chaque opération, le niveau atteint en étoiles et l'état de la notion (« Acquis » si la dernière série est réussie à 4 sur 5 ou plus, « À revoir » sinon, « À découvrir » si elle n'a jamais été jouée), sans classement ni comparaison.
-- Un espace parent, protégé par une question de contrôle (une addition écrite en toutes lettres) : niveau atteint et taux de bonnes réponses par opération et pour le jeu « Dizaines et unités » (en lecture seule), et choix des opérations proposées à l'enfant (au moins une reste toujours proposée).
+- Un espace parent, protégé par une question de contrôle (une addition écrite en toutes lettres) : niveau atteint et taux de bonnes réponses par opération et pour le jeu « Dizaines et unités » (en lecture seule), choix des opérations proposées à l'enfant (au moins une reste toujours proposée) et réglage « Sons ».
 - Une « Petite boutique » dans chaque espace : payer le panier (addition), rendre la monnaie (soustraction), payer plusieurs fois le même article (multiplication) avec des pièces et billets pour jouer, ou partager des articles ou de l'argent entre 2 à 5 enfants au toucher (division, toujours sans reste) ; montants ≤ 20 au niveau 1, ≤ 100 € ensuite ; comptée dans la progression de l'opération.
 - Un jeu « Dizaines et unités » (carte de l'accueil, visible si l'addition ou la soustraction est proposée) : composer un nombre avec des barres de dix et des cubes (9 de chaque au plus), lire un assemblage parmi 3 nombres, ou décomposer un nombre en dizaines et unités ; nombres de 10 à 50 au niveau 1, de 10 à 99 ensuite ; suivi comme une notion à part dans « Mes progrès ».
 - Un autocollant gagné à chaque série terminée, réussie ou non (24 autocollants dessinés en SVG, identiques sur tous les appareils, les manquants d'abord), rangé dans l'album « Mon album » de l'accueil : autocollants obtenus en couleur, emplacements vides en silhouette, sans chiffre ni partage ; conservé dans le navigateur et sur le serveur avec le même profil anonyme.
-- Pilou présente la petite boutique et le jeu des dizaines à leur première ouverture (bouton « Présentation » pour revoir), et réagit à chaque réponse : joie pour une bonne réponse, encouragement sinon, jamais de tristesse.
+- « Le marché » dans l'espace Addition : choisir un étal (fruits et légumes, boulangerie, jouets), puis payer un panier de 2 ou 3 objets illustrés avec les pièces et billets pour jouer (montant posé toujours affiché) ; correction avec l'addition des prix dessinée ; comptée dans la progression de l'addition, autocollant en fin de partie.
+- « Rendre la monnaie » dans l'espace Soustraction : un client achète 1 à 3 objets d'un étal et paie avec un billet ; l'enfant compose la monnaie au toucher (toute combinaison de la bonne somme est juste) ; correction avec le billet, le prix et un exemple de monnaie dessinés ; comptée dans la progression de la soustraction, autocollant en fin de partie.
+- « Le panier » dans les espaces Multiplication (remplir des sachets identiques puis dire le total) et Division (partager des objets équitablement entre 2 à 5 enfants, sans reste), au toucher, avec 10 sortes d'objets illustrés ; correction avec les sachets remplis ou le partage fait et le calcul écrit ; comptée dans la progression de l'opération, autocollant en fin de partie.
+- Pilou présente la petite boutique, le marché, la monnaie, le panier et le jeu des dizaines à leur première ouverture (bouton « Présentation » pour revoir), et réagit à chaque réponse : joie pour une bonne réponse, encouragement sinon, jamais de tristesse.
+- Des sons courts et doux (bonne réponse, réponse à revoir, toucher, pièce, tiroir-caisse, fanfare de l'autocollant, Pilou), joués seulement après le premier toucher, sans musique de fond, chacun accompagné de son équivalent visuel ; un gros bouton son sur chaque écran de l'enfant (actif par défaut, choix gardé sur l'appareil) et un réglage « Sons » dans l'espace parent qui coupe tout et bloque ce bouton (cadenas).
 - Après chaque réponse, un encouragement de Pilou ; si la réponse est à revoir, un indice illustré avec des objets à compter (dizaines regroupées pour les grands nombres), sans donner la réponse, et le choix de réessayer ou de voir la solution.
 - Code publiable sans exposer d'information sensible : configuration par variables d'environnement (modèle `.env.example`), aucun secret dans le dépôt (contrôle gitleaks).
 
 ## Sommaire
 
-Le fichier `README.md` à la racine du dépôt résume le projet et son lancement rapide avec Docker Compose.
+Le fichier `README.md` à la racine du dépôt résume le projet, son lancement rapide avec Docker Compose et le lancement des tests en conteneurs (`./scripts/tests-conteneurs.sh`, même commande que la CI) et ses prérequis Docker/WSL.
 
 
 - [Guide utilisateur](01-guide-utilisateur.md) : utilisation de l'application pas à pas.
 - [Installation](02-installation.md) : prérequis, configuration, démarrage, dépôt GitHub de référence, déploiement et sauvegarde.
-- [Architecture](03-architecture.md) : composants, données et choix techniques.
+- [Architecture](03-architecture.md) : composants, données, choix techniques et limites connues.
 - [API](04-api.md) : description des points d'accès du serveur.
+- [Recette des sons](preuves/sons-recette.md) : vérification manuelle des sons sur téléphone et tablette (iOS et Android) et écoute du son « à revoir » par l'équipe.
+- [Dette technique](05-dette-technique.md) : registre des dettes ouvertes (dont MongoDB 4.4 en fin de vie).
+- [Diagnostic WSL2](diagnostic-wsl2.md) : erreur d'origine du démarrage DevPilot sous WSL2, versions de Docker et correction.
+- [Preuve WSL2](preuves/wsl2-redeploiement.md) : exécution réelle de « Tester l'application » sur le poste du décideur (statut, sorties brutes).
+- [Preuve MongoDB 4.4](preuves/mongodb-44-wsl2.md) : MongoDB 4.4.29 en bonne santé et suite de tests au vert sur le poste WSL2 (pièce jointe de la preuve WSL2).
+- [Preuve du démarrage WSL2](preuves/demarrage-wsl2-mongo44.md) : démarrage en une commande avec MongoDB 4.4.29 sur le poste du décideur, échec initial et sa cause, exercice joué et progression relue en base (reprend la preuve MongoDB 4.4).
+- [Preuve de mise en service](preuves/mise-en-service/README.md) : application complète en service sur le poste WSL2 (commit testé, versions, santé, HTTP 200, capture, Playwright sur l'accueil réel, mongo non exposé), puis revenue seule après redémarrage de Docker et après `wsl --shutdown` ; valide aussi la story #218.
+- [Preuve du démarrage contrôlé](preuves/demarrer-app/README.md) : `./demarrer-app.sh` et les commandes du README « Lancer l'application » exécutés tels quels avec le vrai Docker (port occupé, port publié, volume de la version 8 et libellé réel du journal de mongo, redémarrage automatique après `wsl --shutdown`).
+- [Constat du bouton DevPilot](preuves/bouton-devpilot.md) : commande Compose réellement lancée par le bouton « Tester l'application » (statut, étiquettes relevées).

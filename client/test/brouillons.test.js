@@ -7,6 +7,7 @@ import {
   genererEnonceBoutique,
   genererSerieBoutique,
   plateauValide,
+  recusParValeur,
   reprendrePart,
 } from '../src/logique/boutique.js';
 import { PLATEAU_VIDE, plateauDizainesValide } from '../src/logique/dizaines.js';
@@ -39,6 +40,20 @@ describe('Brouillon de la boutique', () => {
     expect(d).toEqual([1, null, null]);
     expect(reprendrePart(d, 0)).toBe(d); // rien à reprendre
     expect(reprendrePart(reprendrePart(d, 1), 1)).toEqual([null, null, null]);
+  });
+
+  it('parts de valeurs différentes : l’enfant choisit la valeur reprise (la dernière reçue de cette valeur)', () => {
+    const parts = [5, 2, 5, 2];
+    const d = [0, 0, 0, 1];
+    expect(recusParValeur(d, parts, 0)).toEqual([
+      { valeur: 5, indices: [0, 2] },
+      { valeur: 2, indices: [1] },
+    ]);
+    expect(recusParValeur(d, parts, 1)).toEqual([{ valeur: 2, indices: [3] }]);
+    expect(reprendrePart(d, 0, { valeur: 2, parts })).toEqual([0, null, 0, 1]);
+    expect(reprendrePart(d, 0, { valeur: 5, parts })).toEqual([0, 0, null, 1]);
+    expect(reprendrePart(d, 1, { valeur: 5, parts })).toBe(d); // l'enfant 2 n'a reçu aucun billet de 5 €
+    expect(reprendrePart(d, 0)).toEqual([0, 0, null, 1]); // sans choix : la dernière reçue
   });
 });
 

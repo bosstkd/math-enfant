@@ -1,3 +1,5 @@
+import { profilDepuisCle } from '../../../partage/profil.js';
+import { niveauxReussis } from '../../../partage/niveaux.js';
 import { NOTIONS } from '../data/operations.js';
 import {
   ENVOIS_MAX,
@@ -72,40 +74,49 @@ export function nouvelUuid() {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-// Identifiant du profil anonyme ; créé au premier appel puis réutilisé.
+// Identifiant du profil anonyme ; créé au premier appel puis réutilisé. Il est dérivé de la clé du profil
+// (`profilDepuisCle`, partage/profil.js) : le serveur ne laisse réserver un profil libre qu'à la clé dont il est
+// dérivé, un tiers qui connaîtrait l'UUID ne peut donc pas le prendre avant ce navigateur. Un ancien profil
+// (UUID aléatoire, d'avant la dérivation) est gardé tel quel.
 export function obtenirProfil() {
   const existant = lire(CLE_PROFIL);
   if (existant && FORMAT_UUID.test(existant)) return existant;
-  const id = nouvelUuid();
+  const id = profilDepuisCle(obtenirCleParent());
   ecrire(CLE_PROFIL, id);
   return id;
 }
 
-// Nouveau profil (nouvel UUID, même clé) : le serveur a refusé la clé (403) pour le profil `ancien`,
-// approprié par quelqu'un d'autre avant ce navigateur. Rien n'y a été lu ni écrit ; ce qui est en attente
-// partira vers le nouveau profil. Sans effet si le profil a déjà changé entre-temps.
+// Le serveur a refusé la clé (403) pour le profil `ancien`. Ancien profil (UUID non dérivé de la clé, jamais
+// réservé) → profil dérivé de la même clé. Profil déjà dérivé de la clé (clé réservée ailleurs, cas
+// improbable) → nouvelle clé et profil dérivé d'elle. Rien n'a été lu ni écrit sur `ancien` ; ce qui est en
+// attente partira vers le nouveau profil. Sans effet si le profil a déjà changé entre-temps.
 export function renouvelerProfil(ancien) {
   const actuel = obtenirProfil();
   if (actuel !== ancien) return actuel;
-  const id = nouvelUuid();
+  let id = profilDepuisCle(obtenirCleParent());
+  if (id === ancien) id = profilDepuisCle(nouvelleCleParent());
   ecrire(CLE_PROFIL, id);
   return id;
 }
 
 const FORMAT_CLE = /^[0-9a-f]{64}$/;
-// Clé du profil ; créée au premier appel puis réutilisée.
-export function obtenirCleParent() {
-  const existante = lire(CLE_CLE_PARENT);
-  if (existante && FORMAT_CLE.test(existante)) return existante;
+function nouvelleCleParent() {
   const octets = new Uint8Array(32);
   globalThis.crypto.getRandomValues(octets);
   const cle = [...octets].map((o) => o.toString(16).padStart(2, '0')).join('');
   ecrire(CLE_CLE_PARENT, cle);
   return cle;
 }
+// Clé du profil ; créée au premier appel puis réutilisée.
+export function obtenirCleParent() {
+  const existante = lire(CLE_CLE_PARENT);
+  if (existante && FORMAT_CLE.test(existante)) return existante;
+  return nouvelleCleParent();
+}
 
 // Requête vers une ressource du profil (`progression…`, `reglages`) signée par la clé du profil.
-// Refus 403 (profil approprié par une autre clé) → nouveau profil (`renouvelerProfil`). Rejette si hors ligne.
+// Refus 403 (profil réservé par une autre clé, ou ancien profil non réservable) → nouveau profil
+// (`renouvelerProfil`). Rejette si hors ligne.
 export async function requeteProfil(chemin, options = {}) {
   const profil = obtenirProfil();
   const rep = await fetch(`${BASE_API}/profils/${profil}/${chemin}`, {
@@ -201,13 +212,15 @@ export const progressionLocale = () => ({ niveaux: niveauxLocaux(), series: seri
 
 export const BASE_API_PROFILS = `${BASE_API}/profils`;
 
-// Corps envoyé pour une série : numéro (anti-doublon), date de jeu, cumul des séries regroupées.
+// Corps envoyé pour une série : numéro (anti-doublon), date de jeu, cumul et niveaux réussis des séries regroupées.
 function corpsSerie(envoi) {
   const { niveau, bonnes, numero, le, cumul } = envoi.serie;
+  const reussis = niveauxReussis({ niveauxReussis: envoi.serie.niveauxReussis });
   const serie = { niveau, bonnes, id: envoi.id };
   if (Number.isSafeInteger(numero) && numero > 0) serie.numero = numero;
   if (typeof le === 'string' && !Number.isNaN(Date.parse(le))) serie.le = le;
   if (cumul && totauxValides(cumul).exercices > 0) serie.cumul = totauxValides(cumul);
+  if (reussis.length) serie.niveauxReussis = reussis;
   return serie;
 }
 

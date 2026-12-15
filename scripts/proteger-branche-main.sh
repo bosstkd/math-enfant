@@ -4,9 +4,11 @@
 # Nécessite GitHub CLI (« gh ») authentifié avec un compte ADMINISTRATEUR du dépôt.
 # Usage : ./scripts/proteger-branche-main.sh [propriétaire/dépôt] [branche]
 #         (défaut : dépôt déduit du remote origin, branche main).
-# Contrôle seul (lecture, sans droit d'administration ; job CI « protection-main ») :
+# Contrôle (job CI « protection-main ») :
 #         ./scripts/proteger-branche-main.sh --verifier [propriétaire/dépôt] [branche]
-#         Branche non protégée → avertissement (annotation GitHub Actions) ; code 1 si PROTECTION_OBLIGATOIRE=1.
+#         Branche protégée → OK. Non protégée et jeton administrateur fourni (GH_TOKEN_ADMIN, secret GitHub
+#         PROTECTION_ADMIN_TOKEN) → protection appliquée automatiquement avec ce jeton, puis relue.
+#         Sinon → avertissement (annotation GitHub Actions) ; code 1 si PROTECTION_OBLIGATOIRE=1.
 set -euo pipefail
 
 verifier=0
@@ -32,7 +34,15 @@ if [ "$verifier" = 1 ]; then
     echo "OK : $branche est protégée sur GitHub ($depot)."
     exit 0
   fi
-  message="$branche n'est pas protégée sur GitHub ($depot, état : $protegee). Un administrateur doit lancer une fois ./scripts/proteger-branche-main.sh $depot"
+  if [ -n "${GH_TOKEN_ADMIN:-}" ]; then
+    # Application automatique avec le jeton administrateur (jamais affiché, passé par l'environnement de gh).
+    echo "$branche non protégée (état : $protegee) : application automatique avec le jeton administrateur."
+    if GH_TOKEN="$GH_TOKEN_ADMIN" GH_TOKEN_ADMIN= bash "${BASH_SOURCE[0]}" "$depot" "$branche"; then
+      exit 0
+    fi
+    protegee="échec de l'application automatique (jeton sans droit d'administration ?)"
+  fi
+  message="$branche n'est pas protégée sur GitHub ($depot, état : $protegee). Renseignez le secret PROTECTION_ADMIN_TOKEN (jeton administrateur) pour que la CI l'applique, ou lancez une fois ./scripts/proteger-branche-main.sh $depot"
   echo "::warning title=Protection de $branche::$message"
   echo "$message" >&2
   [ "${PROTECTION_OBLIGATOIRE:-0}" = 1 ] && exit 1

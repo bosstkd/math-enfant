@@ -3,7 +3,11 @@ import Assemblage from './Assemblage.jsx';
 import Dessin from './Dessin.jsx';
 import CorrectionRetenue from './CorrectionRetenue.jsx';
 import Mascotte from './Mascotte.jsx';
+import { CorrectionPanier } from './Panier.jsx';
+import { Argent } from './PorteMonnaie.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
+import { exempleMonnaie } from '../logique/marche.js';
+import { estPaiement, messagePaiement } from '../logique/sons.js';
 
 // Un élément dessiné : un objet seul, ou un paquet (objet + nombre, ex. une dizaine).
 function Morceau({ objet, valeur, enleve }) {
@@ -50,6 +54,80 @@ export function Illustration({ explication, libelle = explication.solution, grou
   );
 }
 
+// Marché (`exercice.contexte === 'marche'`) : l'addition des prix posée avec les objets du panier
+// (« ? » pendant l'indice, le total avec la solution).
+export function AdditionPanier({ articles, total = null }) {
+  const resultat = total === null ? '?' : `${total} €`;
+  const prix = articles.map((a) => `${a.prix} €`);
+  const libelle = `${prix.join(' + ')} = ${resultat}`;
+  return (
+    <div className="addition-prix" role="img" aria-label={libelle} data-testid="addition-prix">
+      {articles.map((article, i) => (
+        <span key={i} className="addition-prix__terme">
+          {i > 0 && (
+            <span className="addition-prix__signe" aria-hidden="true">
+              +
+            </span>
+          )}
+          <span className="addition-prix__objet" aria-hidden="true">
+            <Dessin nom={article.dessin} />
+            <span className="addition-prix__prix">{article.prix} €</span>
+          </span>
+        </span>
+      ))}
+      <span className="addition-prix__signe" aria-hidden="true">
+        =
+      </span>
+      <span className="addition-prix__total" aria-hidden="true">
+        {resultat}
+      </span>
+    </div>
+  );
+}
+
+// « Rendre la monnaie » (`explication.monnaie`) : le billet donné, moins le prix de l'achat (objets + total),
+// égale la monnaie à rendre : « ? » pendant l'indice ; avec la solution, la somme et un exemple de combinaison
+// juste en pièces et billets de la boutique.
+export function MonnaieRendue({ exercice, solution = false }) {
+  const { billet, total, articles, resultat } = exercice;
+  const monnaie = solution ? `${resultat} €` : '?';
+  const exemple = solution ? exempleMonnaie(resultat) : [];
+  const libelle = `${billet} € − ${total} € = ${monnaie}${solution ? ` : ${exemple.map((v) => `${v} €`).join(' + ')}` : ''}`;
+  return (
+    <div className="monnaie-rendue" role="img" aria-label={libelle} data-testid="monnaie-rendue">
+      <span className="monnaie-rendue__terme" data-testid="monnaie-billet" aria-hidden="true">
+        <Argent valeur={billet} />
+      </span>
+      <span className="monnaie-rendue__signe" aria-hidden="true">
+        −
+      </span>
+      <span className="monnaie-rendue__terme monnaie-rendue__achat" data-testid="monnaie-prix" aria-hidden="true">
+        {articles.map((article, i) => (
+          <Dessin key={i} nom={article.dessin} />
+        ))}
+        <span className="monnaie-rendue__prix">{total} €</span>
+      </span>
+      <span className="monnaie-rendue__signe" aria-hidden="true">
+        =
+      </span>
+      <span className="monnaie-rendue__terme monnaie-rendue__resultat" data-testid="monnaie-attendue" aria-hidden="true">
+        {solution ? (
+          <>
+            <span className="monnaie-rendue__exemple" data-testid="monnaie-exemple">
+              {exemple.map((v, i) => (
+                <Argent key={i} valeur={v} mini />
+              ))}
+            </span>
+            <span className="monnaie-rendue__prix">{monnaie}</span>
+          </>
+        ) : (
+          <span className="monnaie-rendue__prix">?</span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 // Retour après une réponse : message de Pilou. Si la réponse est à revoir, d'abord un indice
 // (illustration + phrase, sans le résultat) avec « Réessayer » ou « Solution » ; la solution
 // n'apparaît qu'à la demande, suivie de « Suivant ». Aucun score affiché.
@@ -59,6 +137,9 @@ export function Illustration({ explication, libelle = explication.solution, grou
 // Addition / soustraction avec retenue (`explication.retenue`) : <CorrectionRetenue> (barres et cubes animés,
 // bouton « Revoir ») remplace les objets à compter, pendant l'indice comme avec la solution ; la scène est
 // remontée (`key`) à l'affichage de la solution, donc l'animation repart d'elle-même depuis le début.
+// Paiement juste (porte-monnaie, `estPaiement`) : confirmation « Payé ! » / « Monnaie rendue ! » avec le tiroir-caisse,
+// équivalent visuel du son de caisse.
+// Le panier (`explication.panier`) : <CorrectionPanier> (sachets remplis / partage fait + calcul écrit).
 export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
   const [solutionVue, setSolutionVue] = useState(false);
@@ -68,9 +149,19 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
   return (
     <section className={`feedback feedback--${correcte ? 'bravo' : 'aide'}`} aria-label="Correction">
       <Mascotte message={message} humeur={correcte ? 'joie' : 'encourage'} />
+      {correcte && estPaiement(exercice) && (
+        <p className="feedback__paiement" data-testid="paiement-valide" role="status">
+          <Dessin nom="caisse" /> {messagePaiement(exercice)}
+        </p>
+      )}
       {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
       {!correcte && (
         <>
+          {exercice.contexte === 'marche' && exercice.operation === 'addition' && (
+            <AdditionPanier articles={exercice.articles} total={indice ? null : exercice.resultat} />
+          )}
+          {explication.monnaie && <MonnaieRendue exercice={exercice} solution={!indice} />}
+          {explication.panier && <CorrectionPanier exercice={exercice} solution={!indice} />}
           {explication.retenue && (
             <CorrectionRetenue
               key={indice ? 'indice' : 'solution'}
@@ -78,7 +169,7 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
               libelle={indice ? explication.indice : explication.solution}
             />
           )}
-          {!explication.assemblage && !explication.retenue && (
+          {!explication.assemblage && !explication.retenue && !explication.monnaie && !explication.panier && (
             <Illustration
               explication={explication}
               libelle={indice ? explication.indice : explication.solution}

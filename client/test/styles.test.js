@@ -218,3 +218,18 @@ describe('Album, présentation et mascotte animée', () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.mascotte \* \{\s*animation: none;/);
   });
 });
+
+describe('Bouton son', () => {
+  it('jamais fixe ni collant : posé dans la bande réservée en haut de l’espace enfant, il défile avec la page', () => {
+    const son = regle('.bouton-son');
+    const espace = regle('.espace-enfant');
+    expect(son.position).toBe('absolute');
+    expect(espace.position).toBe('relative');
+    // la bande réservée (padding-top) contient tout le bouton : rien de la page ne peut se trouver dessous
+    expect(px(son.top) + px(son.height)).toBeLessThanOrEqual(px(espace['padding-top']));
+    expect(px(son['min-width'])).toBeGreaterThanOrEqual(64);
+    expect(px(son['min-height'])).toBeGreaterThanOrEqual(64);
+    // aucun élément fixe ou collant dans l'application (il pourrait masquer un élément une fois la page défilée)
+    expect(css).not.toMatch(/position:\s*(fixed|sticky)/);
+  });
+});

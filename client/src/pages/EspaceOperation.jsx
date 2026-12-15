@@ -5,6 +5,8 @@ import { trouverOperation } from '../data/operations.js';
 import Etoiles from '../components/Etoiles.jsx';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import { proposeBoutique } from '../logique/boutique.js';
+import { jeuMarche, proposeMarche } from '../logique/marche.js';
+import { jeuPanier, proposePanier } from '../logique/panier.js';
 import { operationsActivesLocales } from '../services/reglages.js';
 import Dessin from '../components/Dessin.jsx';
 
@@ -15,6 +17,7 @@ export function operationActive(id) {
 }
 
 // Espace d'une opération : série d'exercices au niveau atteint par l'enfant (1 à 3).
+// Série quittée avant la fin : reprise au même calcul au retour (`memoriser`, clé `calcul-<opération>`).
 export default function EspaceOperation() {
   const { id } = useParams();
   const operation = operationActive(id);
@@ -45,7 +48,23 @@ function Espace({ operation }) {
           Petite boutique
         </button>
       )}
-      <Exercice operation={operation} niveau={niveau} onFinSerie={finSerie} />
+      {proposeMarche(operation.id) && (
+        <button type="button" className="carte-jeu" onClick={() => naviguer(`/operation/${operation.id}/marche`)}>
+          <span className="carte-jeu__icone" aria-hidden="true">
+            <Dessin nom="etal" />
+          </span>
+          {jeuMarche(operation.id).titre}
+        </button>
+      )}
+      {proposePanier(operation.id) && (
+        <button type="button" className="carte-jeu" onClick={() => naviguer(`/operation/${operation.id}/panier`)}>
+          <span className="carte-jeu__icone" aria-hidden="true">
+            <Dessin nom="panier" />
+          </span>
+          {jeuPanier(operation.id).titre}
+        </button>
+      )}
+      <Exercice operation={operation} niveau={niveau} onFinSerie={finSerie} memoriser={`calcul-${operation.id}`} />
     </main>
   );
 }

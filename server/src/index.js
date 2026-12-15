@@ -1,26 +1,29 @@
 import { creerApp } from './app.js';
+import { instancesApi } from './limiteur.js';
 import { configurationMongo } from './configuration.js';
 import { baseJoignable, connecter } from './db.js';
 import { creerDepotMongo } from './progression.js';
 import { connecterSansLimite } from './reconnexion.js';
+import { controleVersionServeur } from './versionServeur.js';
 
 const port = Number(process.env.PORT) || 3000;
 const { uri: mongoUri, authentification, partiel, refus } = configurationMongo({
   MONGODB_URI: process.env.MONGODB_URI,
   MONGO_INITDB_ROOT_USERNAME: process.env.MONGO_INITDB_ROOT_USERNAME,
   MONGO_INITDB_ROOT_PASSWORD: process.env.MONGO_INITDB_ROOT_PASSWORD,
+  MONGO_INITDB_ROOT_PASSWORD_FILE: process.env.MONGO_INITDB_ROOT_PASSWORD_FILE,
   MONGO_AUTH_OBLIGATOIRE: process.env.MONGO_AUTH_OBLIGATOIRE,
 });
 if (partiel) console.warn('MONGO_INITDB_ROOT_USERNAME et MONGO_INITDB_ROOT_PASSWORD doivent être renseignés ensemble : identifiants ignorés');
 if (refus) {
   console.error(
-    'MONGO_AUTH_OBLIGATOIRE=1 : MongoDB sans authentification refusé. Renseigner MONGO_INITDB_ROOT_USERNAME/PASSWORD ' +
-      '(base existante : ./scripts/activer-auth-mongo.sh).',
+    'MONGO_AUTH_OBLIGATOIRE=1 : MongoDB sans authentification refusé. Renseigner MONGO_INITDB_ROOT_USERNAME et ' +
+      'MONGO_INITDB_ROOT_PASSWORD (ou MONGO_INITDB_ROOT_PASSWORD_FILE ; sous Docker Compose : volume secrets-mongo).',
   );
   process.exit(1);
 }
 if (mongoUri && !authentification) {
-  console.warn('MongoDB sans authentification (réseau Compose isolé). Production : identifiants + MONGO_AUTH_OBLIGATOIRE=1.');
+  console.warn('MongoDB sans authentification (développement). Docker Compose active l’authentification par défaut.');
 }
 
 // Dépôt de progression, disponible une fois MongoDB connecté (sinon l'API répond 503).
@@ -31,6 +34,14 @@ async function connecterBase() {
   await connecterSansLimite({
     tenter: async () => {
       const db = await connecter(mongoUri);
+      // Dette « MongoDB 4.4 en fin de vie » : refus en production, avertissement ailleurs.
+      const { version } = await db.admin().command({ buildInfo: 1 });
+      const controle = controleVersionServeur(version, { MISE_EN_PRODUCTION: process.env.MISE_EN_PRODUCTION });
+      if (controle.niveau === 'refus') {
+        console.error(controle.message);
+        process.exit(1);
+      }
+      if (controle.niveau === 'avertissement') console.warn(controle.message);
       const nouveau = creerDepotMongo(db);
       await nouveau.initialiser();
       depot = nouveau;
@@ -42,6 +53,7 @@ async function connecterBase() {
 if (mongoUri) connecterBase();
 else console.warn('MONGODB_URI non défini : démarrage sans base de données');
 
-creerApp({ etatBase: baseJoignable, obtenirDepot: () => depot }).listen(port, () => {
+// Plusieurs instances derrière un répartiteur : INSTANCES_API = leur nombre (limites de secours partagées entre elles).
+creerApp({ etatBase: baseJoignable, obtenirDepot: () => depot, instances: instancesApi(process.env.INSTANCES_API) }).listen(port, () => {
   console.log(`API à l'écoute sur le port ${port}`);
 });

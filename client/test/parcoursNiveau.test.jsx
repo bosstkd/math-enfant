@@ -2,7 +2,8 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
-import { CLE_NIVEAUX, obtenirProfil } from '../src/services/progression.js';
+import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, obtenirProfil } from '../src/services/progression.js';
+import { CLE_PARTIES } from '../src/services/parties.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
 
@@ -93,6 +94,39 @@ describe('Progression de niveau adaptative', () => {
     rendreApp('/operation/addition');
     expect(niveauAffiche()).toBe('Niveau 2 sur 3');
     expect(obtenirProfil()).toBe(profil);
+  });
+
+  it('série quittée avant la fin : reprise au même calcul au retour, puis enregistrée une seule fois', async () => {
+    const utilisateur = userEvent.setup();
+    const premier = rendreApp('/operation/addition');
+    for (let i = 0; i < 2; i += 1) {
+      await utilisateur.click(screen.getByRole('button', { name: String(calcul().resultat) }));
+      await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
+    }
+    const enonce = screen.getByTestId('enonce').textContent;
+    premier.unmount();
+    expect(localStorage.getItem(CLE_SERIES)).toBeNull(); // rien enregistré par réponse
+    expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).toHaveProperty('calcul-addition');
+
+    rendreApp('/operation/addition');
+    expect(screen.getByRole('list', { name: 'Calcul 3 sur 5' })).toBeInTheDocument();
+    expect(screen.getByTestId('enonce').textContent).toBe(enonce);
+    for (let i = 3; i <= 5; i += 1) {
+      await utilisateur.click(screen.getByRole('button', { name: String(calcul().resultat) }));
+      await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
+    }
+    expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(CLE_SERIES)).addition).toMatchObject({ niveau: 1, bonnes: 5 });
+    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).addition).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).not.toHaveProperty('calcul-addition');
+  });
+
+  it('partie d’une autre opération ou d’un autre niveau : nouvelle série', () => {
+    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 2 }));
+    const serie = Array.from({ length: 5 }, () => ({ operation: 'addition', a: 1, b: 1, resultat: 2, propositions: [1, 2, 3], enonce: '1 + 1 = ?' }));
+    localStorage.setItem(CLE_PARTIES, JSON.stringify({ 'calcul-addition': { niveau: 1, serie, index: 2, premiers: [true, true] } }));
+    rendreApp('/operation/addition');
+    expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
   });
 
   it('chaque opération a son propre niveau', () => {

@@ -1,8 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { profilDepuisCle } from '../../partage/profil.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
 import * as regleCommune from '../../partage/niveaux.js';
-import { bilanSerie as clientBilan } from '../../client/src/logique/progression.js';
+import { bilanSerie as clientBilan, compacterEnvois } from '../../client/src/logique/progression.js';
 import {
   COLLECTION,
   creerDepotMemoire,
@@ -15,8 +16,10 @@ import {
   serieValide,
 } from '../src/progression.js';
 
-const PROFIL = '3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b';
-const AUTRE = '0a1b2c3d-4e5f-4a6b-9c8d-7e6f5a4b3c2d';
+// Profils dérivés de leur clé (partage/profil.js) : seule cette clé peut réserver le profil.
+const PROFIL = profilDepuisCle('c'.repeat(64));
+const AUTRE_CLE = 'f'.repeat(64);
+const AUTRE = profilDepuisCle(AUTRE_CLE);
 const DEFAUT = { addition: 1, soustraction: 1, multiplication: 1, division: 1, dizaines: 1 };
 const SANS_SERIE = { addition: null, soustraction: null, multiplication: null, division: null, dizaines: null };
 const ZERO = { bonnes: 0, exercices: 0 };
@@ -87,7 +90,7 @@ describe('API de progression', () => {
 
     const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.niveaux).toEqual({ ...DEFAUT, addition: 2, division: 3 });
-    const autre = await (await lire(`${url}/api/profils/${AUTRE}/progression`)).json();
+    const autre = await (await lire(`${url}/api/profils/${AUTRE}/progression`, AUTRE_CLE)).json();
     expect(autre.niveaux).toEqual(DEFAUT);
   });
 
@@ -368,12 +371,38 @@ describe('Modèle MongoDB de progression', () => {
   it('règle exprimée pour MongoDB (etapeNiveau) = niveauRetenu, pour tout niveau enregistré, demandé et série', () => {
     for (const stocke of [undefined, 1, 2, 3, 9])
       for (let demande = 1; demande <= 3; demande += 1)
-        for (const serie of [undefined, ...[1, 2, 3].flatMap((niveau) => [0, 3, 4, 5].map((bonnes) => ({ niveau, bonnes })))]) {
+        for (const serie of [
+          undefined,
+          ...[1, 2, 3].flatMap((niveau) =>
+            [0, 3, 4, 5].flatMap((bonnes) =>
+              [undefined, [1], [2], [1, 2], [2, 1, 3]].map((niveauxReussis) => ({ niveau, bonnes, niveauxReussis })),
+            ),
+          ),
+        ]) {
           const doc = stocke === undefined ? {} : { niveau: stocke };
           expect(evaluer(etapeNiveau(demande, serie).$set.niveau, doc), JSON.stringify({ stocke, demande, serie })).toBe(
             niveauRetenu(stocke, demande, serie),
           );
         }
+  });
+
+  it('règle de niveau écrite une seule fois : opérations élémentaires JS et MongoDB équivalentes, aucune copie serveur', () => {
+    const { CALCUL_JS, CALCUL_MONGO } = regleCommune;
+    expect(Object.keys(CALCUL_MONGO).sort()).toEqual(Object.keys(CALCUL_JS).sort());
+    const valeurs = [undefined, null, 0, 1, 2, 3, 4, 2.5, '2'];
+    for (const x of valeurs) expect(evaluer(CALCUL_MONGO.niveauLu('$x'), { x }), String(x)).toBe(CALCUL_JS.niveauLu(x));
+    for (const a of [1, 2, 3])
+      for (const b of [1, 2, 3]) {
+        expect(evaluer(CALCUL_MONGO.auPlus('$a', '$b'), { a, b })).toBe(CALCUL_JS.auPlus(a, b));
+        expect(evaluer(CALCUL_MONGO.max('$a', '$b'), { a, b })).toBe(CALCUL_JS.max(a, b));
+        for (const c of [true, false]) expect(evaluer(CALCUL_MONGO.si('$c', a, b), { c })).toBe(CALCUL_JS.si(c, a, b));
+        expect(evaluer(CALCUL_MONGO.avec('$a', (v) => CALCUL_MONGO.max(v, b)), { a })).toBe(CALCUL_JS.avec(a, (v) => CALCUL_JS.max(v, b)));
+      }
+    // Le serveur ne réécrit pas la règle : il la traduit (aucun opérateur de la règle dans server/src).
+    const source = readFileSync(new URL('../src/progression.js', import.meta.url), 'utf8');
+    expect(source).toContain('regleNiveau(');
+    expect(source).toContain('CALCUL_MONGO');
+    expect(source).not.toMatch(/\$(lte|let|max)\b/);
   });
 
   it('niveauRetenu : seule une série ≥ 4/5 jouée au niveau atteint débloque le suivant', () => {
@@ -388,6 +417,31 @@ describe('Modèle MongoDB de progression', () => {
     expect(niveauRetenu(9, 3, { niveau: 1, bonnes: 5 })).toBe(2); // valeur stockée illisible → 1
   });
 
+  it('niveauRetenu : envoi compacté (séries réussies regroupées) → chaque montée rejouée dans l’ordre', () => {
+    // séries 5/5 au niveau 1 puis 2, fusionnées dans un envoi dont la série (niveau 2) est la plus récente
+    expect(niveauRetenu(1, 3, { niveau: 2, bonnes: 4, niveauxReussis: [1] })).toBe(3);
+    expect(niveauRetenu(1, 3, { niveau: 3, bonnes: 1, niveauxReussis: [2, 1] })).toBe(3);
+    expect(niveauRetenu(1, 2, { niveau: 3, bonnes: 1, niveauxReussis: [1, 2] })).toBe(2); // plafond = niveau demandé
+    expect(niveauRetenu(1, 3, { niveau: 3, bonnes: 5, niveauxReussis: [2] })).toBe(1); // niveau 1 jamais réussi
+    expect(niveauRetenu(2, 3, { niveau: 2, bonnes: 0, niveauxReussis: [1] })).toBe(2); // jamais de baisse
+  });
+
+  it('client → serveur : une file compactée donne au serveur le même niveau que les envois un par un', async () => {
+    const file = [
+      { id: 'a', operation: 'addition', niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } },
+      { id: 'b', operation: 'addition', niveau: 2, serie: { niveau: 2, bonnes: 2, numero: 2 } },
+      { id: 'c', operation: 'addition', niveau: 3, serie: { niveau: 2, bonnes: 4, numero: 3 } },
+      { id: 'd', operation: 'addition', niveau: 3, serie: { niveau: 3, bonnes: 5, numero: 4 } },
+    ];
+    for (let max = 1; max <= file.length; max += 1) {
+      const depot = creerDepotMemoire();
+      for (const e of compacterEnvois(file, max)) await depot.enregistrer(PROFIL, e.operation, e.niveau, e.serie);
+      const lu = await depot.lire(PROFIL);
+      expect(lu.niveaux.addition, `file de ${max}`).toBe(3);
+      expect(lu.totaux.addition, `file de ${max}`).toEqual({ bonnes: 16, exercices: 20 });
+    }
+  });
+
   it('niveauxParOperation : aucune donnée → niveau 1 partout', () => {
     expect(niveauxParOperation([])).toEqual(DEFAUT);
   });
@@ -396,7 +450,8 @@ describe('Modèle MongoDB de progression', () => {
 describe('Anti-doublon exact et sans borne (numéro de série)', () => {
   it('API : une série renvoyée (numéro déjà reçu) n’est jamais recomptée, même après plus de 100 séries', async () => {
     const depot = creerDepotMemoire();
-    const url = await demarrer({ obtenirDepot: () => depot });
+    // 150 séries d'affilée : limites de requêtes levées (testées dans test/limiteur.test.js)
+    const url = await demarrer({ obtenirDepot: () => depot, limites: {} });
     const route = `${url}/api/profils/${PROFIL}/progression/addition`;
     for (let numero = 1; numero <= 150; numero += 1) {
       expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero } })).status).toBe(200);
@@ -426,6 +481,19 @@ describe('Anti-doublon exact et sans borne (numéro de série)', () => {
     expect(lu.series.division).toMatchObject({ niveau: 1, bonnes: 3 });
     for (const cumul of [{ bonnes: 6, exercices: 4 }, { bonnes: 7, exercices: 5 }, { bonnes: 0, exercices: 500005 }, null, 'x']) {
       expect((await put(route, { niveau: 1, serie: { niveau: 1, bonnes: 1, numero: 9, cumul } })).status).toBe(400);
+    }
+  });
+
+  it('API : niveaux réussis regroupés (file compactée) rejoués ; liste illisible refusée (400)', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    const route = `${url}/api/profils/${PROFIL}/progression/soustraction`;
+    const serie = { niveau: 2, bonnes: 5, numero: 2, cumul: { bonnes: 5, exercices: 5 }, niveauxReussis: [1] };
+    const rep = await put(route, { niveau: 3, serie });
+    expect(rep.status).toBe(200);
+    expect((await rep.json()).niveau).toBe(3);
+    for (const niveauxReussis of [[0], [4], [1.5], ['1'], [1, 2, 3, 1], {}, null, 'x']) {
+      expect((await put(route, { niveau: 3, serie: { ...serie, numero: 3, niveauxReussis } })).status, JSON.stringify(niveauxReussis)).toBe(400);
     }
   });
 

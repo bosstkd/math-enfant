@@ -1,4 +1,5 @@
-// Configuration de la connexion MongoDB (logique pure, testée).
+// Configuration de la connexion MongoDB (logique pure, testée ; lecture de fichier injectable).
+import { readFileSync } from 'node:fs';
 
 const PREFIXE = /^(mongodb(?:\+srv)?:\/\/)([^@/]*@)?(.*)$/;
 
@@ -25,14 +26,31 @@ export function uriMongo(uri, utilisateur, motDePasse) {
 export const avecAuthentification = (uri) => Boolean(uri && PREFIXE.exec(uri)?.[2]);
 
 /**
- * Configuration lue depuis l'environnement.
- * Sans identifiants, la base est utilisée sans authentification (choix par défaut : aucun mot de passe dans le
- * dépôt, base isolée dans le réseau Compose). MONGO_AUTH_OBLIGATOIRE=1 (production) : `refus` vaut true si une
- * base est configurée sans authentification, et l'API refuse alors de démarrer.
+ * Mot de passe MongoDB : MONGO_INITDB_ROOT_PASSWORD, sinon contenu du fichier MONGO_INITDB_ROOT_PASSWORD_FILE
+ * (Docker Compose : mot de passe généré au premier démarrage par l'image mongo/ dans le volume « secrets-mongo »).
+ * Fichier absent ou illisible → vide.
  */
-export function configurationMongo(env) {
-  const uri = uriMongo(env.MONGODB_URI, env.MONGO_INITDB_ROOT_USERNAME, env.MONGO_INITDB_ROOT_PASSWORD);
-  const partiel = Boolean(env.MONGO_INITDB_ROOT_USERNAME) !== Boolean(env.MONGO_INITDB_ROOT_PASSWORD);
+export function motDePasseMongo(env, lireFichier = (chemin) => readFileSync(chemin, 'utf8')) {
+  if (env.MONGO_INITDB_ROOT_PASSWORD) return env.MONGO_INITDB_ROOT_PASSWORD;
+  if (!env.MONGO_INITDB_ROOT_PASSWORD_FILE) return '';
+  try {
+    return String(lireFichier(env.MONGO_INITDB_ROOT_PASSWORD_FILE)).trim();
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Configuration lue depuis l'environnement.
+ * Docker Compose : authentification active par défaut (mot de passe généré, jamais versionné, et
+ * MONGO_AUTH_OBLIGATOIRE=1). Hors Compose (développement, tests) sans identifiants : base sans authentification.
+ * MONGO_AUTH_OBLIGATOIRE=1 : `refus` vaut true si une base est configurée sans authentification, et l'API refuse
+ * alors de démarrer.
+ */
+export function configurationMongo(env, lireFichier) {
+  const motDePasse = motDePasseMongo(env, lireFichier);
+  const uri = uriMongo(env.MONGODB_URI, env.MONGO_INITDB_ROOT_USERNAME, motDePasse);
+  const partiel = Boolean(env.MONGO_INITDB_ROOT_USERNAME) !== Boolean(motDePasse);
   const authentification = avecAuthentification(uri);
   const refus = env.MONGO_AUTH_OBLIGATOIRE === '1' && Boolean(uri) && !authentification;
   return { uri, authentification, partiel, refus };

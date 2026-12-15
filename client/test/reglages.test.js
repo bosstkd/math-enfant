@@ -99,9 +99,9 @@ describe('Réglages (service)', () => {
     const [url, options] = fetch.mock.calls[0];
     expect(url).toBe(`/api/profils/${obtenirProfil()}/reglages`);
     expect(options.method).toBe('PUT');
-    expect(JSON.parse(options.body)).toEqual({ operationsActives: ['addition', 'division'] });
+    expect(JSON.parse(options.body)).toEqual({ operationsActives: ['addition', 'division'], sons: true });
     expect(options.headers['X-Cle-Parent']).toBe(obtenirCleParent());
-    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES))).toEqual({ operationsActives: ['addition', 'division'], version: 1, enAttente: false });
+    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES))).toEqual({ operationsActives: ['addition', 'division'], sons: true, version: 1, enAttente: false });
   });
 
   it('clé parent : 64 caractères hexadécimaux aléatoires, gardée dans le navigateur', () => {
@@ -134,7 +134,7 @@ describe('Réglages (service)', () => {
     fetch.mockImplementation(() => reponseJson({ operationsActives: ['multiplication'], version: 5 }));
     expect(await synchroniserReglages()).toEqual(['multiplication']);
     expect(fetch.mock.calls.filter(([, o]) => o?.method === 'PUT')).toHaveLength(1);
-    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES))).toEqual({ operationsActives: ['multiplication'], version: 5, enAttente: false });
+    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES))).toEqual({ operationsActives: ['multiplication'], sons: true, version: 5, enAttente: false });
   });
 
   it.each([408, 429, 503])('échec transitoire %i : le changement reste en attente', async (statut) => {

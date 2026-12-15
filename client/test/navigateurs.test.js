@@ -1,14 +1,42 @@
 // @vitest-environment node
 // Tests navigateur sur les trois moteurs (Chromium, Firefox, WebKit) et préparation sans droits administrateur.
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import config, { NAVIGATEURS, navigateursChoisis } from '../playwright.config.js';
+import config, {
+  DELAI_ATTENTE_MS,
+  DELAI_TEST_MS,
+  NAVIGATEURS,
+  COMMANDE_API,
+  PORT_API,
+  cibleE2e,
+  commandeServeur,
+  facteurDelais,
+  navigateursChoisis,
+  nombreWorkers,
+  partieChoisie,
+} from '../playwright.config.js';
 import { COMPLEMENTS, bibliotheque, lireIndex, paquetsManquants, paquetsPlaywright } from '../../scripts/paquets-navigateur.mjs';
 
 const client = join(dirname(fileURLToPath(import.meta.url)), '..');
 const racine = join(client, '..');
+
+describe('playwright.config.js : aucune reprise (WebKit local compris)', () => {
+  it('retries 0 partout, test « flaky » en échec, aucun projet ne redéfinit les reprises', () => {
+    expect(config.retries).toBe(0);
+    expect(config.failOnFlakyTests).toBe(true);
+    for (const projet of config.projects) expect(projet.retries, projet.name).toBeUndefined();
+  });
+
+  it('ni devpilot-verify.sh, ni la CI, ni la configuration ne relancent un test (plus de E2E_REPRISES_WEBKIT)', () => {
+    for (const f of ['devpilot-verify.sh', '.github/workflows/ci.yml', '.env.example', 'client/playwright.config.js', 'client/package.json']) {
+      const texte = readFileSync(join(racine, f), 'utf8');
+      expect(texte, f).not.toMatch(/E2E_REPRISES_WEBKIT|--retries/);
+    }
+  });
+});
 
 describe('playwright.config.js : trois moteurs', () => {
   it('Chromium, Firefox et WebKit (Safari iOS/iPadOS) par défaut', () => {
@@ -26,10 +54,82 @@ describe('playwright.config.js : trois moteurs', () => {
     expect(config.projects.map((p) => p.use.defaultBrowserType)).toEqual(config.projects.map((p) => p.name));
   });
 
-  it('la CI installe et teste les trois moteurs', () => {
+  it('durée : un worker par cœur par défaut, E2E_WORKERS pour imposer un nombre, jamais plus d’un par cœur', () => {
+    expect(nombreWorkers(undefined, 4)).toBe(4);
+    expect(nombreWorkers('', 1)).toBe(1);
+    expect(nombreWorkers('3', 8)).toBe(3);
+    expect(nombreWorkers('8', 4)).toBe(4); // plafonné : au-delà, dépassements de délai
+    expect(nombreWorkers('2', 0)).toBe(1);
+    expect(() => nombreWorkers('0', 4)).toThrow(/E2E_WORKERS/);
+    expect(() => nombreWorkers('deux', 4)).toThrow(/E2E_WORKERS/);
+    expect(config.workers).toBeGreaterThanOrEqual(1);
+  });
+
+  it('délais : calibrés sur 4 cœurs, allongés sur une machine plus petite, jamais réduits', () => {
+    expect([8, 4, 3, 2, 1, 0].map((c) => facteurDelais(c))).toEqual([1, 1, 2, 2, 4, 4]);
+    expect(config.timeout).toBe(DELAI_TEST_MS * facteurDelais());
+    expect(config.expect.timeout).toBe(DELAI_ATTENTE_MS * facteurDelais());
+  });
+
+  it('E2E_PARTIE « i/n » : suite répartie sur plusieurs machines ; vide = toute la suite', () => {
+    expect(partieChoisie(undefined)).toBeNull();
+    expect(partieChoisie('')).toBeNull();
+    expect(partieChoisie('2/3')).toEqual({ current: 2, total: 3 });
+    for (const v of ['0/3', '4/3', '1', 'a/b', '1/0']) expect(() => partieChoisie(v), v).toThrow(/E2E_PARTIE/);
+  });
+
+  it('durée : build déjà fait (E2E_BUILD_FAIT=1) → simple « vite preview », sinon build puis preview', () => {
+    expect(commandeServeur('1')).toMatch(/^npx vite preview /);
+    expect(commandeServeur(undefined)).toMatch(/^npx vite build && npx vite preview /);
+    const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
+    // devpilot-verify.sh vient de construire client/dist avec le préfixe de test : il le réutilise.
+    expect(verif).toMatch(/BASE_HREF=\/test\/les-maths-en-jouant\/ npm run build/);
+    expect(verif).toContain('E2E_BUILD_FAIT=1');
+  });
+
+  it('E2E_URL : interface déjà démarrée (services Docker relayés) → aucun serveur lancé, adresse validée', () => {
+    expect(cibleE2e('http://127.0.0.1:8090/test/les-maths-en-jouant/', undefined)).toEqual({
+      baseURL: 'http://127.0.0.1:8090/test/les-maths-en-jouant/',
+      webServer: undefined,
+    });
+    const locale = cibleE2e(undefined, '1');
+    expect(locale.baseURL).toBe('http://127.0.0.1:4173/test/les-maths-en-jouant/');
+    const [api, interfaceServie] = locale.webServer;
+    expect(interfaceServie).toMatchObject({ command: commandeServeur('1'), url: locale.baseURL, reuseExistingServer: false });
+    // « vite preview » relaie <préfixe>api vers l'API réelle (PORT), lancée avant lui et attendue sur /api/sante
+    expect(interfaceServie.env).toEqual({ BASE_HREF: '/test/les-maths-en-jouant/', PORT: String(PORT_API) });
+    expect(api).toMatchObject({ command: COMMANDE_API, url: `http://127.0.0.1:${PORT_API}/api/sante`, reuseExistingServer: false });
+    expect(api.env).toEqual({ E2E_PORT_API: String(PORT_API) });
+    expect(cibleE2e('', undefined).webServer[1].command).toBe(commandeServeur(undefined));
+    for (const v of ['127.0.0.1:8090/', 'http://hote/sans-barre', 'ftp://hote/']) expect(() => cibleE2e(v), v).toThrow(/E2E_URL/);
+    expect(config.webServer).toBeDefined(); // E2E_URL vide pendant les tests unitaires
+  });
+
+  it('la CI teste les trois moteurs en parallèle : un job par navigateur (durée ≈ celle du plus lent)', () => {
     const ci = readFileSync(join(racine, '.github/workflows/ci.yml'), 'utf8');
-    expect(ci).toContain('npx playwright install --with-deps chromium firefox webkit');
-    expect(ci).toMatch(/E2E_NAVIGATEURS: chromium,firefox,webkit/);
+    const job = ci.split(/^  (?=[\w-]+:$)/m).find((b) => b.startsWith('e2e:'));
+    expect(job).toMatch(/^ {6}fail-fast: false$/m);
+    expect(job).toMatch(/^ {8}navigateur: \[chromium, firefox, webkit\]$/m);
+    expect(Number(/timeout-minutes: (\d+)/.exec(job)[1])).toBeLessThanOrEqual(30);
+    expect(job).toContain('npx playwright install --with-deps ${{ matrix.navigateur }}');
+    expect(job).toMatch(/E2E_NAVIGATEURS: \$\{\{ matrix\.navigateur \}\}/);
+    // build fait une fois avec le préfixe de test, puis servi tel quel
+    expect(job).toMatch(/BASE_HREF: \/test\/les-maths-en-jouant\//);
+    expect(job).toMatch(/E2E_BUILD_FAIT: "1"/);
+  });
+
+  it('chaque test e2e (marché, rendre la monnaie, panier compris) tourne sur les trois moteurs : aucun filtre par navigateur', () => {
+    const fichiers = ['miseEnPage', 'parcours', 'sons', 'apiReelle'].map((n) => readFileSync(join(client, `e2e/${n}.e2e.js`), 'utf8'));
+    for (const source of fichiers) {
+      expect(source).not.toMatch(/browserName|test\.(skip|fixme|only)\(|describe\.(skip|only)\(/);
+    }
+    const miseEnPage = fichiers[0];
+    for (const titre of ['le marché', 'rendre la monnaie', 'le panier']) expect(miseEnPage).toContain(titre);
+    expect(config.projects.every((p) => p.testMatch === undefined && p.testIgnore === undefined && p.grep === undefined)).toBe(true);
+    // ni la CI ni devpilot-verify.sh ne restreignent la suite (--grep, fichier choisi)
+    const ci = readFileSync(join(racine, '.github/workflows/ci.yml'), 'utf8');
+    const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
+    for (const texte of [ci, verif]) expect(texte).not.toMatch(/playwright test[^\n]*(--grep|-g |\.e2e\.js)/);
   });
 
   it('devpilot-verify.sh prépare chaque navigateur et n’exécute que ceux qui se lancent', () => {
@@ -104,5 +204,25 @@ describe('scripts/paquets-navigateur.mjs (bibliothèques à extraire sans sudo)'
     expect(paquetsPlaywright('chromium', 'ubuntu22.04-arm64', client)).toEqual(expect.arrayContaining(['libnss3']));
     expect(webkit.some((p) => /^(xvfb|fonts-)/.test(p))).toBe(false);
     expect(paquetsPlaywright('chromium', 'fedora40-x64', client)).toBeNull();
+  });
+});
+
+describe('CI : job e2e sur une image de runner connue de Playwright', () => {
+  const ci = readFileSync(join(racine, '.github/workflows/ci.yml'), 'utf8');
+  const job = ci.split(/^  (?=[\w-]+:$)/m).find((b) => b.startsWith('e2e:'));
+
+  it('runs-on figé (jamais ubuntu-latest) sur une distribution de la liste nativeDeps de playwright-core', () => {
+    const image = /^    runs-on: (\S+)$/m.exec(job)?.[1];
+    expect(image).toMatch(/^ubuntu-\d+\.\d+$/);
+    const require = createRequire(join(client, 'package.json'));
+    const racinePlaywright = dirname(require.resolve('playwright-core/package.json'));
+    const { deps } = require(join(racinePlaywright, 'lib', 'server', 'registry', 'nativeDeps.js'));
+    expect(Object.keys(deps)).toContain(`${image.replace('-', '')}-x64`);
+    expect(paquetsPlaywright('chromium', `${image.replace('-', '')}-x64`, client)?.length).toBeGreaterThan(0);
+  });
+
+  it('installation des navigateurs avec leurs dépendances système, puis la suite', () => {
+    expect(job).toContain('run: npx playwright install --with-deps ${{ matrix.navigateur }}');
+    expect(job).toContain('run: npm run test:e2e');
   });
 });

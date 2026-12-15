@@ -1,6 +1,13 @@
 # Lancement local : docker compose up --build  →  http://localhost:8080
 # Démarrage ordonné : mongo prêt (ping) → api prête (/api/sante, base connectée) → web.
+# MongoDB avec authentification par défaut (mot de passe généré, jamais versionné, volume secrets-mongo).
 # Configuration : variables d'environnement ou fichier .env (modèle : .env.example). Aucun secret ici.
+# Projet Compose FIXE « maths-en-jouant-app » (volumes maths-en-jouant-app_donnees-mongo / _secrets-mongo), distinct
+# des projets de test (lmej-test, lmej-e2e, maths-clone) et de DevPilot (les-maths-en-jouant) : lancer les tests ne
+# touche ni ces conteneurs ni ces volumes, et inversement. Les trois services redémarrent d'eux-mêmes
+# (restart: unless-stopped : après un redémarrage de Docker ou du poste, sauf arrêt volontaire).
+name: maths-en-jouant-app
+
 services:
   web:
     build:
@@ -9,7 +16,8 @@ services:
       args:
         BASE_HREF: ${BASE_HREF:-/}
     ports:
-      - "8080:8080"
+      # Port de l'hôte : APP_PORT, sinon PORT_FRONT, sinon 8080. MongoDB n'est jamais publié (réseau Compose seulement).
+      - "${APP_PORT:-${PORT_FRONT:-8080}}:8080"
     environment:
       API_PORT: ${PORT:-3000}
     depends_on:
@@ -21,16 +29,25 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    restart: unless-stopped
   api:
     build:
       context: .
       dockerfile: server/Dockerfile
+    ports:
+      # API joignable directement depuis l'hôte sur PORT_SERVEUR (défaut 3000) ; le front la relaie aussi sous /api/.
+      - "${PORT_SERVEUR:-3000}:${PORT:-3000}"
     environment:
       PORT: ${PORT:-3000}
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-maths-en-jouant}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
-      MONGO_AUTH_OBLIGATOIRE: ${MONGO_AUTH_OBLIGATOIRE:-0}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /secrets/mongo-motdepasse
+      MONGO_AUTH_OBLIGATOIRE: ${MONGO_AUTH_OBLIGATOIRE:-1}
+      # Nombre d'instances de l'API : la limite de requêtes de secours (base absente) est partagée entre elles.
+      INSTANCES_API: ${INSTANCES_API:-1}
+    volumes:
+      - secrets-mongo:/secrets:ro
     depends_on:
       mongo:
         condition: service_healthy
@@ -40,19 +57,30 @@ services:
       timeout: 5s
       retries: 12
       start_period: 15s
+    restart: unless-stopped
   mongo:
-    image: mongo:8
+    # mongo:4.4.29 (mongo/Dockerfile) + authentification active par défaut (mongo/demarrer-mongo.sh : mot de passe généré dans le volume
+    # secrets-mongo au premier démarrage, compte créé aussi sur une base existante sans authentification).
+    build:
+      context: .
+      dockerfile: mongo/Dockerfile
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-maths-en-jouant}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-}
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /secrets/mongo-motdepasse
     volumes:
       - donnees-mongo:/data/db
+      - secrets-mongo:/secrets
     healthcheck:
-      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
-      interval: 5s
-      timeout: 5s
+      # Ping sans identifiants (autorisé même avec --auth). Délais larges pour WSL2 (disque /mnt lent, 1er démarrage
+      # qui initialise la base et crée le compte) : 60 s de grâce puis 12 essais espacés de 10 s.
+      test: ["CMD", "mongo", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 10s
       retries: 12
-      start_period: 20s
+      start_period: 60s
+    restart: unless-stopped
 
 volumes:
   donnees-mongo:
+  secrets-mongo:

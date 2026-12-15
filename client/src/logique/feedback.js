@@ -96,6 +96,36 @@ const MODELES_BOUTIQUE = {
   }),
 };
 
+// Marché, « Rendre la monnaie » (`contexte: 'marche'`, soustraction) : billet donné − prix de l'achat.
+// La correction visuelle (billet, prix, monnaie en pièces et billets) est dessinée par <MonnaieRendue>.
+const MODELES_MARCHE = {
+  soustraction: ({ a, b, resultat }) => ({
+    phrase: `Le client donne ${a} €, l’achat coûte ${b} € : tu rends ${resultat} €.`,
+    indice: `Pars de ${b} € et compte jusqu’à ${a} € !`,
+    signe: null,
+    groupes: [{ nombre: a, enleves: b }],
+  }),
+};
+
+// Le panier (`contexte: 'panier'`) : sachets identiques (multiplication) et partage équitable (division).
+// La correction visuelle (sachets remplis, partage fait) est dessinée par <CorrectionPanier>.
+// L'indice ne donne jamais le résultat (division : aucun nombre).
+const MODELES_PANIER = {
+  multiplication: ({ a, b, resultat }) => ({
+    phrase: `${pluriel(a, 'sachet')} de ${b}, ça fait ${resultat} en tout.`,
+    indice: `Mets ${b} dans chaque sachet, puis compte tout !`,
+    signe: null,
+    groupes: repeter(a, { nombre: b, enleves: 0 }),
+  }),
+  division: ({ a, b, resultat }) => ({
+    phrase: `${a} partagés entre ${b} enfants : ${resultat} chacun.`,
+    indice: 'Donne un objet à chaque enfant, chacun son tour, jusqu’au bout !',
+    signe: null,
+    groupes: repeter(b, { nombre: resultat, enleves: 0 }),
+    groupesIndice: [{ nombre: a, enleves: 0 }],
+  }),
+};
+
 // Représentation compacte des illustrations (lisible sur un téléphone de 360 px) :
 // - une dizaine d'objets est dessinée comme un seul « paquet de 10 » (objet + nombre) ;
 // - multiplication / division : au-delà de SEUIL_OBJETS objets, chaque groupe devient un seul paquet.
@@ -157,14 +187,20 @@ const MODELES_RETENUE = {
 
 export function expliquer(exercice) {
   if (exercice.operation === 'dizaines') return expliquerDizaines(exercice);
-  const modele = (exercice.contexte === 'boutique' && MODELES_BOUTIQUE[exercice.operation]) || MODELES[exercice.operation];
+  const modele =
+    (exercice.contexte === 'boutique' && MODELES_BOUTIQUE[exercice.operation]) ||
+    (exercice.contexte === 'marche' && MODELES_MARCHE[exercice.operation]) ||
+    (exercice.contexte === 'panier' && MODELES_PANIER[exercice.operation]) ||
+    MODELES[exercice.operation];
   if (!modele) throw new Error(`Opération inconnue : ${exercice.operation}`);
   const { a, b, resultat, operation } = exercice;
   const termes = exercice.termes ?? [a, b];
   const base = modele({ ...exercice, termes });
   const compact = (operation === 'multiplication' || operation === 'division') && totalObjets(base.groupes) > SEUIL_OBJETS;
   const symbole = trouverOperation(operation).symbole;
-  const retenue = sceneRetenue({ ...exercice, termes });
+  // Monnaie à rendre : la correction propre au marché remplace la scène de retenue.
+  const monnaie = exercice.contexte === 'marche' && Boolean(MODELES_MARCHE[operation]);
+  const retenue = monnaie ? null : sceneRetenue({ ...exercice, termes });
   return {
     ...base,
     ...(retenue && { ...MODELES_RETENUE[retenue.type](exercice), retenue }),
@@ -174,6 +210,8 @@ export function expliquer(exercice) {
     groupesIndice: base.groupesIndice
       ? base.groupesIndice.map((g) => ({ ...g, morceaux: morceauxGroupe(g) }))
       : base.groupes.map((g) => ({ ...g, morceaux: morceauxGroupe(g, compact) })),
+    ...(monnaie && { monnaie: true }),
+    ...(exercice.contexte === 'panier' && MODELES_PANIER[operation] && { panier: true }),
     objet: exercice.objet ?? OBJETS[operation],
     question: `${termes.join(` ${symbole} `)} = ?`,
     solution: `${termes.join(` ${symbole} `)} = ${resultat}`,

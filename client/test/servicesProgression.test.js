@@ -1,3 +1,4 @@
+import { profilDepuisCle } from '../../partage/profil.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CLE_ENVOIS,
@@ -26,9 +27,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const reponseJson = (corps, status = 200) => Promise.resolve(new Response(JSON.stringify(corps), { status }));
 
 describe('Profil anonyme', () => {
-  it('génère un identifiant aléatoire (UUID), sans nom, et le réutilise', () => {
+  it('génère un identifiant (UUID) dérivé de la clé du profil, sans nom, et le réutilise', () => {
     const id = obtenirProfil();
     expect(id).toMatch(UUID);
+    expect(id).toBe(profilDepuisCle(obtenirCleParent()));
     expect(localStorage.getItem(CLE_PROFIL)).toBe(id);
     expect(obtenirProfil()).toBe(id);
   });
@@ -272,17 +274,29 @@ describe('Clé du profil (en-tête X-Cle-Parent) et profil approprié par un tie
     expect(localStorage.getItem(CLE_CLE_PARENT)).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it('403 (profil d’un autre) : nouveau profil, même clé, la série en attente part vers lui sans être perdue', async () => {
-    const ancien = obtenirProfil();
+  it('ancien profil (UUID aléatoire non réservé) refusé (403) : profil dérivé de la même clé, la série part vers lui sans être perdue', async () => {
+    const ancien = '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70';
+    localStorage.setItem(CLE_PROFIL, ancien);
     fetch.mockImplementation((url) => (url.includes(ancien) ? reponseJson({ erreur: 'x' }, 403) : reponseJson({ niveau: 1 })));
     await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
     const nouveau = obtenirProfil();
-    expect(nouveau).not.toBe(ancien);
-    expect(nouveau).toMatch(UUID);
+    expect(nouveau).toBe(profilDepuisCle(obtenirCleParent()));
     const urls = fetch.mock.calls.map(([url]) => url);
     expect(urls).toEqual([expect.stringContaining(ancien), expect.stringContaining(nouveau)]);
     expect(envoisEnAttente()).toEqual([]);
     expect(new Set(entetes()).size).toBe(1);
+  });
+
+  it('profil dérivé refusé (clé réservée ailleurs) : nouvelle clé et profil dérivé d’elle, rien de perdu', async () => {
+    const ancien = obtenirProfil();
+    const ancienneCle = obtenirCleParent();
+    fetch.mockImplementation((url) => (url.includes(ancien) ? reponseJson({ erreur: 'x' }, 403) : reponseJson({ niveau: 1 })));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
+    const nouveau = obtenirProfil();
+    expect(nouveau).not.toBe(ancien);
+    expect(obtenirCleParent()).not.toBe(ancienneCle);
+    expect(nouveau).toBe(profilDepuisCle(obtenirCleParent()));
+    expect(envoisEnAttente()).toEqual([]);
   });
 
   it('403 répété : un seul changement de profil par passage, la série reste en attente', async () => {
@@ -341,6 +355,10 @@ describe('Numéro et date de jeu des séries ; file bornée sans perte', () => {
     const corps = fetch.mock.calls.filter(([, o]) => o?.method === 'PUT').map(([, o]) => JSON.parse(o.body));
     const envoye = corps.reduce((t, c) => additionnerTotaux(t, { bonnes: c.serie.bonnes + (c.serie.cumul?.bonnes ?? 0), exercices: 5 + (c.serie.cumul?.exercices ?? 0) }), { bonnes: 0, exercices: 0 });
     expect(envoye.exercices).toBe(5 * (ENVOIS_MAX + 20));
+    // séries réussies (5/5, division) regroupées : leur niveau part dans « niveauxReussis » (montée rejouée par le serveur)
+    const premierDivision = corps.find((_c, k) => fetch.mock.calls.filter(([, o]) => o?.method === 'PUT')[k][0].endsWith('division'));
+    expect(premierDivision.serie.niveauxReussis).toEqual([1]);
+    expect(corps.filter((c) => c.serie.niveauxReussis).every((c) => c.serie.cumul)).toBe(true);
     // numéros toujours croissants par notion (le serveur ignore un numéro déjà reçu)
     for (const op of ['addition', 'division']) {
       const numeros = corps.filter((_c, k) => fetch.mock.calls.filter(([, o]) => o?.method === 'PUT')[k][0].endsWith(op)).map((c) => c.serie.numero);

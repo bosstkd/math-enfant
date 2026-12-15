@@ -1,0 +1,7 @@
+# Fins de ligne LF imposées aux scripts shell, même sur un clone Windows/WSL2 (core.autocrlf=true) :
+# un « \r » final casse bash (« $'\r': command not found ») et les ENTRYPOINT des images.
+*.sh eol=lf
+# Crochets Git (scripts bash sans extension).
+.githooks/* eol=lf
+# Programmes awk lus par les scripts (scripts/etats-compose.awk) : un « \r » fausserait la lecture.
+*.awk eol=lf

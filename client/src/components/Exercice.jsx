@@ -5,7 +5,9 @@ import Mascotte from './Mascotte.jsx';
 import { genererSerie } from '../logique/generateur.js';
 import { BOUTONS_FIN, MESSAGES_FIN, bilanSerie, niveauValide } from '../logique/progression.js';
 import { partieValide } from '../logique/parties.js';
+import { sonReponse } from '../logique/sons.js';
 import { gagnerAutocollant } from '../services/album.js';
+import { jouerSon } from '../services/sons.js';
 import { ecrirePartie, effacerPartie, lirePartie } from '../services/parties.js';
 import Dessin from './Dessin.jsx';
 
@@ -73,6 +75,8 @@ export default function Exercice({
     const exercice = serie[index];
     const correcte = valeur === exercice.resultat;
     onReponse?.({ exercice, reponse: valeur, correcte });
+    // Son de la correction : joie, tiroir-caisse (paiement juste) ou son doux (à revoir).
+    jouerSon(sonReponse(exercice, correcte));
     if (premiers[index] === undefined) {
       const copie = [...premiers];
       copie[index] = correcte;
@@ -90,7 +94,10 @@ export default function Exercice({
       const resultat = { ...bilanSerie(niveau, bonnes), bonnes, niveauSerie: niveauValide(niveau) };
       setBilan(resultat);
       onFinSerie?.(resultat);
-      setAutocollant(gagner());
+      const gagne = gagner();
+      setAutocollant(gagne);
+      // Fanfare avec l'apparition de l'autocollant gagné.
+      if (gagne) jouerSon('fanfare');
     }
   }
 

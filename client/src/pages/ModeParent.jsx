@@ -1,24 +1,27 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ControleParental from '../components/ControleParental.jsx';
+import ReglageSons from '../components/ReglageSons.jsx';
 import TableauParent from '../components/TableauParent.jsx';
 import { basculerOperation } from '../logique/reglages.js';
 import { progressionLocale, synchroniserProgression } from '../services/progression.js';
 import {
   enregistrerOperationsActives,
+  enregistrerSons,
   operationsActivesLocales,
+  sonsAutorisesLocaux,
   synchroniserReglages,
 } from '../services/reglages.js';
 import Dessin from '../components/Dessin.jsx';
 
-// Mode parent (route /parent) : contrôle parental, puis progrès et choix des opérations.
+// Mode parent (route /parent) : contrôle parental, puis progrès, choix des opérations et réglage « Sons ».
 // Le déverrouillage n'est gardé qu'en mémoire : la question est reposée à chaque visite.
 export default function ModeParent() {
   const naviguer = useNavigate();
   const [deverrouille, setDeverrouille] = useState(false);
 
   return (
-    <main className="page mode-parent">
+    <main className="page mode-parent" data-sans-son="">
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
         <Dessin nom="maison" /> Accueil
       </button>
@@ -31,11 +34,16 @@ export default function ModeParent() {
 function Consultation() {
   const [progression, setProgression] = useState(progressionLocale);
   const [actives, setActives] = useState(operationsActivesLocales);
+  const [sons, setSons] = useState(sonsAutorisesLocaux);
 
   useEffect(() => {
     let actif = true;
     synchroniserProgression().then((p) => actif && setProgression(p));
-    synchroniserReglages().then((a) => actif && setActives(a));
+    synchroniserReglages().then((a) => {
+      if (!actif) return;
+      setActives(a);
+      setSons(sonsAutorisesLocaux());
+    });
     return () => {
       actif = false;
     };
@@ -45,6 +53,11 @@ function Consultation() {
     const nouvelles = basculerOperation(actives, id);
     setActives(nouvelles);
     enregistrerOperationsActives(nouvelles);
+  }
+
+  function changerSons(valeur) {
+    setSons(valeur);
+    enregistrerSons(valeur);
   }
 
   return (
@@ -58,6 +71,7 @@ function Consultation() {
         actives={actives}
         onBasculer={basculer}
       />
+      <ReglageSons sons={sons} onChanger={changerSons} />
     </section>
   );
 }

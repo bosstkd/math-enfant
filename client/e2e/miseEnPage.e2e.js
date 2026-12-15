@@ -13,6 +13,7 @@ import {
   verifierMiseEnPage,
 } from './outils.js';
 import { hasardAvecRetenue } from './hasard.js';
+import { clePartie, injecterPartie, partieDernierCalcul, partiePartageCourt, partiePartageLongDistribue } from './partiesCourtes.js';
 
 const ECRANS = [
   { nom: 'téléphone 360 px', viewport: { width: 360, height: 640 } },
@@ -23,6 +24,8 @@ for (const { nom, viewport } of ECRANS) {
   test.describe(nom, () => {
     test.use({ viewport, hasTouch: true });
 
+    // Fin de série atteinte par un parcours COURT (aucun délai allongé) : la partie est reprise au dernier calcul
+    // (e2e/partiesCourtes.js, vrais générateurs), comme l'enfant qui revient ; une réponse mène à la fin de série.
     test.beforeEach(async ({ page }) => {
       await simulerApi(page);
     });
@@ -35,7 +38,9 @@ for (const { nom, viewport } of ECRANS) {
 
     for (const operation of ['addition', 'soustraction', 'multiplication', 'division']) {
       test(`${operation} : énoncé, correction et fin de série`, async ({ page }) => {
+        await injecterPartie(page, clePartie('calcul', operation), partieDernierCalcul('calcul', operation));
         await page.goto(`./operation/${operation}`);
+        await expect(page.getByRole('list', { name: 'Calcul 5 sur 5' })).toBeVisible();
         await expect(page.getByTestId('enonce')).toBeVisible();
         await verifierMiseEnPage(page, `${operation} (énoncé)`);
 
@@ -52,10 +57,6 @@ for (const { nom, viewport } of ECRANS) {
         await verifierMiseEnPage(page, `${operation} (solution)`);
 
         await page.getByRole('button', { name: 'Suivant' }).click();
-        for (let i = 1; i < 5; i++) {
-          await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
-          await page.getByRole('button', { name: 'Suivant' }).click();
-        }
         await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
         await verifierMiseEnPage(page, `${operation} (fin de série)`);
       });
@@ -123,6 +124,7 @@ for (const { nom, viewport } of ECRANS) {
 
     for (const operation of ['addition', 'soustraction', 'multiplication']) {
       test(`petite boutique ${operation} : carte, achat, correction et fin de série`, async ({ page }) => {
+        await injecterPartie(page, clePartie('boutique', operation), partieDernierCalcul('boutique', operation));
         await page.goto(`./operation/${operation}`);
         await page.getByRole('button', { name: /Petite boutique/ }).click();
         await expect(page.getByTestId('argent-pour-jouer')).toBeVisible();
@@ -141,15 +143,101 @@ for (const { nom, viewport } of ECRANS) {
         await page.getByRole('button', { name: 'Valider' }).click();
         await page.getByRole('button', { name: 'Solution' }).click();
         await page.getByRole('button', { name: 'Suivant' }).click();
-
-        for (let i = 1; i < 5; i++) {
-          await composerMontant(page, await montantBoutique(page));
-          await page.getByRole('button', { name: 'Valider' }).click();
-          await expect(page.getByRole('button', { name: 'Suivant' })).toBeVisible();
-          await page.getByRole('button', { name: 'Suivant' }).click();
-        }
         await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
         await verifierMiseEnPage(page, `boutique ${operation} (fin de série)`);
+      });
+    }
+
+    test('le marché : étals, panier, montant posé, correction des prix et fin de série', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ addition: 3 })));
+      await injecterPartie(page, clePartie('marche', 'fruits'), partieDernierCalcul('marche', 'fruits', 3));
+      await page.goto('./operation/addition/marche');
+      await expect(page.getByRole('region', { name: 'Étals' })).toBeVisible();
+      await verifierMiseEnPage(page, 'marché (étals)');
+      await page.getByTestId('etal-fruits').click();
+      await expect(page.getByTestId('argent-pour-jouer')).toBeVisible();
+      await expect(page.getByTestId('prix')).toHaveCount(3);
+      await verifierMiseEnPage(page, 'marché (panier niv. 3)');
+
+      const total = await montantBoutique(page);
+      await page.getByRole('button', { name: 'Poser 1 €' }).click();
+      await composerMontant(page, total);
+      await expect(page.getByTestId('montant-pose')).toHaveText(`Tu donnes ${total + 1} €`);
+      await verifierMiseEnPage(page, 'marché (plateau rempli)');
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await expect(page.getByTestId('addition-prix')).toBeVisible();
+      await verifierMiseEnPage(page, 'marché (indice)');
+      await page.getByRole('button', { name: 'Solution' }).click();
+      await expect(page.getByTestId('addition-prix')).toHaveAttribute('aria-label', new RegExp(`= ${total} €$`));
+      await verifierMiseEnPage(page, 'marché (solution)');
+      await page.getByRole('button', { name: 'Suivant' }).click();
+      await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+      await verifierMiseEnPage(page, 'marché (fin de série)');
+    });
+
+    test('rendre la monnaie : client, billet, monnaie posée, correction visuelle et fin de série', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ soustraction: 3 })));
+      await injecterPartie(page, clePartie('monnaie', 'jouets'), partieDernierCalcul('monnaie', 'jouets', 3));
+      await page.goto('./operation/soustraction/marche');
+      await expect(page.getByRole('heading', { name: 'Rendre la monnaie' })).toBeVisible();
+      await verifierMiseEnPage(page, 'monnaie (étals)');
+      await page.getByTestId('etal-jouets').click();
+      await expect(page.getByTestId('argent-pour-jouer')).toBeVisible();
+      await expect(page.getByTestId('billet-donne')).toBeVisible();
+      await verifierMiseEnPage(page, 'monnaie (achat niv. 3)');
+
+      const billet = Number(await page.getByTestId('billet-donne').locator('.argent').getAttribute('data-valeur'));
+      const total = Number((await page.getByTestId('total-achat').textContent()).match(/\d+/)[0]);
+      const monnaie = billet - total;
+      await page.getByRole('button', { name: 'Poser 1 €' }).click();
+      await composerMontant(page, monnaie);
+      await expect(page.getByTestId('montant-pose')).toHaveText(`Tu rends ${monnaie + 1} €`);
+      await verifierMiseEnPage(page, 'monnaie (plateau rempli)');
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await expect(page.getByTestId('monnaie-rendue')).toHaveAttribute('aria-label', `${billet} € − ${total} € = ?`);
+      await verifierMiseEnPage(page, 'monnaie (indice)');
+      await page.getByRole('button', { name: 'Solution' }).click();
+      await expect(page.getByTestId('monnaie-exemple')).toBeVisible();
+      await verifierMiseEnPage(page, 'monnaie (solution)');
+      await page.getByRole('button', { name: 'Suivant' }).click();
+      await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+      await verifierMiseEnPage(page, 'monnaie (fin de série)');
+    });
+
+    for (const [operation, mode] of [
+      ['multiplication', 'sachets'],
+      ['division', 'partage'],
+    ]) {
+      test(`le panier (${mode}) niveau 3 : réserve pleine, objets posés, correction objets à l’appui et fin de série`, async ({ page }) => {
+        await page.addInitScript((op) => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ [op]: 3 })), operation);
+        await injecterPartie(page, clePartie('panier', mode), partieDernierCalcul('panier', mode, 3));
+        await page.goto(`./operation/${operation}/panier`);
+        await expect(page.getByTestId(`enonce-${mode}`)).toBeVisible();
+        const reserve = page.getByRole('list', { name: 'Réserve' }).getByRole('button');
+        const total = await reserve.count();
+        expect(total).toBeGreaterThan(0);
+        await verifierMiseEnPage(page, `panier ${mode} (réserve pleine niv. 3)`);
+
+        const receveur = mode === 'sachets' ? 'Sachet 1' : 'Enfant 1';
+        await reserve.nth(0).click();
+        await reserve.nth(1).click();
+        await expect(reserve.nth(0)).toHaveAttribute('aria-pressed', 'true');
+        await page.getByRole('button', { name: receveur, exact: true }).click();
+        await expect(reserve).toHaveCount(total - 2);
+        await verifierMiseEnPage(page, `panier ${mode} (objets posés)`);
+
+        // Bonne réponse mais manipulation inachevée : à revoir, correction illustrée.
+        const groupes = mode === 'sachets' ? await page.getByTestId('sachet').count() : await page.getByTestId('personnage').count();
+        const juste = mode === 'sachets' ? total : total / groupes;
+        await boutonReponse(page, juste).click();
+        await expect(page.getByTestId('correction-panier')).toBeVisible();
+        await verifierMiseEnPage(page, `panier ${mode} (indice)`);
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await expect(page.getByTestId('calcul-panier')).toContainText(`= ${juste}`);
+        await verifierMiseEnPage(page, `panier ${mode} (solution)`);
+        await page.getByRole('button', { name: 'Suivant' }).click();
+        await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+        await verifierMiseEnPage(page, `panier ${mode} (fin de série)`);
       });
     }
 
@@ -167,10 +255,27 @@ for (const { nom, viewport } of ECRANS) {
     });
 
     for (const niveau of [1, 3]) {
+      test(`petite boutique division niveau ${niveau} : partage le plus chargé, déjà distribué, lisible`, async ({ page }) => {
+        await page.addInitScript((n) => {
+          localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ division: n }));
+        }, niveau);
+        // Partage au plus de parts du niveau, ouvert déjà distribué (brouillon) : mise en page la plus chargée, sans toucher.
+        const partie = partiePartageLongDistribue(niveau);
+        await injecterPartie(page, clePartie('boutique', 'division'), partie);
+        await page.goto('./operation/division/boutique');
+        await expect(page.getByTestId('partage')).toBeVisible();
+        await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(0);
+        const recus = await page.getByTestId('recu').evaluateAll((rs) => rs.map((r) => r.querySelectorAll('.partage__recu > *').length));
+        expect(recus.reduce((s, n) => s + n, 0)).toBe(partie.serie[0].parts.length);
+        await verifierMiseEnPage(page, `boutique division niv. ${niveau} (partage le plus chargé)`);
+      });
+
       test(`petite boutique division niveau ${niveau} : partage au toucher, correction et fin de série`, async ({ page }) => {
         await page.addInitScript((n) => {
           localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ division: n }));
         }, niveau);
+        // Dernier calcul de la série = partage au moins de parts du niveau : distribution complète en peu de touchers.
+        await injecterPartie(page, clePartie('boutique', 'division'), partiePartageCourt(niveau));
         await page.goto('./operation/division');
         await page.getByRole('button', { name: /Petite boutique/ }).click();
         await expect(page.getByTestId('partage')).toBeVisible();
@@ -180,7 +285,7 @@ for (const { nom, viewport } of ECRANS) {
         const { chacun, enfants } = await partageBoutique(page);
         await distribuerParts(page);
         await expect(page.getByTestId('tas').getByRole('button')).toHaveCount(0);
-        const recus = await page.getByTestId('recu').evaluateAll((rs) => rs.map((r) => r.children.length));
+        const recus = await page.getByTestId('recu').evaluateAll((rs) => rs.map((r) => r.querySelectorAll('.partage__recu > *').length));
         expect(recus).toHaveLength(enfants);
         expect(new Set(recus).size).toBe(1);
         await verifierMiseEnPage(page, `boutique division niv. ${niveau} (partagé)`);
@@ -200,17 +305,14 @@ for (const { nom, viewport } of ECRANS) {
         await page.getByRole('button', { name: 'Solution' }).click();
         await expect(page.getByTestId('solution')).toHaveText(new RegExp(`= ${chacun}$`));
         await page.getByRole('button', { name: 'Suivant' }).click();
-
-        for (let i = 1; i < 5; i++) {
-          await boutonReponse(page, (await partageBoutique(page)).chacun).click();
-          await page.getByRole('button', { name: 'Suivant' }).click();
-        }
         await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
         await verifierMiseEnPage(page, `boutique division niv. ${niveau} (fin de série)`);
       });
     }
 
     test('dizaines et unités : carte, plateau plein (9 + 9), correction et fin de série', async ({ page }) => {
+      // « Lire » est le dernier mode ouvert : sa partie, reprise au dernier calcul, finit la série en un toucher.
+      await injecterPartie(page, clePartie('dizaines', 'lire'), partieDernierCalcul('dizaines', 'lire'));
       await page.goto('./');
       await page.getByRole('button', { name: /Dizaines et unités/ }).click();
       await expect(page.getByTestId('nombre-cible')).toBeVisible();
@@ -229,16 +331,15 @@ for (const { nom, viewport } of ECRANS) {
       await verifierMiseEnPage(page, 'dizaines (solution)');
       await page.getByRole('button', { name: 'Suivant' }).click();
 
-      for (const [mode, ecran] of [['Lire', 'lire'], ['Décomposer', 'décomposer']]) {
+      for (const [mode, ecran] of [['Décomposer', 'décomposer'], ['Lire', 'lire']]) {
         await page.getByRole('button', { name: new RegExp(mode) }).click();
         await expect(page.getByTestId('enonce-dizaines')).toBeVisible();
         await verifierMiseEnPage(page, `dizaines (${ecran})`);
       }
-      for (let i = 0; i < 5; i++) {
-        await repondreDizaines(page);
-        await expect(page.getByTestId('assemblage')).toBeVisible();
-        await page.getByRole('button', { name: 'Suivant' }).click();
-      }
+      await expect(page.getByRole('list', { name: 'Calcul 5 sur 5' })).toBeVisible();
+      await repondreDizaines(page);
+      await expect(page.getByTestId('assemblage')).toBeVisible();
+      await page.getByRole('button', { name: 'Suivant' }).click();
       await expect(page.getByRole('region', { name: 'Série terminée' })).toBeVisible();
       await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
       await verifierMiseEnPage(page, 'dizaines (fin de série)');
