@@ -205,7 +205,7 @@ describe('scripts/preuve-mongodb-44.sh (docker simulé)', () => {
     expect(r.status, r.stdout + r.stderr).toBe(1);
     expect(preuve).toMatch(/^Statut : NON CONFORME$/m);
     expect(preuve).toMatch(attendu);
-  });
+  }, 30_000); // scripts bash simulés : plusieurs secondes sur une machine chargée (délai de 5 s dépassé)
 });
 
 // Story #241 : en CI, la cause d'un job preuve-mongodb-44 rouge est publiée en annotations (lisibles sans jeton par

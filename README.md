@@ -118,6 +118,26 @@ sudo systemctl enable --now docker
 Le script confirme alors « systemd=true dans /etc/wsl.conf et service docker activé : Docker redémarrera avec WSL. »
 (ou « Docker Desktop détecté »).
 
+## Installer l'application depuis Windows
+
+L'application s'installe comme un programme (icône de Pilou, fenêtre à elle) **depuis le mode parent seulement** :
+l'enfant ne voit jamais d'invite d'installation. Sur le poste Windows, l'application démarrée (section précédente) :
+
+1. Ouvrir **Chrome** ou **Edge** à l'adresse locale <http://localhost:8080> (ou le port choisi par `APP_PORT`).
+2. Toucher le bouton **« Parents »** en bas de l'accueil, puis répondre à la question de contrôle.
+3. En bas de l'espace parent, toucher le bouton **« Installer l'application »**, puis confirmer **« Installer »**
+   dans la fenêtre du navigateur. Si vous refusez, le bouton reste disponible pour plus tard.
+4. L'application s'ouvre dans sa propre fenêtre ; elle est ensuite lancée depuis le menu Démarrer ou le bureau.
+   Une fois installée, le bouton n'est plus affiché.
+
+Firefox ne propose pas l'installation : l'espace parent affiche alors « Pour installer l'application, ouvrez-la
+avec Chrome ou Edge. ». Sur iPhone et iPad, l'espace parent montre à la place un mode d'emploi en 2 étapes
+(« Partager » puis « Sur l'écran d'accueil »).
+
+**Vrai téléphone ou tablette** : l'installation exige une adresse sécurisée (HTTPS) ; seule l'adresse locale
+`localhost` du poste en est dispensée. L'installation sur un vrai mobile attend donc la mise en ligne de
+l'application en HTTPS.
+
 ## Démarrer en développement
 
 Une seule commande construit les images, vérifie le volume de données MongoDB, démarre `mongo`, `api` et `web`,

@@ -143,7 +143,7 @@ describe('playwright.config.js : trois moteurs', () => {
   });
 
   it('chaque test e2e (marché, rendre la monnaie, panier compris) tourne sur les trois moteurs : aucun filtre par navigateur', () => {
-    const fichiers = ['miseEnPage', 'parcours', 'sons', 'apiReelle'].map((n) => readFileSync(join(client, `e2e/${n}.e2e.js`), 'utf8'));
+    const fichiers = ['miseEnPage', 'parcours', 'sons', 'apiReelle', 'installation'].map((n) => readFileSync(join(client, `e2e/${n}.e2e.js`), 'utf8'));
     for (const source of fichiers) {
       expect(source).not.toMatch(/browserName|test\.(skip|fixme|only)\(|describe\.(skip|only)\(/);
     }

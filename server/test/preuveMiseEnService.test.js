@@ -210,7 +210,7 @@ describe('scripts/preuve-mise-en-service.sh (docker simulé, dépôt factice)', 
     const wsl = lancer(d, 'apres-wsl', { DEMARRE: iso(ENCORE + 100), BTIME: String(ENCORE + 50), ...e3 });
     expect(wsl.readme).toMatch(/^Statut : NON CONFORME$/m);
     expect(wsl.readme).toMatch(attendu);
-  });
+  }, 30_000); // scripts bash simulés : plusieurs secondes sur une machine chargée (délai de 5 s dépassé)
 
   it('application relancée à la main entre deux relevés : NON CONFORME, code 1', () => {
     const d = depot();

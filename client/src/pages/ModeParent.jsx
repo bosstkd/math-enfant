@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ControleParental from '../components/ControleParental.jsx';
+import InstallerApplication from '../components/InstallerApplication.jsx';
 import ReglageSons from '../components/ReglageSons.jsx';
 import TableauParent from '../components/TableauParent.jsx';
 import { basculerOperation } from '../logique/reglages.js';
@@ -14,7 +15,8 @@ import {
 } from '../services/reglages.js';
 import Dessin from '../components/Dessin.jsx';
 
-// Mode parent (route /parent) : contrôle parental, puis progrès, choix des opérations et réglage « Sons ».
+// Mode parent (route /parent) : contrôle parental, puis progrès, choix des opérations, réglage « Sons » et
+// installation de l'application (seul endroit où elle est proposée, story #245).
 // Le déverrouillage n'est gardé qu'en mémoire : la question est reposée à chaque visite.
 export default function ModeParent() {
   const naviguer = useNavigate();
@@ -72,6 +74,7 @@ function Consultation() {
         onBasculer={basculer}
       />
       <ReglageSons sons={sons} onChanger={changerSons} />
+      <InstallerApplication />
     </section>
   );
 }

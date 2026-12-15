@@ -20,13 +20,17 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 
 L'application peut être installée comme une application ordinaire : son icône (Pilou, la mascotte) apparaît alors sur l'écran d'accueil, et l'enfant l'ouvre d'un geste, en plein écran, sans navigateur ni barre d'adresse.
 
-1. Ouvrez l'adresse de l'application dans le navigateur de l'appareil.
-2. Selon l'appareil :
-   - **Android (Chrome)** : menu « ⋮ », puis « Installer l'application » (ou « Ajouter à l'écran d'accueil ») ;
-   - **iPhone ou iPad (Safari)** : bouton « Partager », puis « Sur l'écran d'accueil » ;
-   - **ordinateur (Chrome ou Edge)** : icône d'installation à droite de la barre d'adresse.
-3. Confirmez : l'icône « Maths en Jouant » apparaît sur l'écran d'accueil.
-4. Touchez l'icône : l'application s'ouvre en plein écran, aux couleurs de la charte.
+L'installation se fait **uniquement depuis l'espace parent** : l'application retient l'invite d'installation du navigateur, si bien que l'enfant ne voit jamais de bandeau ni de bouton « Installer » dans ses écrans.
+
+1. Ouvrez l'adresse de l'application dans le navigateur de l'appareil, puis entrez dans l'espace parent (voir « Entrer dans l'espace parent » plus bas).
+2. En bas de l'espace parent, selon l'appareil :
+   - **Chrome ou Edge (ordinateur, Android)** : touchez le gros bouton **« Installer l'application »**, puis confirmez dans la fenêtre du navigateur. Si vous refusez, le bouton reste là pour plus tard ;
+   - **iPhone ou iPad** : un mode d'emploi illustré remplace le bouton : touchez **« Partager »**, puis **« Sur l'écran d'accueil »** ;
+   - **autre navigateur (Firefox par exemple)** : une phrase vous invite à ouvrir l'application avec Chrome ou Edge.
+3. L'icône « Maths en Jouant » apparaît sur l'écran d'accueil (ou dans le menu Démarrer sous Windows).
+4. Touchez l'icône : l'application s'ouvre en plein écran, aux couleurs de la charte. Une fois installée, le bouton et le mode d'emploi ne sont plus affichés.
+
+Sur un vrai téléphone ou une vraie tablette, l'installation exige une adresse sécurisée (HTTPS) : elle sera possible une fois l'application mise en ligne en HTTPS. Sur l'ordinateur, l'adresse locale `http://localhost:8080` suffit.
 
 Après une première ouverture, les écrans de l'application (images, sons, police) sont gardés sur l'appareil ; les progrès sont envoyés au serveur dès que le réseau revient. Une nouvelle version de l'application est prise en compte quand toutes ses fenêtres ont été fermées puis rouvertes.
 
@@ -329,6 +333,10 @@ Le choix est enregistré automatiquement, dans le navigateur et sur le serveur. 
 3. Recochez-la pour autoriser de nouveau les sons : le dernier choix de l'enfant (son actif ou coupé) s'applique aussitôt.
 
 Ce réglage est enregistré automatiquement avec les autres réglages, dans le navigateur et sur le serveur.
+
+### Installer l'application
+
+Tout en bas de l'espace parent : bouton « Installer l'application », mode d'emploi iPhone/iPad ou phrase pour les autres navigateurs (voir « Installer l'application sur l'écran d'accueil (parent) »).
 
 Touchez **« Accueil »** pour quitter l'espace parent.
 

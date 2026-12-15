@@ -666,6 +666,21 @@ export const DESSINS = {
       <path d="M42 22 L58 42 M58 22 L42 42" fill="none" stroke="#8d99ae" strokeWidth="6" strokeLinecap="round" />
     </>
   ),
+  // Mode d'emploi d'installation sur iPhone/iPad (story #245) : bouton « Partager » (boîte + flèche vers le haut)
+  // puis « Sur l'écran d'accueil » (carré + signe plus).
+  partager: () => (
+    <>
+      <path d="M22 24 L14 24 L14 58 L50 58 L50 24 L42 24" fill="#fff" {...trait} />
+      <path d="M32 40 L32 6" fill="none" stroke="#118ab2" strokeWidth="5" strokeLinecap="round" />
+      <path d="M22 16 L32 6 L42 16" fill="none" stroke="#118ab2" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'ecran-accueil': () => (
+    <>
+      <rect x="8" y="8" width="48" height="48" rx="10" fill="#fff" {...trait} />
+      <path d="M32 20 L32 44 M20 32 L44 32" fill="none" stroke={CONTOUR} strokeWidth="5" strokeLinecap="round" />
+    </>
+  ),
   hibou: () => (
     <>
       <path d="M14 16 L20 6 L26 14 M38 14 L44 6 L50 16" fill="#8d5524" {...trait} />
