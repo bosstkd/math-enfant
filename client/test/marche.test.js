@@ -33,9 +33,10 @@ describe('Catalogue des étals', () => {
 });
 
 describe('Paniers du marché', () => {
-  it('proposé seulement dans l’espace Addition', () => {
+  it('proposé dans les espaces Addition (« Le marché ») et Soustraction (« Rendre la monnaie »)', () => {
     expect(proposeMarche('addition')).toBe(true);
-    for (const op of ['soustraction', 'multiplication', 'division', 'dizaines']) expect(proposeMarche(op)).toBe(false);
+    expect(proposeMarche('soustraction')).toBe(true);
+    for (const op of ['multiplication', 'division', 'dizaines']) expect(proposeMarche(op)).toBe(false);
   });
 
   it.each(IDS_ETALS.flatMap((etal) => [1, 2, 3].map((n) => [etal, n])))(

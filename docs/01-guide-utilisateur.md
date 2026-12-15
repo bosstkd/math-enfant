@@ -83,6 +83,19 @@ Dans l'espace **Addition**, une carte « Le marché » ouvre un jeu de courses. 
 
 Au niveau 1, le total du panier est d'au plus 20 € ; aux niveaux 2 et 3, il va de 21 à 100 € (2 objets au niveau 2, 3 au niveau 3). Aucun chronomètre, aucun score affiché.
 
+## Rendre la monnaie (soustraction)
+
+Dans l'espace **Soustraction**, une carte « Rendre la monnaie » ouvre le même marché, mais c'est l'enfant qui tient l'étal. Elle n'apparaît que si le parent a laissé la soustraction proposée à l'enfant (sinon la page renvoie à l'accueil).
+
+1. Le bandeau « **Argent pour jouer** » reste affiché, comme au marché.
+2. Pilou dit « Choisis un étal ! » : **Fruits et légumes**, **Boulangerie** ou **Jouets** (mêmes objets et mêmes prix qu'au marché).
+3. Pilou dit « Rends la monnaie ! » : un client (un enfant dessiné) achète 1 à 3 objets. L'écran montre chaque objet avec son prix, le **prix** total de l'achat et le **billet** donné par le client (5 €, 10 €, 20 € ou 50 €, toujours plus que le prix).
+4. L'enfant touche les pièces et billets du porte-monnaie pour composer la monnaie sur le plateau ; toucher l'argent posé le retire. « **Tu rends … €** » affiche en permanence la somme posée.
+5. **Valider** : toute combinaison est juste si sa somme est égale au billet moins le prix (par exemple pour 7 € : 5 € + 2 €, ou 2 € + 2 € + 2 € + 1 €). Sinon, Pilou encourage et montre le billet, moins les objets achetés et leur prix, égale « ? », avec un indice (« Pars de 13 € et compte jusqu'à 20 € ! ») ; « Réessayer » retrouve l'argent posé, « Solution » montre la monnaie attendue et un exemple de pièces et billets justes.
+6. Une partie compte 5 clients. Elle compte pour le **niveau** de la soustraction et pour la ligne **Soustraction** de « Mes progrès ». Une partie terminée donne un **autocollant**. Une partie quittée est reprise au même client en revenant dans le même étal.
+
+Au niveau 1, le billet est de 5, 10 ou 20 € (1 ou 2 objets) ; aux niveaux 2 et 3, il va jusqu'à 50 € (montants jusqu'à 100 €, 1 à 3 objets). Aucun chronomètre, aucune pénalité.
+
 ## Le jeu « Dizaines et unités »
 
 Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
@@ -99,7 +112,7 @@ Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de
 
 ## Pilou présente les jeux
 
-La première fois que l'enfant ouvre la **Petite boutique**, **Le marché** ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie** ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
 
 1. Touchez **« C'est parti ! »** pour fermer la présentation.
 2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.

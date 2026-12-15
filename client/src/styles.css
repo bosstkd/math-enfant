@@ -1695,3 +1695,77 @@ body {
   font-size: 1.3rem;
   font-weight: bold;
 }
+
+/* Rendre la monnaie (marché, soustraction) : client + achat, prix, billet donné ; correction billet − prix = monnaie. */
+.monnaie__client {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.monnaie__visage {
+  flex: 0 0 auto;
+  font-size: 3.5rem;
+}
+
+.monnaie__ligne {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 1.3rem;
+  color: #3d2c1e;
+}
+
+.monnaie-rendue {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.monnaie-rendue__terme {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.monnaie-rendue__achat {
+  font-size: 2rem;
+  line-height: 1.1;
+}
+
+.monnaie-rendue__signe {
+  font-size: 1.6rem;
+  font-weight: bold;
+}
+
+.monnaie-rendue__prix {
+  font-size: 1.1rem;
+  font-weight: bold;
+}
+
+.monnaie-rendue__resultat {
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: var(--couleur);
+  color: #fff;
+}
+
+.monnaie-rendue__exemple {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+}

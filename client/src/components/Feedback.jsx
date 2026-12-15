@@ -3,7 +3,9 @@ import Assemblage from './Assemblage.jsx';
 import Dessin from './Dessin.jsx';
 import CorrectionRetenue from './CorrectionRetenue.jsx';
 import Mascotte from './Mascotte.jsx';
+import { Argent } from './PorteMonnaie.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
+import { exempleMonnaie } from '../logique/marche.js';
 
 // Un élément dessiné : un objet seul, ou un paquet (objet + nombre, ex. une dizaine).
 function Morceau({ objet, valeur, enleve }) {
@@ -81,6 +83,49 @@ export function AdditionPanier({ articles, total = null }) {
   );
 }
 
+// « Rendre la monnaie » (`explication.monnaie`) : le billet donné, moins le prix de l'achat (objets + total),
+// égale la monnaie à rendre : « ? » pendant l'indice ; avec la solution, la somme et un exemple de combinaison
+// juste en pièces et billets de la boutique.
+export function MonnaieRendue({ exercice, solution = false }) {
+  const { billet, total, articles, resultat } = exercice;
+  const monnaie = solution ? `${resultat} €` : '?';
+  const exemple = solution ? exempleMonnaie(resultat) : [];
+  const libelle = `${billet} € − ${total} € = ${monnaie}${solution ? ` : ${exemple.map((v) => `${v} €`).join(' + ')}` : ''}`;
+  return (
+    <div className="monnaie-rendue" role="img" aria-label={libelle} data-testid="monnaie-rendue">
+      <span className="monnaie-rendue__terme" data-testid="monnaie-billet" aria-hidden="true">
+        <Argent valeur={billet} />
+      </span>
+      <span className="monnaie-rendue__signe" aria-hidden="true">
+        −
+      </span>
+      <span className="monnaie-rendue__terme monnaie-rendue__achat" data-testid="monnaie-prix" aria-hidden="true">
+        {articles.map((article, i) => (
+          <Dessin key={i} nom={article.dessin} />
+        ))}
+        <span className="monnaie-rendue__prix">{total} €</span>
+      </span>
+      <span className="monnaie-rendue__signe" aria-hidden="true">
+        =
+      </span>
+      <span className="monnaie-rendue__terme monnaie-rendue__resultat" data-testid="monnaie-attendue" aria-hidden="true">
+        {solution ? (
+          <>
+            <span className="monnaie-rendue__exemple" data-testid="monnaie-exemple">
+              {exemple.map((v, i) => (
+                <Argent key={i} valeur={v} mini />
+              ))}
+            </span>
+            <span className="monnaie-rendue__prix">{monnaie}</span>
+          </>
+        ) : (
+          <span className="monnaie-rendue__prix">?</span>
+        )}
+      </span>
+    </div>
+  );
+}
+
 // Retour après une réponse : message de Pilou. Si la réponse est à revoir, d'abord un indice
 // (illustration + phrase, sans le résultat) avec « Réessayer » ou « Solution » ; la solution
 // n'apparaît qu'à la demande, suivie de « Suivant ». Aucun score affiché.
@@ -102,9 +147,10 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
       {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
       {!correcte && (
         <>
-          {exercice.contexte === 'marche' && (
+          {exercice.contexte === 'marche' && exercice.operation === 'addition' && (
             <AdditionPanier articles={exercice.articles} total={indice ? null : exercice.resultat} />
           )}
+          {explication.monnaie && <MonnaieRendue exercice={exercice} solution={!indice} />}
           {explication.retenue && (
             <CorrectionRetenue
               key={indice ? 'indice' : 'solution'}
@@ -112,7 +158,7 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
               libelle={indice ? explication.indice : explication.solution}
             />
           )}
-          {!explication.assemblage && !explication.retenue && (
+          {!explication.assemblage && !explication.retenue && !explication.monnaie && (
             <Illustration
               explication={explication}
               libelle={indice ? explication.indice : explication.solution}

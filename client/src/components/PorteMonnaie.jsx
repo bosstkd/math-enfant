@@ -15,7 +15,8 @@ export function Argent({ valeur, mini = false }) {
 // Contrôlé : `valeurs` = montants posés (dans l'ordre), `onChange(nouvellesValeurs)`.
 // Petite boutique : le total n'est jamais affiché (c'est à l'enfant de le composer) ; le marché passe
 // `montantVisible` : le montant posé est affiché en permanence sous le plateau.
-export default function PorteMonnaie({ valeurs, onChange, montantVisible = false }) {
+// `verbe` : début de la phrase du montant (« Tu donnes » pour payer, « Tu rends » pour la monnaie).
+export default function PorteMonnaie({ valeurs, onChange, montantVisible = false, verbe = 'Tu donnes' }) {
   const poser = (valeur) => onChange([...valeurs, valeur]);
   const retirer = (index) => onChange(valeurs.filter((_, i) => i !== index));
 
@@ -32,7 +33,7 @@ export default function PorteMonnaie({ valeurs, onChange, montantVisible = false
       </ul>
       {montantVisible && (
         <p className="porte-monnaie__montant" data-testid="montant-pose" aria-live="polite">
-          Tu donnes <strong>{totalPlateau(valeurs)} €</strong>
+          {verbe} <strong>{totalPlateau(valeurs)} €</strong>
         </p>
       )}
       <div className="porte-monnaie__reserve" role="group" aria-label="Porte-monnaie">

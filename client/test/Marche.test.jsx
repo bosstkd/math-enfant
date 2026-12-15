@@ -47,7 +47,7 @@ describe('Carte « Le marché »', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Le marché' })).toBeInTheDocument();
   });
 
-  it.each(['soustraction', 'multiplication', 'division'])('absente de l’espace %s ; route redirigée', (op) => {
+  it.each(['multiplication', 'division'])('absente de l’espace %s ; route redirigée', (op) => {
     const { unmount } = rendreApp(`/operation/${op}`);
     expect(screen.queryByRole('button', { name: /Le marché/ })).toBeNull();
     unmount();

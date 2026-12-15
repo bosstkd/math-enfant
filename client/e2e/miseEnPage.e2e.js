@@ -174,6 +174,35 @@ for (const { nom, viewport } of ECRANS) {
       await verifierMiseEnPage(page, 'marché (fin de série)');
     });
 
+    test('rendre la monnaie : client, billet, monnaie posée, correction visuelle et fin de série', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ soustraction: 3 })));
+      await injecterPartie(page, clePartie('monnaie', 'jouets'), partieDernierCalcul('monnaie', 'jouets', 3));
+      await page.goto('./operation/soustraction/marche');
+      await expect(page.getByRole('heading', { name: 'Rendre la monnaie' })).toBeVisible();
+      await verifierMiseEnPage(page, 'monnaie (étals)');
+      await page.getByTestId('etal-jouets').click();
+      await expect(page.getByTestId('argent-pour-jouer')).toBeVisible();
+      await expect(page.getByTestId('billet-donne')).toBeVisible();
+      await verifierMiseEnPage(page, 'monnaie (achat niv. 3)');
+
+      const billet = Number(await page.getByTestId('billet-donne').locator('.argent').getAttribute('data-valeur'));
+      const total = Number((await page.getByTestId('total-achat').textContent()).match(/\d+/)[0]);
+      const monnaie = billet - total;
+      await page.getByRole('button', { name: 'Poser 1 €' }).click();
+      await composerMontant(page, monnaie);
+      await expect(page.getByTestId('montant-pose')).toHaveText(`Tu rends ${monnaie + 1} €`);
+      await verifierMiseEnPage(page, 'monnaie (plateau rempli)');
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await expect(page.getByTestId('monnaie-rendue')).toHaveAttribute('aria-label', `${billet} € − ${total} € = ?`);
+      await verifierMiseEnPage(page, 'monnaie (indice)');
+      await page.getByRole('button', { name: 'Solution' }).click();
+      await expect(page.getByTestId('monnaie-exemple')).toBeVisible();
+      await verifierMiseEnPage(page, 'monnaie (solution)');
+      await page.getByRole('button', { name: 'Suivant' }).click();
+      await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+      await verifierMiseEnPage(page, 'monnaie (fin de série)');
+    });
+
     test('petite boutique multiplication niveau 3 : panier de 6 à 9 articles lisible', async ({ page }) => {
       await page.addInitScript(() => {
         localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ multiplication: 3 }));

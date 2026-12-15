@@ -1,4 +1,4 @@
-// Partie en cours (séries de calcul `calcul-<op>`, petite boutique `boutique-<op>`, marché `marche-<étal>`, dizaines `dizaines-<mode>`) :
+// Partie en cours (séries de calcul `calcul-<op>`, petite boutique `boutique-<op>`, marché `marche-<étal>` ou `monnaie-<étal>`, dizaines `dizaines-<mode>`) :
 // retrouvée telle quelle si l'enfant quitte puis revient, pour que la série de 5 soit terminée et enregistrée
 // comme les autres (pas d'enregistrement par réponse).
 // Pur : la lecture / écriture locale est dans services/parties.js.
