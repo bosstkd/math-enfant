@@ -1,0 +1,109 @@
+/* Charte graphique de l'espace enfant (story #236) : SEUL endroit où sont définies la palette, la police, les tailles
+   de texte, les tailles minimales des zones touchables, les espacements et les arrondis. styles.css n'emploie que ces
+   variables (aucune couleur, police ou taille de texte écrite en dur ; testé par test/theme.test.js).
+   Contrastes contrôlés par test/theme.test.js : texte ≥ 4,5:1, gros texte et icônes de bouton ≥ 3:1.
+   Les dessins SVG (Dessin.jsx, Mascotte.jsx, barres et cubes, autocollants) gardent leurs propres couleurs
+   d'illustration, avec un contour sombre. */
+
+/* Police Andika (SIL, licence OFL : assets/polices/LICENCE-OFL.txt), conçue pour les lecteurs débutants
+   (a et g « d'écolier », I/l/1 bien distincts). Fournie avec l'application : aucune requête vers un site extérieur. */
+@font-face {
+  font-family: 'Andika';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/polices/andika-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Andika';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./assets/polices/andika-latin-700-normal.woff2') format('woff2');
+}
+
+:root {
+  /* — Palette — */
+  --couleur-texte: #3d2c1e;
+  --couleur-texte-doux: #6b5a48;
+  --couleur-sur-couleur: #ffffff;
+  --couleur-surface: #ffffff;
+  --couleur-surface-douce: #fffdf5;
+  --couleur-creme: #fff3c4;
+  --couleur-rose-pale: #ffe5ec;
+  --couleur-beige: #efe7da;
+  --couleur-silhouette: #ece4db;
+  --couleur-bordure: #8a7860;
+  --couleur-accent: #8338ec;
+  --couleur-accent-pale: #efe3ff;
+  --couleur-accent-fonce: #4b2a8a;
+  --couleur-surlignage: #7b5cd6;
+  --couleur-vif: #d6005c;
+  --couleur-reussite: #1f6b2c;
+  --couleur-reussite-pale: #d8f5dd;
+  --couleur-attention: #7a5200;
+  --couleur-attention-pale: #fff0c2;
+  --couleur-or: #ffd166;
+  --couleur-or-bord: #9a6200;
+  --couleur-billet: #b7e4c7;
+  --couleur-billet-bord: #2d7a52;
+  /* Une couleur par opération / jeu : fond des gros boutons (texte blanc) et titres. */
+  --couleur-addition: #c2185b;
+  --couleur-soustraction: #0277bd;
+  --couleur-multiplication: #2e7d32;
+  --couleur-division: #b45309;
+  --couleur-dizaines: #7b3fc4;
+  /* Ombres portées (non comptées comme couleurs de texte). */
+  --ombre: rgba(0, 0, 0, 0.15);
+  --ombre-legere: rgba(0, 0, 0, 0.1);
+  --fond-page: linear-gradient(180deg, var(--couleur-creme) 0%, var(--couleur-rose-pale) 100%);
+
+  /* — Police — */
+  --police: 'Andika', 'Trebuchet MS', system-ui, sans-serif;
+
+  /* — Tailles de texte — */
+  --texte-mini: 0.75rem;
+  --texte-compact: 0.875rem;
+  --texte-petit: 1rem;
+  --texte-normal: 1.25rem;
+  --texte-moyen: 1.5rem;
+  --texte-grand: 2rem;
+  --texte-tres-grand: 2.5rem;
+  --texte-geant: 3.5rem;
+  --texte-immense: 4.5rem;
+
+  /* — Zones touchables — */
+  --touche-min: 56px;
+  --touche: 64px;
+  --touche-haute: 72px;
+  --touche-parent: 48px;
+
+  /* — Espacements — */
+  --espace-xs: 4px;
+  --espace-s: 8px;
+  --espace-m: 12px;
+  --espace-l: 16px;
+  --espace-xl: 24px;
+
+  /* — Arrondis — */
+  --arrondi-s: 8px;
+  --arrondi-m: 12px;
+  --arrondi-l: 16px;
+  --arrondi-xl: 20px;
+  --arrondi-xxl: 24px;
+  --arrondi-pilule: 32px;
+  --arrondi-rond: 50%;
+}
+
+/* Mouvement réduit demandé par l'appareil : toutes les animations et transitions sont coupées. L'état de base de
+   chaque élément animé est son état final : l'enfant voit directement l'image finale (simple changement d'image). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

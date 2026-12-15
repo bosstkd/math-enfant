@@ -15,6 +15,9 @@ export async function simulerApi(page) {
   return envois;
 }
 
+/** Taille minimale d'une zone touchable de l'espace enfant (--touche-min de src/theme.css, critère de la story #236). */
+export const TOUCHE_MIN = 56;
+
 /** Mesure : aucun défilement horizontal, et chaque bouton visible atteint sa taille minimale. Visible = a une boîte
  *  (getClientRects), éléments fixes compris : aucun bouton n'échappe à la mesure. Dans l'espace enfant, le bouton son
  *  est mesuré comme les autres, n'est jamais fixe ni collant, reste dans la bande du haut (hors du cadre qui défile,
@@ -56,9 +59,11 @@ export async function verifierMiseEnPage(page, nomEcran) {
         dansBande: son.closest('.espace-enfant__bande') !== null,
         dansCadre: contenu !== null && contenu.contains(son),
       },
-      boutons: [...document.querySelectorAll('button')].filter(visible).map((b) => {
+      // Zones touchables : boutons, et dans l'espace enfant tout lien, rôle bouton ou champ (story #236 : ≥ 56 px).
+      boutons: [...document.querySelectorAll(document.querySelector('.espace-enfant')
+        ? 'button, a[href], [role="button"], input:not([type="hidden"]), select, textarea' : 'button')].filter(visible).map((b) => {
         const r = b.getBoundingClientRect();
-        return { texte: b.textContent.trim() || b.getAttribute('aria-label') || '', classe: b.className, largeur: r.width, hauteur: r.height, droite: r.right };
+        return { texte: b.textContent.trim() || b.getAttribute('aria-label') || '', classe: b.getAttribute('class') || '', largeur: r.width, hauteur: r.height, droite: r.right };
       }),
     };
   });
@@ -74,8 +79,9 @@ export async function verifierMiseEnPage(page, nomEcran) {
       .toBeLessThanOrEqual(mesures.hauteurFenetre);
   }
   for (const b of mesures.boutons) {
-    // Bouton discret « Parents » : touchable (≥ 48 px) mais volontairement moins visible.
-    const min = b.classe.includes('bouton-parent') ? 48 : 64;
+    // Charte (story #236) : toute zone touchable de l'espace enfant ≥ 56 px (TOUCHE_MIN), bouton discret « Parents »
+    // compris ; les boutons du jeu gardent 64 px. Espace parent (hors espace enfant) : 48 px.
+    const min = b.classe.includes('bouton-parent') ? (mesures.espaceEnfant ? TOUCHE_MIN : 48) : 64;
     const nom = `${nomEcran} — « ${b.texte} »`;
     expect(Math.round(b.largeur), `${nom} : largeur`).toBeGreaterThanOrEqual(min);
     expect(Math.round(b.hauteur), `${nom} : hauteur`).toBeGreaterThanOrEqual(min);

@@ -25,10 +25,10 @@ La page d'accueil présente :
 
 | Bouton | Symbole | Couleur |
 | --- | --- | --- |
-| Addition | + | rose |
+| Addition | + | framboise |
 | Soustraction | − | bleu |
 | Multiplication | × | vert |
-| Division | ÷ | orange |
+| Division | ÷ | orange foncé |
 
 Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas), et un petit bouton discret **« 🔒 Parents »** ouvre l'espace parent (voir « L'espace parent »).
 
@@ -301,6 +301,16 @@ L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musi
 4. On peut aussi baisser le volume de l'appareil ; sur iPhone et iPad, le mode silencieux coupe aussi les sons de l'application.
 5. Toutes les informations restent visibles à l'écran : un enfant qui joue sans le son ne manque rien.
 6. L'espace parent ne fait aucun son.
+
+## Lisibilité et confort
+
+Tous les écrans de l'enfant suivent la même présentation, pour qu'il s'y retrouve facilement :
+
+1. **Les mêmes couleurs partout** : chaque opération garde sa couleur (sur l'accueil, dans son espace, dans ses jeux et dans « Mes progrès ») ; le fond crème et rose reste le même d'un écran à l'autre.
+2. **Une écriture très lisible** : la police Andika, dessinée pour les enfants qui apprennent à lire (le « a » et le « g » s'écrivent comme à l'école, le « I » majuscule, le « l » et le « 1 » ne se confondent pas). Elle est rangée dans l'application : rien n'est chargé depuis un autre site.
+3. **Des textes bien contrastés** : chaque texte se détache nettement de son fond, même au soleil sur un téléphone.
+4. **De gros boutons** : chaque bouton ou zone à toucher mesure au moins 56 × 56 pixels (la plupart 64), sur téléphone comme sur tablette, et rien ne dépasse sur le côté de l'écran.
+5. **Moins de mouvement sur demande** : si l'appareil est réglé pour réduire les animations (réglage d'accessibilité « Réduire les animations » sur iPhone et iPad, « Supprimer les animations » sur Android), Pilou, les pièces, les autocollants et les corrections animées ne bougent plus : l'image finale s'affiche directement.
 
 ## Sécurité pour l'enfant
 

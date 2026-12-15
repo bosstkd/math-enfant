@@ -5,6 +5,17 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+// Variables du thème (story #236) : les valeurs de styles.css passent par src/theme.css, résolues ici.
+const theme = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8');
+const variables = Object.fromEntries([...theme.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+const resoudre = (valeur) => {
+  let v = valeur;
+  for (let i = 0; i < 10 && /var\(--/.test(v); i += 1) {
+    // Variable locale (--couleur posée par une page) : laissée telle quelle.
+    v = v.replace(/var\((--[\w-]+)\)/g, (tout, nom) => variables[nom] ?? tout);
+  }
+  return v;
+};
 
 function regle(selecteur) {
   const echappe = selecteur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -17,7 +28,9 @@ function regle(selecteur) {
       .filter(Boolean)
       .map((d) => {
         const i = d.indexOf(':');
-        return [d.slice(0, i).trim(), d.slice(i + 1).trim()];
+        const propriete = d.slice(0, i).trim();
+        // Les variables locales (--couleur d'une opération) restent telles quelles.
+        return [propriete, propriete.startsWith('--') ? d.slice(i + 1).trim() : resoudre(d.slice(i + 1).trim())];
       }),
   );
 }

@@ -21,6 +21,7 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 - Pilou présente la petite boutique, le marché, la monnaie, le panier et le jeu des dizaines à leur première ouverture (bouton « Présentation » pour revoir), et réagit à chaque réponse : joie pour une bonne réponse, encouragement sinon, jamais de tristesse.
 - Des sons courts et doux (bonne réponse, réponse à revoir, toucher, pièce, tiroir-caisse, fanfare de l'autocollant, Pilou), joués seulement après le premier toucher, sans musique de fond, chacun accompagné de son équivalent visuel ; un gros bouton son sur chaque écran de l'enfant (actif par défaut, choix gardé sur l'appareil) et un réglage « Sons » dans l'espace parent qui coupe tout et bloque ce bouton (cadenas).
 - Après chaque réponse, un encouragement de Pilou ; si la réponse est à revoir, un indice illustré avec des objets à compter (dizaines regroupées pour les grands nombres), sans donner la réponse, et le choix de réessayer ou de voir la solution.
+- Une charte graphique unique pour tous les écrans de l'enfant : mêmes couleurs, police très lisible (Andika, fournie avec l'application), textes contrastés, zones à toucher d'au moins 56 × 56 pixels, aucun débordement sur téléphone ou tablette, animations coupées quand l'appareil demande moins de mouvement.
 - Code publiable sans exposer d'information sensible : configuration par variables d'environnement (modèle `.env.example`), aucun secret dans le dépôt (contrôle gitleaks).
 
 ## Sommaire
