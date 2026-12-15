@@ -84,19 +84,28 @@ declare -A empreintes=()
   fi
 )
 
-echo "=== client : application installable (Playwright, Chromium : manifeste, icônes, service worker, installabilité, standalone) ==="
+echo "=== client : application installable (Chromium) et hors connexion (Chromium, Firefox, WebKit) — Playwright ==="
 # Même suite que tests/lancer-tests.sh (script de test unique du conteneur « tests », job CI « tests »), sur client/dist
-# déjà construit. Chromium préparé dans ce shell : ses bibliothèques (LD_LIBRARY_PATH) servent aussi à la répétition
-# sans Docker de l'image tests (scripts/repeter-deploiement.mjs), qui relance cette suite. Chromium impossible ici :
-# avertissement (exécuté par la CI) ; E2E_OBLIGATOIRE=1 → échec.
-if exports=$(./scripts/preparer-navigateur.sh chromium); then
-  eval "$exports"
+# déjà construit. Moteurs préparés dans ce shell : leurs bibliothèques (LD_LIBRARY_PATH, EGL de WebKit…) et
+# E2E_NAVIGATEURS (moteurs retenus) servent aussi à la répétition sans Docker de l'image tests
+# (scripts/repeter-deploiement.mjs), qui relance cette suite. Moteur impossible ici : sauté avec avertissement
+# (exécuté par la CI) ; E2E_OBLIGATOIRE=1 → échec.
+moteurs_application=()
+for navigateur in $(tr ',' ' ' <<<"${E2E_NAVIGATEURS:-chromium,firefox,webkit}"); do
+  if exports=$(./scripts/preparer-navigateur.sh "$navigateur"); then
+    eval "$exports"
+    moteurs_application+=("$navigateur")
+  elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
+    echo "ÉCHEC : $navigateur indisponible et E2E_OBLIGATOIRE=1" >&2
+    exit 1
+  else
+    echo "AVERTISSEMENT : $navigateur indisponible ici, ses tests application/hors connexion sont sautés (exécutés par la CI, job tests)." >&2
+  fi
+done
+if [ ${#moteurs_application[@]} -gt 0 ]; then
+  E2E_NAVIGATEURS=$(IFS=,; echo "${moteurs_application[*]}")
+  export E2E_NAVIGATEURS
   (cd client && E2E_BUILD_FAIT=1 npm run test:application)
-elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
-  echo "ÉCHEC : chromium indisponible et E2E_OBLIGATOIRE=1" >&2
-  exit 1
-else
-  echo "AVERTISSEMENT : chromium indisponible ici, tests de l'application installable sautés (exécutés par la CI, job tests)." >&2
 fi
 
 echo "=== shellcheck des scripts de démarrage DevPilot ==="

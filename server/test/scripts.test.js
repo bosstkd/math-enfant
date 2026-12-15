@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { imageMongoFigee, imageMongoProduction } from './versionMongo.js';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -325,7 +326,7 @@ esac`;
     expect(appels.filter((a) => a.endsWith('id-mongo')).length).toBeGreaterThan(1);
     expect(appels.filter((a) => /up -d --build$/.test(a))).toHaveLength(1);
     expect(appels.filter((a) => a === 'sleep 2').length).toBeGreaterThan(1);
-  }, 20000);
+  }, DELAI_SCRIPTS_MS);
 
   it.each([
     ['unhealthy', { ETAT_MONGO: 'unhealthy running', UP_DUREE: '30' }, 'mongo', /unhealthy running/],
@@ -375,7 +376,7 @@ esac`;
     expect(r.stderr).toMatch(/Le service mongo n'est pas en bonne santé \(toujours « starting running » après 2 s\)/);
     expect(r.stderr).toContain('journal du service mongo');
     expect(sansDc(composeSeul(appels)).at(-1)).toBe('down -v --remove-orphans');
-  }, 20000);
+  }, DELAI_SCRIPTS_MS);
 
   it.each(['0', 'abc', '-5'])('DELAI_SANTE=%s refusé avant tout démarrage', (delai) => {
     const { r, appels } = lancer({ DELAI_SANTE: delai });
@@ -528,7 +529,7 @@ esac`;
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(r.stdout).toMatch(/toujours « starting running » après 2 s/);
     expect(readFileSync(join(sim.bin, 'surcharge-vue.yml'), 'utf8')).toContain('retries: 1000');
-  }, 20000);
+  }, DELAI_SCRIPTS_MS);
 
   it.each([
     ['panne ignorée (code 0)', { PANNE_IGNOREE: '1', ETAT_AUTRES: 'healthy running' }, /code de sortie 0/],
@@ -1744,7 +1745,7 @@ describe('scripts/forcer-echecs-conteneurs.sh (échecs forcés rejoués sur une 
       for (const signal of ['SIGKILL', 'SIGCONT']) {
         try { process.kill(-sh.pid, signal); } catch { /* groupe déjà vide */ }
       }
-    }, 20_000);
+    }, DELAI_SCRIPTS_MS);
   });
 
   it('cas inconnu refusé', () => {

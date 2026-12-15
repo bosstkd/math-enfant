@@ -211,15 +211,19 @@ Chaque service attend que le précédent soit sain (`depends_on: condition: serv
 
 Variables lues (toutes dans `.env.example`) : `PORT`, `MONGODB_URI` (défaut `mongodb://mongo:27017/maths-en-jouant`), `BASE_HREF`, `MONGODB_URI_TEST` (défaut `mongodb://mongo:27017/maths-en-jouant-test`). `MONGO_AUTH_OBLIGATOIRE` est fixé à `0` pour l'API de test (base jetable sans compte), quelle que soit la valeur du `.env`. Le job CI `tests` lance exactement `./scripts/tests-conteneurs.sh`, sans `.env` (aucun secret, aucune variable propre à la CI). Les tests Playwright tournent dans le job séparé `e2e`.
 
-### Tests de l'application installable (Chromium)
+### Tests de l'application installable (Chromium) et du hors connexion (trois moteurs)
 
 `client/e2e/application.pwa.js` (configuration `client/playwright.application.config.js`, Chromium complet seulement) vérifie dans un vrai navigateur : manifeste servi à la racine en `application/manifest+json` (noms, `id`/`start_url`/`scope` = préfixe de l'application, `standalone`, `orientation: any`, couleurs = jetons de la charte), chaque icône en 200 à sa taille, service worker qui contrôle la page au chargement suivant, contrôle d'installabilité de Chromium (protocole DevTools : aucune erreur), lancement en fenêtre d'application (`--app`) où `display-mode: standalone` est vrai, et aucune requête hors de l'origine de l'application (accueil, carte, précache).
 
+`client/e2e/horsConnexion.pwa.js` (même configuration) est joué dans **Chromium, Firefox et WebKit** : chaque test passe par un relais local qui sert l'application et une API simulée, puis le coupe pour simuler la perte du réseau. `E2E_NAVIGATEURS` restreint les moteurs (défaut : les trois).
+
 ```bash
-cd client && npx playwright install --with-deps chromium && npm run test:application
+cd client && npx playwright install --with-deps chromium firefox webkit && npm run test:application
+# un seul moteur (hors connexion seulement hors Chromium) :
+E2E_NAVIGATEURS=webkit npm run test:application
 ```
 
-Cette suite fait partie du **script de test unique** : `tests/lancer-tests.sh` (conteneur `tests`, donc `./scripts/tests-conteneurs.sh` et le job CI `tests`) la lance après les suites Vitest ; l'image `tests/Dockerfile` installe Chromium et ses bibliothèques à la construction. `./devpilot-verify.sh` la lance aussi. Le script `build` du client impose `NODE_ENV=production` (build de production même si l'environnement fixe `NODE_ENV=development`) : le service worker n'est enregistré que dans ce build.
+Cette suite fait partie du **script de test unique** : `tests/lancer-tests.sh` (conteneur `tests`, donc `./scripts/tests-conteneurs.sh` et le job CI `tests`) la lance après les suites Vitest ; l'image `tests/Dockerfile` installe Chromium, Firefox, WebKit et leurs bibliothèques à la construction. `./devpilot-verify.sh` la lance aussi. Le script `build` du client impose `NODE_ENV=production` (build de production même si l'environnement fixe `NODE_ENV=development`) : le service worker n'est enregistré que dans ce build.
 
 ### Tests dans de vrais navigateurs
 
@@ -275,6 +279,8 @@ Sans `MONGODB_URI_TEST`, un `mongod` temporaire **MongoDB 4.4.29** (jamais une v
 ```bash
 eval "$(./scripts/preparer-mongodb.sh)" && (cd server && npm test)
 ```
+
+Les tests du serveur forment deux projets Vitest (`server/vitest.config.js`) : **scripts** = chaque fichier de test qui lance un script bash (avec des commandes simulées : docker, git, npm…), détecté d'après sa source, avec un délai de 60 s par test et par crochet (`DELAI_SCRIPTS_MS` de `server/test/delaisScripts.js`, aussi employé pour les délais de processus) ; **unitaires** = le reste, délais par défaut. Un nouveau test de script reçoit donc ce délai d'office ; `server/test/delaisScripts.test.js` refuse tout délai plus court écrit dans ces fichiers.
 
 ## Démarrage avec Docker Compose
 

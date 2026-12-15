@@ -38,25 +38,60 @@ describe('playwright.config.js : aucune reprise (WebKit local compris)', () => {
   });
 });
 
-describe('application installable : suite séparée (story #244)', () => {
-  it('suite e2e : service workers bloqués (API simulée par page.route) ; suite application : Chromium seul, autorisés', async () => {
+describe('application installable : suite séparée (story #244) ; hors connexion dans les trois moteurs (story #253)', () => {
+  it('suite e2e : service workers bloqués (API simulée par page.route) ; suite application : service workers autorisés', async () => {
     expect(config.use.serviceWorkers).toBe('block');
     const { default: application } = await import('../playwright.application.config.js');
     expect(application.use.serviceWorkers).toBe('allow');
-    expect(application.projects.map((p) => [p.name, p.use.channel])).toEqual([['chromium', 'chromium']]);
     expect(application.testMatch).toBe('**/*.pwa.js');
     expect(config.testMatch).toBe('**/*.e2e.js');
     expect(application.retries).toBe(0);
+    expect(application.failOnFlakyTests).toBe(true);
+  });
+
+  it('Chromium complet joue tous les *.pwa.js ; Firefox et WebKit le hors connexion ; E2E_NAVIGATEURS restreint', async () => {
+    const { FICHIERS_TOUS_MOTEURS, projetsApplication, default: application } = await import('../playwright.application.config.js');
+    expect(FICHIERS_TOUS_MOTEURS).toEqual(['horsConnexion.pwa.js']);
+    expect(application.projects.map((p) => p.name)).toEqual(navigateursChoisis(process.env.E2E_NAVIGATEURS));
+    const projets = projetsApplication(['chromium', 'firefox', 'webkit']);
+    expect(projets.map((p) => [p.name, p.use.channel, p.use.defaultBrowserType, p.testMatch])).toEqual([
+      ['chromium', 'chromium', 'chromium', undefined],
+      ['firefox', undefined, 'firefox', ['**/horsConnexion.pwa.js']],
+      ['webkit', undefined, 'webkit', ['**/horsConnexion.pwa.js']],
+    ]);
+    expect(projetsApplication(['webkit']).map((p) => p.name)).toEqual(['webkit']);
+    for (const p of projets) expect(p.retries, p.name).toBeUndefined();
+  });
+
+  it('hors connexion : aucune branche ni API propre à un moteur (relais coupé au lieu du réseau émulé)', () => {
+    for (const f of ['e2e/horsConnexion.pwa.js', 'e2e/serviceWorker.js']) {
+      const source = readFileSync(join(client, f), 'utf8').replace(/^\s*(\/\/|\*).*$/gm, '');
+      expect(source, f).not.toMatch(/browserName|test\.(skip|fixme|only)\(|describe\.(skip|only)\(/);
+      // Playwright ne voit les requêtes du service worker (route, fromServiceWorker) que dans Chromium.
+      expect(source, f).not.toMatch(/\.route\(|fromServiceWorker|setTimeout/);
+    }
+    const source = readFileSync(join(client, 'e2e/horsConnexion.pwa.js'), 'utf8');
+    expect(source).toContain('relaisApplication(');
+    expect(source).toMatch(/relais\.couper\(\)/);
+    // le réseau émulé ne sert qu'à émettre l'événement « online » au retour du réseau, jamais à couper la navigation
+    expect(source.match(/setOffline\(true\)/g)).toHaveLength(1);
+    expect(source).toMatch(/setOffline\(true\);\s*await contexte\.setOffline\(false\)/);
   });
 
   it('branchée dans le script de test unique (tests/lancer-tests.sh) et dans devpilot-verify.sh', () => {
     expect(JSON.parse(readFileSync(join(client, 'package.json'), 'utf8')).scripts['test:application'])
       .toBe('playwright test --config playwright.application.config.js');
     expect(readFileSync(join(racine, 'tests/lancer-tests.sh'), 'utf8')).toContain('(cd client && npm run test:application) || code=1');
-    expect(readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8')).toContain('(cd client && E2E_BUILD_FAIT=1 npm run test:application)');
+    const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
+    expect(verif).toContain('(cd client && E2E_BUILD_FAIT=1 npm run test:application)');
+    // chaque moteur préparé avant la suite application ; les moteurs retenus lui sont transmis
+    const bloc = verif.slice(verif.indexOf('moteurs_application=()'), verif.indexOf('npm run test:application'));
+    expect(bloc).toContain('./scripts/preparer-navigateur.sh "$navigateur"');
+    expect(bloc).toContain('${E2E_NAVIGATEURS:-chromium,firefox,webkit}');
+    expect(bloc).toContain('export E2E_NAVIGATEURS');
     const dockerfile = readFileSync(join(racine, 'tests/Dockerfile'), 'utf8');
-    expect(dockerfile).toContain('RUN cd client && npm exec -- playwright install-deps chromium');
-    expect(dockerfile).toContain('RUN cd client && npm exec -- playwright install chromium');
+    expect(dockerfile).toContain('RUN cd client && npm exec -- playwright install-deps chromium firefox webkit');
+    expect(dockerfile).toContain('RUN cd client && npm exec -- playwright install chromium firefox webkit');
   });
 });
 

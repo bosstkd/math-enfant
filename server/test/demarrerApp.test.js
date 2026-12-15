@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (f) => readFileSync(join(racine, f), 'utf8');
@@ -137,7 +138,7 @@ function demarrer({ env = {}, fichiers = {}, cpuinfo = CPU_AVX, noyau = NOYAU_WS
   const r = spawnSync('bash', commande === undefined ? [join(depot, 'demarrer-app.sh')] : ['-c', commande], {
     cwd: depot,
     encoding: 'utf8',
-    timeout: 30_000,
+    timeout: DELAI_SCRIPTS_MS,
     env: {
       PATH: `${bin}:${process.env.PATH}`,
       HOME: bin,

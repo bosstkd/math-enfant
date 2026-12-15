@@ -1,7 +1,7 @@
 // Ouverture et jeu hors connexion (story #246) : quand la progression ou l'album du serveur manquent, Pilou rassure
 // l'enfant par une phrase, jamais par un message technique ; les données locales restent affichées.
 // Le comportement du service worker (enveloppe en cache, navigation hors ligne, API jamais en cache, mise à jour au
-// lancement suivant) est vérifié dans Chromium par e2e/horsConnexion.pwa.js.
+// lancement suivant) est vérifié dans Chromium, Firefox et WebKit par e2e/horsConnexion.pwa.js.
 import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { CONTEXTES_MASCOTTE, MESSAGE_HORS_CONNEXION, expressionDe } from '../src/logique/mascotte.js';

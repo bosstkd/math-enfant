@@ -176,7 +176,7 @@ describe('Registre de la dette technique', () => {
     // Story #234 : contrôles du bouton son ajoutés à la recette (sans résultat inventé) ; six dettes fermées.
     const recette = readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8');
     const boutonSon = recette.slice(recette.indexOf('## Contrôles du bouton son'), recette.indexOf('## Écoute'));
-    const lignes = boutonSon.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| ---'));
+    const lignes = boutonSon.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| Information') && !l.startsWith('| ---'));
     expect(lignes.length).toBeGreaterThanOrEqual(6);
     if (/^Statut : EN ATTENTE$/m.test(recette)) for (const l of lignes) expect(l.split('|').slice(2, 6).map((c) => c.trim())).toEqual(Array(4).fill('EN ATTENTE'));
     expect(boutonSon).toMatch(/Safari/);
@@ -240,7 +240,7 @@ describe('Registre de la dette technique', () => {
       expect(fiche.match(/^# /gm), nom).toHaveLength(1);
       expect(fiche, nom).toContain('client/e2e/appareils.e2e.js');
       // Statut EN ATTENTE : aucune case de résultat remplie (jamais de recette inventée).
-      const lignes = fiche.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| ---'));
+      const lignes = fiche.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| Information') && !l.startsWith('| ---'));
       expect(lignes.length, nom).toBeGreaterThanOrEqual(8);
       for (const l of lignes) expect(l.split('|').slice(2, 6).map((c) => c.trim()), l).toEqual(Array(4).fill('EN ATTENTE'));
     }

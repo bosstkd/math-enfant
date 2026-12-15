@@ -14,6 +14,18 @@ Les tests Playwright `client/e2e/appareils.e2e.js` ouvrent la carte d'aventure, 
 2. Luminosité de l'écran à mi-hauteur, puis au maximum en extérieur pour le dernier contrôle.
 3. Tenir l'appareil en portrait, puis en paysage.
 
+## Appareils utilisés
+
+Remplis par la personne qui fait la recette (modèle exact, version du système et du navigateur, date de l'essai, prénom ou initiales).
+
+| Information | iPhone (Safari) | iPad (Safari) | Téléphone Android (Chrome) | Tablette Android (Chrome) |
+| --- | --- | --- | --- | --- |
+| Modèle | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Système | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Navigateur | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Date | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Testeur | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+
 ## Contrôles
 
 Pour chaque appareil, noter OK ou le problème observé.
@@ -35,6 +47,15 @@ Ensemble des dessins relus pour leur cohérence (traits, couleurs, style enfanti
 
 - Décision de l'équipe : EN ATTENTE
 - Date et participants : EN ATTENTE
+
+## Consigner la recette
+
+Les résultats ne s'écrivent pas à la main dans les tableaux : `scripts/consigner-recette.mjs` les recopie et déduit le statut, sans rien observer lui-même.
+
+1. `node scripts/consigner-recette.mjs modele docs/preuves/illustrations-recette.md saisie.json` : saisie à remplir pendant la recette, tout à EN ATTENTE.
+2. Pour chaque appareil, noter Modèle, Système, Navigateur, Date, Testeur ; pour chaque contrôle, `OK` ou `PROBLÈME : ` suivi du problème observé ; la décision de l'équipe vaut `VALIDÉE` ou `REFUSÉE : ` suivi de la raison.
+3. `node scripts/consigner-recette.mjs consigner docs/preuves/illustrations-recette.md saisie.json` : fiche mise à jour. Statut : EN COURS tant qu'une case reste EN ATTENTE, NON CONFORME dès un problème ou un refus, CONFORME quand toutes les cases sont OK, chaque appareil décrit et la décision VALIDÉE.
+4. `node scripts/consigner-recette.mjs verifier docs/preuves/illustrations-recette.md` : contrôle de cohérence (aussi rejoué par les tests).
 
 ## Conclusion
 

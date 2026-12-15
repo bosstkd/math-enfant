@@ -1,4 +1,5 @@
-// Aides communes aux tests navigateur du service worker (e2e/*.pwa.js, Chromium, `serviceWorkers: 'allow'`).
+// Aides communes aux tests navigateur du service worker (e2e/*.pwa.js, `serviceWorkers: 'allow'` ; horsConnexion.pwa.js
+// dans Chromium, Firefox et WebKit : aucune aide propre à un moteur).
 // Ce fichier n'est pas un test (testMatch = **/*.pwa.js).
 
 /** Attend le service worker actif (état « activated ») de la page ; renvoie son état, son script et sa portée. */
@@ -35,16 +36,66 @@ export async function entreesCaches(page) {
 }
 
 /**
- * Relais HTTP local (127.0.0.1, port libre) vers l'interface `cible`, même préfixe : il sert le vrai build, sauf
- * `sw.js` une fois `publier(texte)` appelé (nouvelle version de l'application). Playwright n'intercepte pas le
- * téléchargement du script d'un service worker par le navigateur : seul un serveur peut publier une mise à jour.
+ * API simulée côté serveur, avec un vrai état : PUT progression enregistre la série, GET progression la relit
+ * (en-tête `x-lecture-serveur` = numéro de lecture). Servie par le relais : elle voit donc aussi les requêtes faites
+ * par le service worker, dans les trois moteurs (Playwright n'intercepte celles-ci que dans Chromium).
  */
-export async function relaisAvecMiseAJour(cible, fichierServiceWorker) {
-  const etat = { suivante: null, telechargements: 0 };
+export function apiAvecEtat() {
+  const etat = { niveaux: {}, series: {}, totaux: {}, lectures: 0, envois: [] };
+  const repondre = (methode, chemin, corps) => {
+    const put = /\/progression\/([a-z]+)$/.exec(chemin);
+    if (methode === 'PUT' && put) {
+      const { niveau, serie } = JSON.parse(corps || '{}');
+      const op = put[1];
+      etat.envois.push({ op, niveau, serie });
+      etat.niveaux[op] = Math.max(etat.niveaux[op] ?? 1, niveau);
+      if (serie) {
+        etat.series[op] = { niveau: serie.niveau, bonnes: serie.bonnes, le: serie.le };
+        const t = etat.totaux[op] ?? { bonnes: 0, exercices: 0 };
+        etat.totaux[op] = { bonnes: t.bonnes + serie.bonnes, exercices: t.exercices + 5 };
+      }
+      return { statut: 200, corps: {} };
+    }
+    if (methode === 'GET' && /\/progression$/.test(chemin)) {
+      etat.lectures += 1;
+      const { niveaux, series, totaux, lectures } = etat;
+      return { statut: 200, corps: { profilId: 'simule', niveaux, series, totaux }, entetes: { 'x-lecture-serveur': String(lectures) } };
+    }
+    return { statut: 404, corps: {} };
+  };
+  return { etat, repondre };
+}
+
+/**
+ * Relais HTTP local (127.0.0.1, port libre, origine propre à chaque test) vers l'interface `cible`, même préfixe :
+ * il sert le vrai build et l'API simulée (`api`, chemins contenant `/api/`).
+ * - `couper()` : serveur injoignable (connexions refusées puis fermées, celles déjà ouvertes comprises), comme un
+ *   appareil sans réseau ; `retablir()` le rouvre. Même modèle dans les trois moteurs : le mode hors ligne émulé de
+ *   Firefox et de WebKit (`context.setOffline`) bloque la navigation avant le service worker, contrairement à un
+ *   vrai appareil sans réseau.
+ * - `publier(texte)` : sert ce texte à la place de `sw.js` (nouvelle version de l'application). Playwright
+ *   n'intercepte pas le téléchargement du script d'un service worker : seul un serveur peut publier une mise à jour.
+ */
+export async function relaisApplication(cible, { fichierServiceWorker = 'sw.js', api = apiAvecEtat() } = {}) {
+  const etat = { suivante: null, telechargements: 0, coupe: false, requetes: 0 };
+  const connexions = new Set();
   const { createServer } = await import('node:http');
   const serveur = createServer(async (req, res) => {
+    if (etat.coupe) {
+      req.socket.destroy();
+      return;
+    }
+    etat.requetes += 1;
     try {
       const url = new URL(req.url, cible);
+      if (url.pathname.includes('/api/')) {
+        const morceaux = [];
+        for await (const m of req) morceaux.push(m);
+        const { statut, corps, entetes = {} } = api.repondre(req.method, url.pathname, Buffer.concat(morceaux).toString());
+        res.writeHead(statut, { 'content-type': 'application/json', 'cache-control': 'no-store', ...entetes });
+        res.end(JSON.stringify(corps));
+        return;
+      }
       if (url.pathname.endsWith(`/${fichierServiceWorker}`)) etat.telechargements += 1;
       if (etat.suivante && url.pathname.endsWith(`/${fichierServiceWorker}`)) {
         res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' });
@@ -62,10 +113,23 @@ export async function relaisAvecMiseAJour(cible, fichierServiceWorker) {
       res.end();
     }
   });
+  serveur.on('connection', (s) => {
+    if (etat.coupe) return s.destroy();
+    connexions.add(s);
+    s.on('close', () => connexions.delete(s));
+  });
   await new Promise((pret) => serveur.listen(0, '127.0.0.1', pret));
   return {
     url: `http://127.0.0.1:${serveur.address().port}${new URL(cible).pathname}`,
     etat,
+    api: api.etat,
+    couper: () => {
+      etat.coupe = true;
+      for (const s of connexions) s.destroy();
+    },
+    retablir: () => {
+      etat.coupe = false;
+    },
     publier: (texte) => {
       etat.suivante = texte;
       etat.telechargements = 0;
