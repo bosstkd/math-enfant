@@ -117,7 +117,7 @@ export default function Exercice({
     const issue = bilan?.issue ?? 'continue';
     return (
       <section className="exercice" aria-label="Série terminée">
-        <Mascotte message={MESSAGES_FIN[issue]} humeur="joie" />
+        <Mascotte message={MESSAGES_FIN[issue]} expression="contente" celebration={autocollant ? autocollant.id : null} />
         {issue === 'monte' && (
           <p className="exercice__trophee" aria-hidden="true">
             <Dessin nom="trophee" />
@@ -139,7 +139,7 @@ export default function Exercice({
   const exercice = serie[index];
   return (
     <section className="exercice" aria-label="Exercice">
-      {!retour && <Mascotte message={messageDebut} />}
+      {!retour && <Mascotte message={messageDebut} expression="curieuse" />}
       <ol className="exercice__progression" aria-label={`Calcul ${index + 1} sur ${serie.length}`}>
         {serie.map((e, i) => (
           <li

@@ -18,12 +18,13 @@ Pour chaque appareil, noter OK ou le problème observé.
 | --- | --- | --- | --- | --- |
 | Aucun son à l'ouverture, avant le premier toucher | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Premier toucher : sons ensuite audibles, aucune erreur dans la console (inspecteur distant) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Bonne réponse : son joyeux + Pilou joyeux | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Bonne réponse : son joyeux + clochettes + Pilou content sous les confettis (< 2 s, « Suivant » touchable tout de suite) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Réponse à revoir : son doux + encouragement | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Toucher d'un bouton : petit « toc » | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Boutique : pièce posée (tintement + pièce qui tombe) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Boutique ou marché : paiement juste (tiroir-caisse + « Payé ! ») | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Fin de série : fanfare + autocollant | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Fin de série : fanfare + clochettes + autocollant + confettis | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Réduire les animations activé : Pilou change d'expression sans bouger, aucun confetti | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Toucher Pilou : « hou-hou » + salut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Aucune musique de fond | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Mode silencieux (iOS) / volume coupé (Android) : aucun son, jeu inchangé | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |

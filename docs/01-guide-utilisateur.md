@@ -136,7 +136,7 @@ Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de
 
 ## Pilou présente les jeux
 
-La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage) ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage) ou le jeu **Dizaines et unités**, Pilou, l'air curieux, présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
 
 1. Touchez **« C'est parti ! »** pour fermer la présentation.
 2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.
@@ -160,7 +160,16 @@ Le niveau de chaque opération est **retenu automatiquement** : en revenant plus
 
 ## Les encouragements de Pilou
 
-Après chaque réponse, Pilou dit une petite phrase et fait un petit geste : il sautille, les yeux rieurs, pour une bonne réponse ; il hoche la tête avec un sourire et lève l'aile pour encourager quand la réponse est à revoir. Il n'a jamais l'air triste ni fâché. (Si l'appareil demande de réduire les animations, Pilou reste immobile.)
+Pilou, le même hibou dans tous les exercices et tous les jeux, change d'expression selon ce que fait l'enfant :
+
+| Moment | Expression de Pilou | Petite fête |
+| --- | --- | --- |
+| Un calcul, un jeu ou un monde s'ouvre | **curieux** : tête penchée, regard en l'air, sourcil levé, il salue de l'aile | non |
+| Bonne réponse | **content** : yeux rieurs, joues roses, ailes levées, il sautille | oui : une pluie de confettis tombe sur Pilou, avec un petit son de clochettes |
+| Réponse à revoir | **encourageant** : grands yeux doux, sourire, aile levée comme un pouce, il hoche la tête | non |
+| Autocollant gagné (fin de série) | **content** | oui : confettis et clochettes, avec la fanfare de l'autocollant |
+
+La fête dure moins de 2 secondes et ne bloque rien : l'enfant peut toucher « Suivant » tout de suite. Pilou n'a jamais l'air triste, fâché ni moqueur ; après une erreur, il accompagne la correction expliquée (indice, « Réessayer », « Solution ») sans la cacher. Le son de la fête suit le bouton son : muet si l'enfant a coupé le son ou si le parent a coupé les sons. (Si l'appareil demande de réduire les animations, Pilou ne bouge pas et aucun confetti ne tombe : seule son expression change.)
 
 - **Bonne réponse** : Pilou félicite l'enfant (« Bravo, c'est juste ! », « Super, bien joué ! »…). Le calcul complet s'affiche (par exemple `3 + 4 = 7`). Touchez **« Suivant »** pour passer au calcul suivant.
 - **Réponse à revoir** : Pilou encourage (« Presque ! Regardons ensemble. », « Bien essayé ! Voici l'astuce. »…) et montre un **indice** avec des objets à compter. La bonne réponse n'est **pas** encore affichée (le calcul reste sous la forme `3 + 4 = ?`) : l'enfant peut compter lui-même et réessayer pour de vrai.
@@ -206,7 +215,7 @@ Le résultat d'une soustraction n'est jamais négatif ; les multiplications vont
 ## Gagner des autocollants
 
 1. Jouez une série jusqu'au bout : les 5 calculs ont reçu une réponse (même si certaines sont à revoir).
-2. L'écran de fin de série affiche **« Tu as gagné un autocollant ! »** avec le grand autocollant gagné, et Pilou saute de joie.
+2. L'écran de fin de série affiche **« Tu as gagné un autocollant ! »** avec le grand autocollant gagné, et Pilou saute de joie sous une pluie de confettis.
 3. Chaque série terminée donne **un** autocollant, que la série soit réussie ou non : aucun autocollant n'est réservé aux bonnes réponses.
 4. Les autocollants pas encore obtenus sortent en priorité. Quand les 24 sont dans l'album, des autocollants déjà obtenus peuvent ressortir.
 
@@ -291,12 +300,12 @@ L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musi
 
 | Moment | Son | Ce que l'on voit en même temps |
 | --- | --- | --- |
-| Bonne réponse | petit air joyeux qui monte | Pilou saute de joie et félicite l'enfant |
+| Bonne réponse | petit air joyeux qui monte, puis des clochettes | Pilou, content, saute de joie sous les confettis et félicite l'enfant |
 | Réponse à revoir | deux petites notes douces (jamais un buzzer) | Pilou encourage et montre un indice |
 | Toucher un bouton | petit « toc » | le bouton s'enfonce |
 | Poser une pièce ou un billet | tintement de pièce | l'argent tombe sur le plateau |
 | Payer juste ou rendre la bonne monnaie (boutique, marché) | tiroir-caisse | « Payé ! » ou « Monnaie rendue ! » avec une caisse dessinée |
-| Autocollant gagné | petite fanfare | l'autocollant apparaît en grand |
+| Autocollant gagné | petite fanfare et clochettes | l'autocollant apparaît en grand, des confettis tombent sur Pilou |
 | Toucher Pilou | « hou-hou » du hibou | Pilou salue de l'aile et saute |
 
 1. Les sons commencent seulement après le premier toucher de l'enfant sur l'écran : rien ne sonne à l'ouverture de l'application.
@@ -314,7 +323,7 @@ Tous les écrans de l'enfant suivent la même présentation, pour qu'il s'y retr
 2. **Une écriture très lisible** : la police Andika, dessinée pour les enfants qui apprennent à lire (le « a » et le « g » s'écrivent comme à l'école, le « I » majuscule, le « l » et le « 1 » ne se confondent pas). Elle est rangée dans l'application : rien n'est chargé depuis un autre site.
 3. **Des textes bien contrastés** : chaque texte se détache nettement de son fond, même au soleil sur un téléphone.
 4. **De gros boutons** : chaque bouton ou zone à toucher mesure au moins 56 × 56 pixels (la plupart 64), sur téléphone comme sur tablette, et rien ne dépasse sur le côté de l'écran.
-5. **Moins de mouvement sur demande** : si l'appareil est réglé pour réduire les animations (réglage d'accessibilité « Réduire les animations » sur iPhone et iPad, « Supprimer les animations » sur Android), Pilou, les pièces, les autocollants et les corrections animées ne bougent plus : l'image finale s'affiche directement.
+5. **Moins de mouvement sur demande** : si l'appareil est réglé pour réduire les animations (réglage d'accessibilité « Réduire les animations » sur iPhone et iPad, « Supprimer les animations » sur Android), Pilou, les pièces, les autocollants et les corrections animées ne bougent plus et aucun confetti ne tombe : l'image finale s'affiche directement (Pilou change seulement d'expression).
 
 ## Sécurité pour l'enfant
 

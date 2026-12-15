@@ -38,10 +38,76 @@ body {
   max-width: 100%;
 }
 
-.mascotte__dessin {
+.mascotte__scene {
+  position: relative;
+  display: block;
   width: 88px;
   height: 88px;
   flex-shrink: 0;
+}
+
+.mascotte__dessin {
+  display: block;
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+}
+
+/* Célébration de Pilou (story #238) : confettis sur un calque sans pointeur (l'enfant continue tout de suite),
+   tenus dans le cadre de Pilou (aucun défilement), < 2 s délais compris (logique/mascotte.js). État de base =
+   état final (confetti invisible) ; mouvement réduit : calque masqué (et jamais dessiné, hook useMouvementReduit). */
+.celebration {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.celebration__confetti {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  opacity: 0;
+  animation-name: confetti-tomber;
+  animation-duration: 1.2s;
+  animation-iteration-count: 1;
+  animation-timing-function: ease-in;
+}
+
+/* Vagues de départ des confettis (VAGUES_MS de logique/mascotte.js). */
+.celebration__confetti[data-vague="1"] {
+  animation-delay: 0.1s;
+}
+
+.celebration__confetti[data-vague="2"] {
+  animation-delay: 0.2s;
+}
+
+.celebration__confetti[data-vague="3"] {
+  animation-delay: 0.3s;
+}
+
+@keyframes confetti-tomber {
+  0% {
+    opacity: 1;
+    translate: 0 -8px;
+    rotate: 0deg;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 100px;
+    rotate: 270deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .celebration {
+    display: none;
+  }
 }
 
 .mascotte__bulle {
@@ -1544,7 +1610,8 @@ body {
 }
 
 /* Mascotte animée (CSS seul, quelques mouvements puis repos ; coupé si mouvement réduit).
-   presente : salut d'une aile ; joie : petit saut ; encourage : hochement de tête. */
+   curieuse : salut d'une aile ; contente : petit saut ; encourageante : hochement de tête.
+   Mouvement réduit : aucun geste, l'expression change par simple changement d'image. */
 .mascotte__corps {
   transform-box: view-box;
   transform-origin: 50% 90%;
@@ -1555,21 +1622,21 @@ body {
   transform-origin: 50% 100%;
 }
 
-.mascotte--presente .mascotte__aile--droite {
+.mascotte--curieuse .mascotte__aile--droite {
   animation-name: mascotte-saluer;
   animation-duration: 0.6s;
   animation-iteration-count: 3;
   animation-timing-function: ease-in-out;
 }
 
-.mascotte--joie .mascotte__corps {
+.mascotte--contente .mascotte__corps {
   animation-name: mascotte-sauter;
   animation-duration: 0.5s;
   animation-iteration-count: 2;
   animation-timing-function: ease-out;
 }
 
-.mascotte--encourage .mascotte__corps {
+.mascotte--encourageante .mascotte__corps {
   animation-name: mascotte-hocher;
   animation-duration: 0.7s;
   animation-iteration-count: 2;

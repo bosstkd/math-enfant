@@ -72,5 +72,11 @@ test.describe('charte graphique de l’espace enfant', () => {
     await expect(page.getByTestId('retenue')).toBeVisible();
     expect(await enCours(), 'correction avec retenue').toBe(0);
     await verifierMiseEnPage(page, 'correction (mouvement réduit)');
+    // Bonne réponse (story #238) : Pilou content par simple changement d'image, aucun confetti.
+    await page.getByRole('button', { name: 'Réessayer' }).click();
+    await page.getByRole('group', { name: 'Réponses' }).getByRole('button', { name: String(bonne), exact: true }).click();
+    await expect(page.getByTestId('mascotte')).toHaveAttribute('data-expression', 'contente');
+    await expect(page.getByTestId('celebration')).toHaveCount(0);
+    expect(await enCours(), 'bonne réponse').toBe(0);
   });
 });

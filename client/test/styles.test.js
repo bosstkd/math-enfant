@@ -221,7 +221,7 @@ describe('Album, présentation et mascotte animée', () => {
 
   it('gestes de Pilou : courts (≤ 3 s), jamais en boucle, coupés si mouvement réduit', () => {
     const secondes = (v) => Number.parseFloat(v) / (v.endsWith('ms') ? 1000 : 1);
-    for (const s of ['.mascotte--presente .mascotte__aile--droite', '.mascotte--joie .mascotte__corps', '.mascotte--encourage .mascotte__corps']) {
+    for (const s of ['.mascotte--curieuse .mascotte__aile--droite', '.mascotte--contente .mascotte__corps', '.mascotte--encourageante .mascotte__corps']) {
       const r = regle(s);
       expect(r['animation-name'], s).toMatch(/^mascotte-/);
       const repetitions = Number(r['animation-iteration-count']);
