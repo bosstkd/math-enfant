@@ -17,6 +17,8 @@
 #      progressions relues en base par « mongo --eval » ; 2e démarrage sur le volume 4.4 sans aucune alerte.
 # Les services restent démarrés à la fin (arrêt : docker compose -p <projet> -f docker-compose.yml down).
 # Usage : ./scripts/preuve-demarrage-wsl2.sh [--remise-a-zero]
+# En CI (GITHUB_ACTIONS=true, job preuve-demarrage-wsl2) : lieu « runner GitHub Actions » écrit dans le fichier,
+#   annotation « ::notice title=preuve-demarrage-wsl2:: » avec le statut.
 # Variables : SORTIE_PREUVE, CAPTURE_ACCUEIL, JOURNAL_ECHEC + CODE_ECHEC, PROJET_DEV, PORT_FRONT (8080),
 #   E2E_NAVIGATEURS (chromium).
 # Codes : 0 tous critères conformes ; 1 au moins un non conforme ; 2 option inconnue ; 3 Docker inutilisable.
@@ -42,6 +44,15 @@ volume="${projet}_donnees-mongo"
 url="http://localhost:${APP_PORT:-${PORT_FRONT:-8080}}/"
 NAVIGATEURS=${E2E_NAVIGATEURS:-chromium}
 sortie_preuve=${SORTIE_PREUVE:-$racine/docs/preuves/demarrage-wsl2-mongo44.md}
+# Lieu de la preuve (story #227) : le job CI « preuve-demarrage-wsl2 » rejoue ce script sur un runner Linux ; son
+# fichier le dit et ne remplace jamais la preuve versionnée du poste WSL2.
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  lieu="un runner GitHub Actions (job CI preuve-demarrage-wsl2 ; ne remplace pas la preuve du poste WSL2 du décideur)"
+  lieu_court="le runner GitHub Actions"
+else
+  lieu="le poste du décideur"
+  lieu_court="le poste du décideur"
+fi
 capture=${CAPTURE_ACCUEIL:-$racine/docs/preuves/demarrage-wsl2-accueil.png}
 travail=$(mktemp -d)
 trap 'rm -rf "$travail"' EXIT
@@ -124,11 +135,15 @@ if [ "$pret" = 1 ]; then
   dc ps >"$travail/ps.txt" 2>&1
   version=$(dc exec -T mongo mongo --quiet --eval 'db.version()' 2>&1 | tr -d '\r' | tail -n 1)
   code_sante=$(curl -s -o "$travail/sante.json" -w '%{http_code}' "${url}api/sante" 2>/dev/null) || true
-  code_capture=0
-  (cd client && node ../scripts/capture-accueil.mjs "$url" "$capture") >"$travail/accueil.txt" 2>&1 || code_capture=$?
-  for navigateur in ${NAVIGATEURS//,/ }; do
+  # Navigateurs préparés AVANT la capture (story #227) : capture-accueil.mjs ouvre Chromium, absent d'un poste neuf.
+  for navigateur in chromium ${NAVIGATEURS//,/ }; do
+    case " ${prepares:-} " in *" $navigateur "*) continue ;; esac
+    prepares="${prepares:-} $navigateur"
     exports=$(bash scripts/preparer-navigateur.sh "$navigateur" 2>>"$travail/e2e.txt") && eval "$exports"
   done
+  code_capture=0
+  mkdir -p "$(dirname "$capture")"
+  (cd client && node ../scripts/capture-accueil.mjs "$url" "$capture") >"$travail/accueil.txt" 2>&1 || code_capture=$?
   code_e2e=0
   (cd client && E2E_URL=$url E2E_NAVIGATEURS=$NAVIGATEURS npx playwright test e2e/apiReelle.e2e.js) >>"$travail/e2e.txt" 2>&1 || code_e2e=$?
   code_lecture=0
@@ -178,7 +193,7 @@ mkdir -p "$(dirname "$sortie_preuve")"
   echo
   echo "Statut : $statut"
   echo
-  echo "Produite par \`./scripts/preuve-demarrage-wsl2.sh$([ "$remise" = 1 ] && echo ' --remise-a-zero')\` sur le poste du décideur (projet \`$projet\`, \`$FICHIER\`, $url). Rejouable par la même commande."
+  echo "Produite par \`./scripts/preuve-demarrage-wsl2.sh$([ "$remise" = 1 ] && echo ' --remise-a-zero')\` sur $lieu (projet \`$projet\`, \`$FICHIER\`, $url). Rejouable par la même commande."
   echo
   echo "## Critères"
   echo
@@ -216,7 +231,7 @@ mkdir -p "$(dirname "$sortie_preuve")"
   echo
   echo "## Accueil"
   echo
-  echo "![Accueil sur le poste du décideur]($(basename "$capture"))"
+  echo "![Accueil sur $lieu_court]($(basename "$capture"))"
   bloc "$travail/accueil.txt"
   echo
   echo "## Exercice joué (apiReelle.e2e.js, E2E_URL=$url)"
@@ -236,4 +251,6 @@ if [ -n "$secret" ] && grep -qF "$secret" "$travail/preuve.md"; then
 fi
 cp "$travail/preuve.md" "$sortie_preuve"
 echo "Preuve écrite : $sortie_preuve (Statut : $statut)"
+# En CI, statut lisible sans jeton (annotation) ; le fichier et la capture sont en artefact.
+[ "${GITHUB_ACTIONS:-}" != true ] || echo "::notice title=preuve-demarrage-wsl2::Statut : $statut (runner GitHub Actions, ne remplace pas la preuve du poste WSL2)"
 [ "$statut" = CONFORME ]

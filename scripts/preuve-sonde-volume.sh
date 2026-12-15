@@ -11,6 +11,7 @@
 #   4. remise à zéro par la commande affichée (docker volume rm), puis ./scripts/demarrer-dev.sh : code 0
 #      (premier démarrage, services sains, /api/sante 200) ;
 #   5. fichier SORTIE_PREUVE (statut, critères, sorties brutes) ; nettoyage complet (down -v, volume) à la sortie.
+# En CI (GITHUB_ACTIONS=true) : annotation « ::notice title=sonde-volume:: » avec le statut et le code réel de mongod.
 # Variables : SORTIE_PREUVE (défaut ${TMPDIR:-/tmp}/preuve-sonde-volume.md), PROJET_SONDE, DELAI_ECRITURE (s, 120),
 #   DEMARRER_DEV (défaut scripts/demarrer-dev.sh de ce dépôt).
 # Codes : 0 tous critères conformes ; 1 au moins un critère non conforme ; 3 Docker inutilisable (rien d'écrit).
@@ -126,4 +127,9 @@ for c in "${criteres[@]}"; do [ "${c#*|}" = OK ] || statut="NON CONFORME"; done
   done
 } >"$sortie_preuve"
 echo "Statut : $statut (code réel de mongod : ${code_mongod:-non relevé}) — $sortie_preuve"
+# Story #227 : l'artefact exige un jeton GitHub, pas les annotations. En CI, statut et code réel de mongod sont donc
+# publiés en annotation « notice », lisible sans jeton (API check-runs/<id>/annotations).
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  echo "::notice title=sonde-volume::Statut : $statut ; code réel de mongod 4.4.29 en lecture seule sur le volume de la version 8 : ${code_mongod:-non relevé}"
+fi
 [ "$statut" = CONFORME ]

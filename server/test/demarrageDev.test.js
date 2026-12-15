@@ -323,9 +323,13 @@ describe('scripts/preuve-demarrage-wsl2.sh (poste du décideur, docker simulé)'
     mkdirSync(join(d, 'client'));
     writeFileSync(
       join(d, 'scripts/capture-accueil.mjs'),
-      "import { writeFileSync } from 'node:fs';\nwriteFileSync(process.argv[3], 'png');\nconsole.log(`Opérations affichées : ${process.env.OPERATIONS ?? 'Addition, Soustraction, Multiplication, Division'}`);\n",
+      // Story #227 : comme la vraie capture (Chromium), échoue si chromium n'a pas été préparé AVANT elle.
+      "import { existsSync, readFileSync, writeFileSync } from 'node:fs';\n" +
+        "const prepares = existsSync('../navigateurs-prepares') ? readFileSync('../navigateurs-prepares', 'utf8').split('\\n') : [];\n" +
+        "if (!prepares.includes('chromium')) { console.log('Chromium absent : navigateur non préparé'); process.exit(1); }\n" +
+        "writeFileSync(process.argv[3], 'png');\nconsole.log(`Opérations affichées : ${process.env.OPERATIONS ?? 'Addition, Soustraction, Multiplication, Division'}`);\n",
     );
-    ecrireExecutable(join(d, 'scripts/preparer-navigateur.sh'), 'echo "export NAVIGATEUR_PREPARE=$1"');
+    ecrireExecutable(join(d, 'scripts/preparer-navigateur.sh'), 'echo "$1" >> "$(dirname "$0")/../navigateurs-prepares"; echo "export NAVIGATEUR_PREPARE=$1"');
     return d;
   }
 
@@ -364,6 +368,23 @@ describe('scripts/preuve-demarrage-wsl2.sh (poste du décideur, docker simulé)'
     for (const c of ['Une seule commande', 'Serveur MongoDB 4.4.29', 'GET /api/sante : 200', 'quatre opérations', 'apiReelle.e2e.js', 'mongo --eval', '2e démarrage sans aucune alerte']) {
       expect(preuve).toMatch(new RegExp(`\\| [^|]*${c.replace(/[.*+?()[\]]/g, '\\$&')}[^|]* \\| OK \\|`));
     }
+  });
+
+  it('story #227 : chromium préparé avant la capture, une fois, même si E2E_NAVIGATEURS en demande d’autres', () => {
+    const { r, preuve, depot } = prouver({ E2E_NAVIGATEURS: 'firefox,chromium' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(readFileSync(join(depot, 'navigateurs-prepares'), 'utf8')).toBe('chromium\nfirefox\n');
+    expect(preuve).toMatch(/\| Accueil React : quatre opérations, capture jointe \| OK \|/);
+  });
+
+  it('story #227 : en CI (job preuve-demarrage-wsl2), lieu « runner » écrit dans le fichier et statut en annotation', () => {
+    const { r, preuve } = prouver({ GITHUB_ACTIONS: 'true' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(preuve).toContain('sur un runner GitHub Actions (job CI preuve-demarrage-wsl2 ; ne remplace pas la preuve du poste WSL2 du décideur)');
+    expect(preuve).toContain('![Accueil sur le runner GitHub Actions](accueil.png)');
+    expect(preuve).not.toContain('Accueil sur le poste du décideur');
+    expect(r.stdout).toContain('::notice title=preuve-demarrage-wsl2::Statut : CONFORME (runner GitHub Actions');
+    expect(prouver().r.stdout).not.toContain('::notice');
   });
 
   it('volume de la version 8 sans --remise-a-zero : échec consigné (code 62, cause, volume dans docker volume ls), rien effacé, NON CONFORME', () => {
@@ -444,6 +465,30 @@ describe('preuve versionnée et documentation (story #219)', () => {
     expect(section).toMatch(/docker volume rm /);
     expect(section).toMatch(/featureCompatibilityVersion/);
     expect(section).toMatch(/efface .*progressions/);
+  });
+
+  // Story #227 : le script de preuve rejoué avec le vrai Docker du runner ; la preuve versionnée reste celle du poste.
+  it('job CI preuve-demarrage-wsl2 : client installé, script réel, fichier et capture hors dépôt, artefact gardé', () => {
+    const ci = parse(lire('.github/workflows/ci.yml'));
+    const job = ci.jobs['preuve-demarrage-wsl2'];
+    expect(job).toBeDefined();
+    expect(job['timeout-minutes']).toBeLessThanOrEqual(60);
+    expect(job.services).toBeUndefined();
+    const runs = job.steps.map((e) => e.run).filter(Boolean);
+    expect(job.steps.find((e) => e.run === 'npm ci')?.['working-directory']).toBe('client');
+    const lancement = runs.find((r) => r.includes('scripts/preuve-demarrage-wsl2.sh'));
+    expect(lancement).toBe('SORTIE_PREUVE="$RUNNER_TEMP/preuve-demarrage-wsl2/preuve.md" CAPTURE_ACCUEIL="$RUNNER_TEMP/preuve-demarrage-wsl2/demarrage-wsl2-accueil.png" bash scripts/preuve-demarrage-wsl2.sh');
+    expect(runs.indexOf(lancement)).toBeGreaterThan(runs.indexOf('npm ci'));
+    const artefact = job.steps.find((e) => e.with?.name === 'preuve-demarrage-wsl2');
+    expect(artefact?.if).toBe('always()');
+    expect(artefact.with.path).toBe('${{ runner.temp }}/preuve-demarrage-wsl2');
+    expect(JSON.stringify(job)).not.toContain('docs/preuves');
+    expect(JSON.stringify(job)).not.toContain('--remise-a-zero');
+  });
+
+  it('preuve versionnée du poste toujours EN ATTENTE tant que le décideur ne l’a pas produite (aucune sortie du runner)', () => {
+    if (/^Statut : EN ATTENTE$/m.test(preuve)) expect(preuve).not.toMatch(/runner GitHub Actions/);
+    expect(preuve).not.toMatch(/^Produite par .* sur un runner GitHub Actions/m);
   });
 
   it('scripts vérifiés par shellcheck (CI et devpilot-verify.sh)', () => {

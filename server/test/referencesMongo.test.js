@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FICHIERS_EXCLUS, LIGNES_ADMISES, VERSION_MONGO, fichiersDuDepot, racine, rechercherDansDepot, referencesInterdites } from './referencesMongo.js';
+import { FICHIERS_EXCLUS, LIGNES_ADMISES, VERSION_MONGO, ligneAdmise, majeure, majeureImageRecente, fichiersDuDepot, racine, rechercherDansDepot, referencesInterdites } from './referencesMongo.js';
 import { versionMongoProduction } from './versionMongo.js';
 
 const motifs = (ligne) => referencesInterdites(ligne).map((r) => r.extrait);
@@ -73,6 +73,30 @@ describe('Exception unique : image de la version 8 qui écrit le volume incompat
     expect(LIGNES_ADMISES).toHaveLength(1);
     expect(lignes).toHaveLength(1);
   });
+
+  // Story #227 : l'exception se contrôle elle-même, plus de version écrite en dur dans le détecteur.
+  it('admise seulement si sa majeure dépasse celle de la production (sinon signalée comme toute autre image)', () => {
+    const f = 'scripts/preuve-sonde-volume.sh';
+    const ligne = (tag) => `IMAGE_MONGO_RECENTE=mongo:${tag}@sha256:${'b'.repeat(64)}`;
+    expect(ligneAdmise(f, ligne('8.0.40'))).toBe(true);
+    expect(ligneAdmise(f, ligne('9.1.2'))).toBe(true); // nouvelle version récente : aucune retouche du détecteur
+    expect(ligneAdmise(f, ligne('4.4.28'))).toBe(false); // même majeure que la production
+    expect(ligneAdmise(f, ligne('3.6.23'))).toBe(false); // plus ancienne
+    expect(ligneAdmise(f, ligne('8.0'))).toBe(false); // tag incomplet
+    expect(ligneAdmise(f, `IMAGE_MONGO_RECENTE=mongo:8.0.40`)).toBe(false); // sans digest
+    // Production montée en 8 : l'image de la version 8 n'est plus « récente » et redevient interdite.
+    expect(ligneAdmise(f, ligne('8.0.40'), '8.0.12')).toBe(false);
+    expect(ligneAdmise(f, ligne('9.0.1'), '8.0.12')).toBe(true);
+    const contenus = { [f]: `${ligne('4.4.28')}\n` };
+    expect(rechercherDansDepot([f], (x) => Buffer.from(contenus[x]))).toEqual([`${f}:1 : image mongo:4.4.28 (seule mongo:${VERSION_MONGO} est admise) — « mongo:4.4.28 »`]);
+  });
+
+  it('image du dépôt : plus récente que la production, et la même dans preuve-demarrer-app.sh (lue, jamais recopiée)', () => {
+    const ligne = readFileSync(join(racine, LIGNES_ADMISES[0].fichier), 'utf8').split('\n').find((l) => LIGNES_ADMISES[0].ligne.test(l));
+    expect(majeureImageRecente(ligne)).toBeGreaterThan(majeure(VERSION_MONGO));
+    const demarrerApp = readFileSync(join(racine, 'scripts/preuve-demarrer-app.sh'), 'utf8');
+    expect(demarrerApp).toMatch(/^IMAGE_MONGO_RECENTE=\$\(sed -n 's\/\^IMAGE_MONGO_RECENTE=\/\/p' scripts\/preuve-sonde-volume\.sh/m);
+  });
 });
 
 describe('Une seule version MongoDB dans le dépôt', () => {
@@ -122,7 +146,7 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #225 : trois dettes fermées (retirées du tableau), deux restent ouvertes avec leur garde-fou / réduction.
-  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224) et les dettes #222 et #223 restent ouvertes', () => {
+  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223 et le job preuve-mongodb-44 restent ouverts', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const ouvertes = registre.split('\n').filter((l) => l.startsWith('| Ouverte |')).map((l) => l.split(' | ')[1]);
     expect(ouvertes).toEqual([
@@ -134,7 +158,15 @@ describe('Registre de la dette technique', () => {
       'Compose applicatif résilient et cloisonné non constaté avec le vrai Docker',
       "Volumes d'une installation antérieure au projet fixe non repris automatiquement",
       'Mise en service réelle non constatée sur le poste WSL2',
+      'Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton',
     ]);
+    // Story #227 : deux dettes fermées (constat CI, exception auto-contrôlée), la preuve WSL2 réduite mais ouverte.
+    const fermees227 = registre.slice(registre.indexOf('## Dettes fermées par la story #227'), registre.indexOf('## Dettes fermées par la story #220'));
+    for (const titre of ['Job CI sonde-volume et correction nginx jamais exécutés pour de vrai', 'Exception au détecteur de versions MongoDB']) {
+      expect(fermees227, titre).toContain(`**${titre}**`);
+    }
+    expect(registre).toContain('**Réduit (story #227)**');
+    expect(readFileSync(join(racine, 'docs/preuves/demarrage-wsl2-mongo44.md'), 'utf8')).toMatch(/^Statut : EN ATTENTE$/m);
     const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #225'));
     for (const titre of ['Service `mongo-compat` redondant', 'Liste tenue à la main des opérateurs des versions 5.0+ de MongoDB', 'Contrôle de santé espacé dans le cas `attente-mongo`']) {
       expect(fermees, titre).toContain(`**${titre}**`);

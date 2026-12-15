@@ -15,11 +15,22 @@ export const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const FICHIERS_EXCLUS = ['server/test/referencesMongo.js', 'server/test/referencesMongo.test.js'];
 const DOSSIERS_IGNORES = new Set(['.git', 'node_modules', 'dist', 'build', 'coverage', 'test-results', 'playwright-report', 'blob-report', '.vite']);
 
-// Seule exception (story #226) : l'image figée de la version 8 de MongoDB qui ÉCRIT un volume incompatible dans le
-// job CI sonde-volume, pour observer la réponse réelle de la sonde (mongo/sonder-volume.sh). Une ligne exacte, dans
-// un seul fichier ; jamais utilisée par l'application ni par ses tests.
-export const LIGNES_ADMISES = [{ fichier: 'scripts/preuve-sonde-volume.sh', ligne: /^IMAGE_MONGO_RECENTE=mongo:8\.0\.\d+@sha256:[0-9a-f]{64}$/ }];
-const ligneAdmise = (fichier, ligne) => LIGNES_ADMISES.some((a) => a.fichier === fichier && a.ligne.test(ligne));
+// Seule exception (story #226) : l'image figée d'une version de MongoDB PLUS RÉCENTE que la production, qui ÉCRIT un
+// volume incompatible dans le job CI sonde-volume, pour observer la réponse réelle de la sonde (mongo/sonder-volume.sh).
+// Une ligne exacte (variable IMAGE_MONGO_RECENTE, tag complet figé par digest), dans un seul fichier ; jamais utilisée
+// par l'application ni par ses tests. Story #227 : l'exception se contrôle elle-même — la majeure de l'image doit être
+// strictement supérieure à celle de VERSION_MONGO ; quand la production change de version, une image devenue
+// égale ou plus ancienne n'est plus admise et le détecteur la signale (fichier:ligne) : rien à revoir à la main.
+export const LIGNE_IMAGE_RECENTE = /^IMAGE_MONGO_RECENTE=mongo:(\d+)\.\d+\.\d+@sha256:[0-9a-f]{64}$/;
+export const majeure = (version) => Number(String(version).split('.')[0]);
+/** Majeure de l'image récente d'une ligne admissible par sa forme, sinon null. */
+export const majeureImageRecente = (ligne) => {
+  const m = LIGNE_IMAGE_RECENTE.exec(ligne);
+  return m ? Number(m[1]) : null;
+};
+export const LIGNES_ADMISES = [{ fichier: 'scripts/preuve-sonde-volume.sh', ligne: LIGNE_IMAGE_RECENTE }];
+export const ligneAdmise = (fichier, ligne, production = VERSION_MONGO) =>
+  LIGNES_ADMISES.some((a) => a.fichier === fichier && a.ligne.test(ligne)) && majeureImageRecente(ligne) > majeure(production);
 
 const prefixeAdmis = (v) => VERSION_MONGO === v || VERSION_MONGO.startsWith(`${v}.`);
 

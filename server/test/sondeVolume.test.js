@@ -106,6 +106,15 @@ describe(`${SCRIPT} (observation réelle de la sonde, job CI sonde-volume)`, () 
     expect(volumes).toBe('');
   });
 
+  it('story #227 : en CI, statut et code réel de mongod publiés en annotation (lisible sans jeton) ; hors CI, aucune', () => {
+    const ci = lancer({ CODE_MONGOD: '14', GITHUB_ACTIONS: 'true' });
+    expect(ci.r.status).toBe(0);
+    expect(ci.r.stdout).toContain('::notice title=sonde-volume::Statut : CONFORME ; code réel de mongod 4.4.29 en lecture seule sur le volume de la version 8 : 14\n');
+    const ko = lancer({ CODE_SONDE: '100', CODE_MONGOD: '100', GITHUB_ACTIONS: 'true' });
+    expect(ko.r.stdout).toContain('::notice title=sonde-volume::Statut : NON CONFORME ; code réel de mongod 4.4.29 en lecture seule sur le volume de la version 8 : 100');
+    expect(lancer({ CODE_MONGOD: '14' }).r.stdout).not.toContain('::notice');
+  });
+
   it('sonde qui ne répond pas 62 (démarrage poursuivi) : NON CONFORME, code 1, code réel consigné', () => {
     const { r, preuve } = lancer({ CODE_SONDE: '100', CODE_MONGOD: '100' });
     expect(r.status).toBe(1);
