@@ -259,3 +259,23 @@ describe('Bouton son', () => {
     expect(css).not.toMatch(/position:\s*(fixed|sticky)/);
   });
 });
+
+describe("Carte d'aventure (story #237)", () => {
+  it('entrée des mondes courte, jamais en boucle, et carte statique avec le mouvement réduit', () => {
+    const r = regle('.carte-aventure .bouton-operation');
+    expect(r['animation-name']).toBe('monde-apparaitre');
+    expect(Number.parseFloat(r['animation-duration'])).toBeLessThanOrEqual(1);
+    expect(r['animation-iteration-count'] ?? '1').toBe('1');
+    expect(r['animation-fill-mode']).toBe('backwards');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.carte-aventure \.bouton-operation \{\s*animation: none;/);
+  });
+
+  it('fond de carte et décor des mondes : variables du thème, illustration qui ne déborde pas', () => {
+    expect(regle('.carte-aventure')['background-image']).toBe("url('./assets/mondes/carte.svg')");
+    const decor = regle('.decor-monde');
+    expect(decor['background-image']).toBe('none'); // --fond-monde, remplacé par chaque écran d'opération
+    expect(decor['background-size']).toMatch(/^100% /);
+    expect(px(decor['padding-bottom'])).toBeGreaterThanOrEqual(px(decor['background-size'].split(' ')[1]));
+    expect(regle('.monde__image').width).toBe('100%');
+  });
+});

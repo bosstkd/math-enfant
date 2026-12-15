@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" preserveAspectRatio="xMidYMid slice">
+  <!-- Fond de la carte d'aventure : mer, terre, chemin en pointillés et rose des vents. -->
+  <rect width="400" height="400" fill="#bfe9f7"/>
+  <path d="M20 60 C80 10 170 30 220 20 C300 6 380 40 384 110 C392 190 360 230 380 300 C396 360 330 392 250 384 C170 376 120 396 60 370 C10 348 18 280 26 220 C34 150 -6 110 20 60 Z" fill="#fff3c4" stroke="#c9a85c" stroke-width="4"/>
+  <path d="M100 100 C180 90 220 150 300 120 M300 120 C330 190 260 220 200 220 M200 220 C130 220 90 270 110 310 M110 310 C170 330 250 330 300 300" fill="none" stroke="#c9a85c" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 14"/>
+  <g transform="translate(340 350)" stroke="#8a7860" stroke-width="2">
+    <circle r="18" fill="#ffffff"/>
+    <path d="M0 -16 L5 0 L0 16 L-5 0 Z" fill="#d6005c"/>
+  </g>
+  <path d="M40 330 q8 -6 16 0 q8 6 16 0" fill="none" stroke="#7fb8d0" stroke-width="3" stroke-linecap="round"/>
+  <path d="M330 40 q8 -6 16 0 q8 6 16 0" fill="none" stroke="#7fb8d0" stroke-width="3" stroke-linecap="round"/>
+</svg>

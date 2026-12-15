@@ -9,6 +9,7 @@ import { jeuMarche, proposeMarche } from '../logique/marche.js';
 import { jeuPanier, proposePanier } from '../logique/panier.js';
 import { operationsActivesLocales } from '../services/reglages.js';
 import Dessin from '../components/Dessin.jsx';
+import { styleMonde } from '../data/mondes.js';
 
 // Opération connue et activée par le parent, sinon null (la page redirige alors vers l'accueil).
 export function operationActive(id) {
@@ -31,7 +32,7 @@ function Espace({ operation }) {
   const [niveau, finSerie] = useNiveauOperation(operation.id);
 
   return (
-    <main className="page espace-operation" style={{ '--couleur': operation.couleur }}>
+    <main className="page espace-operation decor-monde" data-monde={operation.id} style={styleMonde(operation)}>
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
         <Dessin nom="maison" /> Accueil
       </button>

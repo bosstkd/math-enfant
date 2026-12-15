@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="160" height="120">
+  <!-- Île Plus (monde de l'addition) : une île, un palmier, des fleurs qui s'ajoutent. -->
+  <ellipse cx="80" cy="96" rx="76" ry="20" fill="#7fd3f0" stroke="#1d5c75" stroke-width="3"/>
+  <ellipse cx="80" cy="88" rx="54" ry="16" fill="#ffe08a" stroke="#8a5a00" stroke-width="3"/>
+  <path d="M70 86 C72 64 76 46 84 32" fill="none" stroke="#7a4a1d" stroke-width="7" stroke-linecap="round"/>
+  <path d="M84 32 C70 22 56 26 50 36 C62 32 72 32 84 32 Z" fill="#3fa34d" stroke="#1f5c27" stroke-width="2.5"/>
+  <path d="M84 32 C96 18 112 20 118 30 C106 28 96 28 84 32 Z" fill="#3fa34d" stroke="#1f5c27" stroke-width="2.5"/>
+  <path d="M84 32 C82 16 92 8 102 8 C94 16 90 24 84 32 Z" fill="#56c062" stroke="#1f5c27" stroke-width="2.5"/>
+  <circle cx="104" cy="80" r="6" fill="#ff6fa3" stroke="#8a1c45" stroke-width="2"/>
+  <circle cx="116" cy="84" r="6" fill="#ff6fa3" stroke="#8a1c45" stroke-width="2"/>
+  <path d="M30 40 h14 M37 33 v14" stroke="#c2185b" stroke-width="5" stroke-linecap="round"/>
+  <path d="M128 46 h12 M134 40 v12" stroke="#c2185b" stroke-width="4" stroke-linecap="round"/>
+</svg>

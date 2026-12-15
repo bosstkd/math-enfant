@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" width="400" height="120" preserveAspectRatio="none">
+  <!-- Décor de l'Île Plus : vagues et sable en bas d'écran. -->
+  <path d="M0 50 Q50 30 100 50 T200 50 T300 50 T400 50 V120 H0 Z" fill="#d4f1fb"/>
+  <path d="M0 90 Q60 70 140 86 T280 84 T400 88 V120 H0 Z" fill="#fff0c2"/>
+</svg>

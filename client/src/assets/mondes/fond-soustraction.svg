@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" width="400" height="120" preserveAspectRatio="none">
+  <!-- Décor de la Forêt Moins : collines et sapins pâles en bas d'écran. -->
+  <path d="M0 70 Q100 40 200 70 T400 66 V120 H0 Z" fill="#d6f2dc"/>
+  <path d="M40 30 L60 80 H20 Z M120 40 L138 84 H102 Z M290 34 L310 82 H270 Z M360 44 L376 86 H344 Z" fill="#bfe6c8"/>
+  <rect x="0" y="96" width="400" height="24" fill="#c8ecd0"/>
+</svg>

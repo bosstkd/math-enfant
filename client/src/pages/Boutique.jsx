@@ -10,6 +10,7 @@ import useBrouillon from '../hooks/useBrouillon.js';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import { genererSerieBoutique, plateauValide, proposeBoutique, totalPlateau } from '../logique/boutique.js';
 import { operationActive } from './EspaceOperation.jsx';
+import { styleMonde } from '../data/mondes.js';
 
 // Bulle de Pilou au début de chaque énoncé.
 export const MESSAGES_BOUTIQUE = {
@@ -38,7 +39,7 @@ function JeuBoutique({ operation }) {
   const [niveau, finSerie] = useNiveauOperation(operation.id);
 
   return (
-    <main className="page boutique" style={{ '--couleur': operation.couleur }}>
+    <main className="page boutique decor-monde" data-monde={operation.id} style={styleMonde(operation)}>
       <button type="button" className="bouton-retour" onClick={() => naviguer(`/operation/${operation.id}`)}>
         <Dessin nom="fleche-retour" /> {operation.libelle}
       </button>

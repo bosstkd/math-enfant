@@ -16,27 +16,31 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
 2. La page d'accueil s'affiche directement : aucun compte, aucun nom ni aucune information personnelle n'est demandé.
 
-## La page d'accueil
+## La page d'accueil : la carte d'aventure
 
-La page d'accueil présente :
+La page d'accueil est une **carte d'aventure** dessinée (mer, terre et chemin en pointillés). Elle présente :
 
-- **Pilou le hibou**, la mascotte, qui dit bonjour avec une petite phrase : « Coucou, choisis ton jeu ! ».
-- **Quatre gros boutons de couleur**, un par opération. Chaque bouton porte un grand symbole et un seul mot :
+- **Pilou le hibou**, la mascotte, qui dit bonjour avec une petite phrase : « Coucou, choisis ton monde ! ».
+- **Un monde par opération**, posé sur la carte. Chaque monde est un gros bouton de la couleur de l'opération, avec son dessin, son nom de monde et le nom de l'opération :
 
-| Bouton | Symbole | Couleur |
-| --- | --- | --- |
-| Addition | + | framboise |
-| Soustraction | − | bleu |
-| Multiplication | × | vert |
-| Division | ÷ | orange foncé |
+| Monde | Opération | Dessin | Couleur |
+| --- | --- | --- | --- |
+| Île Plus | Addition | une île avec un palmier | framboise |
+| Forêt Moins | Soustraction | des sapins et un écureuil | bleu |
+| Mont Fois | Multiplication | des montagnes et des rangées de cristaux | vert |
+| Château Partage | Division | un château aux tours pareilles | orange foncé |
 
-Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas), et un petit bouton discret **« 🔒 Parents »** ouvre l'espace parent (voir « L'espace parent »).
+Toucher un monde ouvre l'espace de son opération, avec ses exercices et ses jeux. Les mondes apparaissent avec une courte animation, qui disparaît si l'appareil est réglé pour réduire les animations. La carte n'affiche ni score, ni classement, ni compte à rebours. Les lecteurs d'écran annoncent chaque monde par le nom de son opération (« Addition »…).
+
+Sous les mondes, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas), et un petit bouton discret **« 🔒 Parents »** ouvre l'espace parent (voir « L'espace parent »).
 
 Sous les opérations, une carte violette **« 🧱 Dizaines et unités »** ouvre le jeu des dizaines (voir plus bas). Elle est visible dès que l'addition ou la soustraction est proposée à l'enfant.
 
 Un bouton rose **« 📒 Mon album »** ouvre l'album d'autocollants (voir plus bas).
 
-Si le parent a retiré certaines opérations, seules les opérations choisies apparaissent sur la page d'accueil.
+Si le parent a retiré certaines opérations, seuls les mondes des opérations choisies apparaissent sur la carte (au prochain affichage de la page d'accueil).
+
+**Le décor du monde** : dans l'espace d'une opération et dans ses jeux (petite boutique, marché, panier), l'écran reprend le décor du monde — un liseré de sa couleur en haut et son paysage en bas de l'écran (vagues de l'île, collines de la forêt, montagnes, remparts du château).
 
 Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté. L'application est vérifiée automatiquement avec les moteurs des trois familles de navigateurs : celui de Safari (iPhone, iPad), celui de Chrome (Android) et Firefox. Ces vérifications se font sur ordinateur : un essai sur un vrai iPhone ou iPad reste conseillé.
 
@@ -277,7 +281,7 @@ Touchez **« Accueil »** pour quitter l'espace parent.
 ## Revenir à l'accueil
 
 1. Dans l'espace d'une opération, touchez le bouton blanc **« Accueil »** (avec une petite maison), en haut à gauche.
-2. La page d'accueil réapparaît avec les quatre opérations.
+2. La carte d'aventure réapparaît avec les mondes proposés.
 
 Si une adresse inconnue est saisie dans le navigateur, l'application revient automatiquement à la page d'accueil.
 

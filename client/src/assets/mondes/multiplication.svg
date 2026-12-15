@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="160" height="120">
+  <!-- Mont Fois (monde de la multiplication) : des montagnes et des rangées de cristaux. -->
+  <path d="M4 108 L56 24 L96 84 L118 52 L156 108 Z" fill="#a7c7e7" stroke="#24476b" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M42 46 L56 24 L70 46 L62 42 L56 48 L50 42 Z" fill="#ffffff" stroke="#24476b" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M110 64 L118 52 L126 64 Z" fill="#ffffff" stroke="#24476b" stroke-width="2" stroke-linejoin="round"/>
+  <g fill="#8ee08f" stroke="#1f5c27" stroke-width="2" stroke-linejoin="round">
+    <path d="M30 104 l6 -14 l6 14 Z"/><path d="M46 104 l6 -14 l6 14 Z"/><path d="M62 104 l6 -14 l6 14 Z"/>
+    <path d="M86 104 l6 -14 l6 14 Z"/><path d="M102 104 l6 -14 l6 14 Z"/><path d="M118 104 l6 -14 l6 14 Z"/>
+  </g>
+  <path d="M130 14 l12 12 M142 14 l-12 12" stroke="#2e7d32" stroke-width="5" stroke-linecap="round"/>
+  <path d="M14 20 l9 9 M23 20 l-9 9" stroke="#2e7d32" stroke-width="4" stroke-linecap="round"/>
+</svg>

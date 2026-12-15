@@ -84,6 +84,59 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* Carte d'aventure (story #237) : les mondes posés sur le fond de carte (SVG fourni, variable du thème). */
+.carte-aventure {
+  padding: var(--espace-l);
+  border-radius: var(--arrondi-xxl);
+  background-color: var(--couleur-creme);
+  background-image: var(--fond-carte);
+  background-size: cover;
+  background-position: center;
+}
+
+/* Entrée des mondes : courte, jamais en boucle ; état de base = état final (coupée si mouvement réduit). */
+.carte-aventure .bouton-operation {
+  animation-name: monde-apparaitre;
+  animation-duration: 0.5s;
+  animation-fill-mode: backwards;
+}
+
+@keyframes monde-apparaitre {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carte-aventure .bouton-operation {
+    animation: none;
+  }
+}
+
+.monde__image {
+  width: 100%;
+  max-width: 160px;
+  height: auto;
+  border-radius: var(--arrondi-l);
+  background-color: var(--couleur-surface);
+}
+
+.monde__nom {
+  font-size: clamp(var(--texte-compact), 4vw, var(--texte-normal));
+}
+
+/* Décor d'un monde sur les écrans de l'opération : couleur dominante (--couleur) et illustration de fond. */
+.decor-monde {
+  min-height: 100%;
+  background-image: var(--fond-monde);
+  background-repeat: no-repeat;
+  background-position: bottom center;
+  background-size: 100% 120px;
+  padding-bottom: 136px;
+  border-top: 8px solid var(--couleur);
+}
+
 .bouton-operation:active {
   transform: translateY(3px);
   box-shadow: 0 3px 0 var(--ombre);

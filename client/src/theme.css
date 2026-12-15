@@ -94,6 +94,16 @@
   --arrondi-xxl: 24px;
   --arrondi-pilule: 32px;
   --arrondi-rond: 50%;
+
+  /* — Mondes de la carte d'aventure (story #237) : fichiers SVG fournis avec l'application (assets/mondes/). —
+     --fond-monde vaut none hors d'un monde ; un écran d'opération le remplace par --fond-monde-<opération>
+     (data/mondes.js, styleMonde). */
+  --fond-carte: url('./assets/mondes/carte.svg');
+  --fond-monde: none;
+  --fond-monde-addition: url('./assets/mondes/fond-addition.svg');
+  --fond-monde-soustraction: url('./assets/mondes/fond-soustraction.svg');
+  --fond-monde-multiplication: url('./assets/mondes/fond-multiplication.svg');
+  --fond-monde-division: url('./assets/mondes/fond-division.svg');
 }
 
 /* Mouvement réduit demandé par l'appareil : toutes les animations et transitions sont coupées. L'état de base de
