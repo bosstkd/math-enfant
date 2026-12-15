@@ -313,7 +313,7 @@ Le démarrage est ordonné par des contrôles de santé (`healthcheck`) : `api` 
 
 ### Application installable : en-têtes servis par nginx
 
-`client/nginx.conf` sert `manifest.webmanifest` avec le type `application/manifest+json` et `sw.js` (service worker) avec `Cache-Control: no-cache`, pour qu'une nouvelle version soit toujours vue ; les deux répondent 404 s'ils manquent (jamais `index.html`). Vérifié contre le vrai nginx par `server/test/conteneurs.integration.test.js` (conteneurs de test). Icônes : `client/public/icons/` (versionnées), refaites par `cd client && node ../scripts/generer-icones.mjs` à partir du dessin de la mascotte.
+`client/nginx.conf` sert `manifest.webmanifest` avec le type `application/manifest+json` et `sw.js` (service worker) avec `Cache-Control: no-cache`, pour qu'une nouvelle version soit toujours vue ; les deux répondent 404 s'ils manquent (jamais `index.html`). Vérifié contre le vrai nginx par `server/test/conteneurs.integration.test.js` (conteneurs de test, job CI `tests`) et par l'étape 4/8 de `scripts/verifier-compose-devpilot.sh` (job CI `compose-devpilot`). Une nouvelle version téléchargée attend ; le parent peut l'appliquer par « Mettre à jour » dans l'espace parent. Icônes : `client/public/icons/` (versionnées), refaites par `cd client && node ../scripts/generer-icones.mjs` à partir du dessin de la mascotte.
 
 ## Déploiement sous un préfixe d'URL
 

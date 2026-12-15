@@ -12,7 +12,7 @@ import {
 } from '../../scripts/consigner-recette.mjs';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const FICHES = ['docs/preuves/illustrations-recette.md', 'docs/preuves/sons-recette.md'];
+const FICHES = ['docs/preuves/illustrations-recette.md', 'docs/preuves/sons-recette.md', 'docs/preuves/installation-recette.md'];
 const lire = (f) => readFileSync(join(racine, f), 'utf8');
 const COLONNES = ['iPhone (Safari)', 'iPad (Safari)', 'Téléphone Android (Chrome)', 'Tablette Android (Chrome)'];
 
@@ -159,5 +159,82 @@ describe('registre de la dette (story #253)', () => {
       expect(registre.split(`## ${titre}`)[1].split('\n## ')[0], titre).toContain('**Réduit (story #253)**');
     }
     for (const f of FICHES) expect(lire(f), f).toMatch(/^Statut : EN ATTENTE$/m);
+  });
+});
+
+describe('story #247 : six dettes', () => {
+  const registre = lire('docs/05-dette-technique.md');
+  const section = (titre) => registre.split(`## ${titre}`)[1].split('\n## ')[0];
+  const sons = lireFiche(lire('docs/preuves/sons-recette.md'));
+  const lignesSons = Object.keys(sons.controles);
+
+  it('chaque son de l’application (SONS) a sa ligne dans la recette des sons, `saut` compris, toujours EN ATTENTE', () => {
+    const source = lire('client/src/logique/sons.js');
+    const SONS = JSON.parse(/export const SONS = (\[[^\]]*\]);/.exec(source)[1].replaceAll("'", '"'));
+    expect(SONS).toContain('saut');
+    for (const son of SONS) expect(lignesSons.some((l) => l.includes(`(son \`${son}\``)), son).toBe(true);
+    const sauts = lignesSons.filter((l) => l.includes('(son `saut`)'));
+    expect(sauts.length).toBeGreaterThanOrEqual(2); // saut animé + « Un saut » en mouvement réduit
+    for (const l of sauts) expect(new Set(Object.values(sons.controles[l]))).toEqual(new Set([EN_ATTENTE]));
+    expect(sons.statut).toBe(EN_ATTENTE);
+  });
+
+  it('expressions et confettis : vérifiés sur les quatre gabarits émulés, lignes Pilou/confettis/mouvement réduit EN ATTENTE', () => {
+    const gabarits = lire('client/e2e/gabarits.js');
+    const descripteurs = [...gabarits.matchAll(/^ {2}(?:'[^']+'|\w+): '([^']+)',$/gm)].map((m) => m[1]);
+    expect(descripteurs).toEqual(['iPhone 13', 'iPad (gen 7)', 'Pixel 7', 'Galaxy Tab S4']);
+    const texte = lire('docs/preuves/sons-recette.md');
+    for (const d of ['iPhone 13', 'iPad', 'Pixel 7', 'Galaxy Tab S4']) expect(texte, d).toContain(d);
+    for (const debut of ['Pilou : expression', 'Confettis', 'Réduire les animations']) {
+      const ligne = lignesSons.find((l) => l.startsWith(debut));
+      expect(ligne, debut).toBeTruthy();
+      expect(new Set(Object.values(sons.controles[ligne])), debut).toEqual(new Set([EN_ATTENTE]));
+    }
+    expect(section('Recette des expressions et confettis sur appareils')).toContain('**Reportée (story #247)**');
+  });
+
+  it('illustrations : iPhone, iPad, Android et relecture graphique de l’équipe, un contrôle par écran capturé, EN ATTENTE', () => {
+    const fiche = lireFiche(lire('docs/preuves/illustrations-recette.md'));
+    expect(fiche.colonnes.filter((c) => /iPhone|iPad|Android/.test(c))).toHaveLength(4);
+    expect(fiche.decisions[DECISION]).toBe(EN_ATTENTE);
+    expect(lire('docs/preuves/illustrations-recette.md')).toContain("## Relecture graphique par l'équipe");
+    const controles = Object.keys(fiche.controles).join('\n');
+    for (const ecran of ['Carte d\'aventure', 'Album', 'Dizaines', 'Boutique']) expect(controles, ecran).toContain(ecran);
+    expect(fiche.statut).toBe(EN_ATTENTE);
+    expect(section('Rendu des illustrations non contrôlé sur appareil réel')).toContain('**Reportée (story #247)**');
+  });
+
+  it('installation : fiche Safari iOS, Chrome Android et icône maskable EN ATTENTE, inscrite au registre', () => {
+    const texte = lire('docs/preuves/installation-recette.md');
+    const fiche = lireFiche(texte);
+    const controles = Object.keys(fiche.controles).join('\n');
+    for (const motif of [/Safari/, /Chrome Android/, /maskable/, /plein écran/, /Mettre à jour/]) expect(controles).toMatch(motif);
+    expect(fiche.statut).toBe(EN_ATTENTE);
+    expect(registre).toContain("| Ouverte | Installation de l'application non constatée sur appareil réel (iOS, Android) |");
+    const installation = section("Installation de l'application non constatée sur appareil réel");
+    expect(installation).toContain('**Réduit (story #247)**');
+    expect(installation).toContain('docs/preuves/installation-recette.md');
+    expect(installation).toContain('Chromium de bureau');
+    expect(lire('docs/README.md')).toContain('preuves/installation-recette.md');
+  });
+
+  it('Docker réel : dette ouverte, à confirmer par les jobs CI tests et compose-devpilot (qui lit les en-têtes nginx)', () => {
+    expect(registre).toContain("| Ouverte | Docker réel non exécuté pour l'application installable |");
+    const docker = section("Docker réel non exécuté pour l'application installable");
+    for (const motif of ['`tests`', '`compose-devpilot`', 'manifest+json', 'no-cache', '**Fermeture**']) expect(docker, motif).toContain(motif);
+    const ci = lire('.github/workflows/ci.yml');
+    expect(ci).toMatch(/^ {2}tests:\n/m);
+    expect(ci).toMatch(/^ {2}compose-devpilot:\n/m);
+    const script = lire('scripts/verifier-compose-devpilot.sh');
+    expect(script).toContain('entetes_web /manifest.webmanifest');
+    expect(script).toContain('entetes_web /sw.js');
+  });
+
+  it('mise à jour différée : dette fermée, proposée au parent (sans skipWaiting forcé)', () => {
+    const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #247'), registre.indexOf('## Dettes fermées par la story #253'));
+    expect(fermees).toContain('**Mise à jour de l\'application différée**');
+    expect(registre).not.toMatch(/\| Ouverte \| Mise à jour de l'application différée/);
+    expect(lire('client/pwa.js')).toMatch(/skipWaiting: false/);
+    expect(lire('client/src/pages/ModeParent.jsx')).toContain('<MiseAJourApplication />');
   });
 });

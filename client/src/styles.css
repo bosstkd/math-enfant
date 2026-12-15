@@ -2657,3 +2657,57 @@ body {
   font-size: var(--texte-normal);
   color: var(--couleur-texte);
 }
+
+/* Mise à jour de l'application (mode parent seulement, story #247) : message court et gros bouton. */
+.mise-a-jour {
+  width: 100%;
+  margin-top: var(--espace-l);
+  padding: var(--espace-m) var(--espace-l);
+  border-radius: var(--arrondi-l);
+  background: var(--couleur-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-s);
+}
+
+.mise-a-jour__message {
+  margin: 0;
+  font-size: var(--texte-normal);
+  font-weight: bold;
+  color: var(--couleur-texte);
+  text-align: center;
+}
+
+.mise-a-jour__aide {
+  margin: 0;
+  font-size: var(--texte-normal);
+  color: var(--couleur-texte);
+  text-align: center;
+}
+
+.bouton-mettre-a-jour {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-s);
+  min-width: var(--touche);
+  min-height: var(--touche-haute);
+  width: 100%;
+  max-width: 360px;
+  padding: var(--espace-s) var(--espace-l);
+  border: none;
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-accent);
+  color: var(--couleur-sur-couleur);
+  font: inherit;
+  font-size: var(--texte-moyen);
+  font-weight: bold;
+  box-shadow: 0 4px 0 var(--ombre);
+  cursor: pointer;
+}
+
+.bouton-mettre-a-jour:disabled {
+  cursor: default;
+  opacity: 0.7;
+}

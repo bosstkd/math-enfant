@@ -25,7 +25,7 @@ Après une première ouverture avec Internet, l'application garde tout ce qu'il 
 3. Dans « Mes progrès » et « Mon album », si les données sauvegardées ne peuvent pas être lues, Pilou dit : « Pas de connexion pour l'instant, tes jeux sont toujours là ! ». Les progrès et autocollants déjà connus de l'appareil restent affichés.
 4. Au retour de la connexion, les séries jouées entre-temps partent seules vers la sauvegarde et apparaissent dans « Mes progrès » et dans l'espace parent, sans rien faire.
 
-Quand une nouvelle version de l'application est publiée, elle se télécharge discrètement et ne s'applique qu'à la prochaine ouverture : aucune partie en cours n'est interrompue, aucune fenêtre ne s'ouvre.
+Quand une nouvelle version de l'application est publiée, elle se télécharge discrètement et ne s'applique qu'à la prochaine ouverture : aucune partie en cours n'est interrompue, aucune fenêtre ne s'ouvre dans l'espace enfant. Un parent peut l'appliquer tout de suite depuis l'espace parent (« Mettre à jour », voir plus bas).
 
 ## Installer l'application sur l'écran d'accueil (parent)
 
@@ -43,7 +43,7 @@ L'installation se fait **uniquement depuis l'espace parent** : l'application ret
 
 Sur un vrai téléphone ou une vraie tablette, l'installation exige une adresse sécurisée (HTTPS) : elle sera possible une fois l'application mise en ligne en HTTPS. Sur l'ordinateur, l'adresse locale `http://localhost:8080` suffit.
 
-Après une première ouverture, les écrans de l'application (images, sons, police) sont gardés sur l'appareil ; les progrès sont envoyés au serveur dès que le réseau revient. Une nouvelle version de l'application est prise en compte quand toutes ses fenêtres ont été fermées puis rouvertes.
+Après une première ouverture, les écrans de l'application (images, sons, police) sont gardés sur l'appareil ; les progrès sont envoyés au serveur dès que le réseau revient. Une nouvelle version de l'application est prise en compte quand toutes ses fenêtres ont été fermées puis rouvertes, ou tout de suite par le bouton « Mettre à jour » de l'espace parent.
 
 ## La page d'accueil : la carte d'aventure
 
@@ -346,6 +346,15 @@ Le choix est enregistré automatiquement, dans le navigateur et sur le serveur. 
 3. Recochez-la pour autoriser de nouveau les sons : le dernier choix de l'enfant (son actif ou coupé) s'applique aussitôt.
 
 Ce réglage est enregistré automatiquement avec les autres réglages, dans le navigateur et sur le serveur.
+
+### Mettre à jour l'application
+
+Quand une nouvelle version a été téléchargée, l'espace parent affiche « Une nouvelle version de l'application est prête. » et un bouton **« Mettre à jour »** (rien n'apparaît sinon, et jamais dans l'espace enfant).
+
+1. Touchez **« Mettre à jour »** : la page se recharge avec la nouvelle version.
+2. La question de contrôle est reposée ; la partie en cours de l'enfant est gardée et reprend au même calcul.
+
+Les autres fenêtres de l'application déjà ouvertes ne sont pas rechargées : elles prennent la nouvelle version à leur prochaine ouverture.
 
 ### Installer l'application
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Recettes sur appareils réels (story #253) : docs/preuves/illustrations-recette.md et docs/preuves/sons-recette.md.
+// Recettes sur appareils réels (stories #253, #247) : docs/preuves/illustrations-recette.md, sons-recette.md, installation-recette.md.
 // Ces fiches ne se remplissent qu'avec de vrais téléphones et tablettes : ce script ne fait AUCUNE observation, il
 // recopie dans la fiche ce que la personne qui a fait la recette a noté, et en déduit le statut.
 //

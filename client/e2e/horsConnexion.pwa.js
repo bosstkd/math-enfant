@@ -8,7 +8,8 @@
 import { expect, test as base } from '@playwright/test';
 import { EXTENSIONS_PRECACHE, FICHIER_SERVICE_WORKER, urlsPrecache } from '../pwa.js';
 import { MESSAGE_HORS_CONNEXION } from '../src/logique/mascotte.js';
-import { resultatAffiche } from './outils.js';
+import { MESSAGE_NOUVELLE_VERSION } from '../src/components/MiseAJourApplication.jsx';
+import { deverrouillerParent, resultatAffiche } from './outils.js';
 import { entreesCaches, pageControlee, relaisApplication, serviceWorkerActif } from './serviceWorker.js';
 
 const CARTE = { name: 'Choisir une opération' };
@@ -35,6 +36,22 @@ async function retablirReseau(contexte, relais) {
   relais.retablir();
   await contexte.setOffline(true);
   await contexte.setOffline(false);
+}
+
+// Version suivante = même sw.js + une réponse propre à l'adresse VERSION (la version installée la laisse au réseau).
+const VERSION = '__version-du-service-worker';
+const version = (p) =>
+  p.evaluate((chemin) => fetch(chemin).then((r) => r.text()).then((t) => (t === 'version-suivante' ? t : 'version-installee')), VERSION);
+
+/** Publie la version suivante puis lance la recherche de mise à jour : elle s'installe et attend. */
+async function publierVersionSuivante(page, context, relais) {
+  const original = await (await context.request.get(relais.adresse(FICHIER_SERVICE_WORKER))).text();
+  const marque = `self.addEventListener('fetch', (e) => e.request.url.endsWith('${VERSION}') && e.respondWith(new Response('version-suivante')));`;
+  relais.publier(`${original}\n${marque}\n`);
+  await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+  const enAttente = () => page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.waiting?.state ?? null));
+  await expect.poll(enAttente).toBe('installed');
+  expect(relais.etat.telechargements).toBeGreaterThan(0);
 }
 
 /** Lecture `fetch` depuis la page : 'reponse' si le serveur a répondu, 'echec' sinon. */
@@ -158,11 +175,6 @@ test('API jamais en cache (réseau seul) : en ligne, la progression vient du ser
 
 test('nouvelle version : téléchargée en arrière-plan, sans rechargement ni fenêtre pendant la partie, appliquée au lancement suivant', async ({ page, context, relais }) => {
   const actif = await pageControlee(page, relais.adresse());
-  // Version suivante = même sw.js + une réponse propre à l'adresse VERSION (la version installée la laisse au réseau).
-  const original = await (await context.request.get(relais.adresse(FICHIER_SERVICE_WORKER))).text();
-  const VERSION = '__version-du-service-worker';
-  const version = (p) =>
-    p.evaluate((chemin) => fetch(chemin).then((r) => r.text()).then((t) => (t === 'version-suivante' ? t : 'version-installee')), VERSION);
   expect(await version(page)).toBe('version-installee');
 
   // Partie en cours : un calcul joué.
@@ -182,12 +194,7 @@ test('nouvelle version : téléchargée en arrière-plan, sans rechargement ni f
 
   // Publication de la version suivante, puis recherche de mise à jour (le navigateur la fait aussi seul) :
   // elle est téléchargée et installée en arrière-plan, puis attend.
-  const marque = `self.addEventListener('fetch', (e) => e.request.url.endsWith('${VERSION}') && e.respondWith(new Response('version-suivante')));`;
-  relais.publier(`${original}\n${marque}\n`);
-  await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
-  const enAttente = () => page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.waiting?.state ?? null));
-  await expect.poll(enAttente).toBe('installed');
-  expect(relais.etat.telechargements).toBeGreaterThan(0);
+  await publierVersionSuivante(page, context, relais);
 
   // Rien n'a interrompu la partie : même page, même calcul, même version aux commandes, aucune fenêtre.
   expect(await page.evaluate(() => window.__partieEnCours)).toBe(true);
@@ -216,4 +223,36 @@ test('nouvelle version : téléchargée en arrière-plan, sans rechargement ni f
   await relance.goto(relais.adresse('operation/addition'));
   await expect(relance.getByRole('list', { name: 'Calcul 2 sur 5' })).toBeVisible();
   await expect(relance.getByTestId('enonce')).toHaveText(enonce);
+});
+
+test('nouvelle version proposée au parent seulement : « Mettre à jour » la met aux commandes sans fermer l’application', async ({ page, context, relais }) => {
+  await pageControlee(page, relais.adresse());
+  expect(await version(page)).toBe('version-installee');
+  await publierVersionSuivante(page, context, relais);
+
+  // Espace enfant (même page, sans navigation : Firefox activerait la version en attente) : aucun message de mise à
+  // jour, même avec une version en attente.
+  await expect(page.getByRole('navigation', CARTE)).toBeVisible();
+  await expect(page.getByTestId('mise-a-jour')).toHaveCount(0);
+  await expect(page.getByText(MESSAGE_NOUVELLE_VERSION)).toHaveCount(0);
+
+  // Mode parent : proposée seulement après la question de contrôle.
+  await page.getByRole('button', { name: 'Parents' }).click();
+  await expect(page.getByTestId('question-controle')).toBeVisible();
+  await expect(page.getByTestId('mise-a-jour')).toHaveCount(0);
+  await deverrouillerParent(page);
+  const miseAJour = page.getByTestId('mise-a-jour');
+  await expect(miseAJour).toHaveAttribute('data-etat', 'disponible');
+  await expect(miseAJour).toContainText(MESSAGE_NOUVELLE_VERSION);
+
+  // « Mettre à jour » : la version en attente prend la main et la page se recharge d'elle-même, sans fermer l'onglet.
+  const chargement = page.waitForEvent('load');
+  await miseAJour.getByRole('button', { name: 'Mettre à jour' }).click();
+  await chargement;
+  expect(await version(page)).toBe('version-suivante');
+  expect(await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.waiting))).toBeNull();
+  // Après rechargement le contrôle parental est reposé ; une fois passé, plus rien à proposer.
+  await deverrouillerParent(page);
+  await expect(page.getByRole('region', { name: 'Progrès et réglages' })).toBeVisible();
+  await expect(page.getByTestId('mise-a-jour')).toHaveCount(0);
 });

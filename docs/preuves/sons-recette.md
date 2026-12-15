@@ -2,7 +2,7 @@
 
 Statut : EN ATTENTE
 
-Vérification manuelle des stories #231 (effets sonores de l'espace enfant) et #232 (bouton son de l'enfant, réglage « Sons » du parent). Aucun résultat n'est inscrit tant que la recette n'a pas été faite sur de vrais appareils : ce document ne contient aucune observation inventée.
+Vérification manuelle des stories #231 (effets sonores de l'espace enfant), #232 (bouton son de l'enfant, réglage « Sons » du parent), #238 (expressions de Pilou, confettis) et #239 (son `saut` de la grenouille). Chaque son de l'application (`SONS` de `client/src/logique/sons.js`) est cité par son nom dans au moins un contrôle (vérifié par `server/test/recettes.test.js`). Aucun résultat n'est inscrit tant que la recette n'a pas été faite sur de vrais appareils : ce document ne contient aucune observation inventée.
 
 ## Contrôles automatiques (ne remplacent pas cette recette)
 
@@ -34,17 +34,18 @@ Pour chaque appareil, noter OK ou le problème observé.
 | --- | --- | --- | --- | --- |
 | Aucun son à l'ouverture, avant le premier toucher | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Premier toucher : sons ensuite audibles, aucune erreur dans la console (inspecteur distant) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Bonne réponse : un seul son joyeux qui finit par des clochettes (jamais deux sons à la fois) + Pilou content sous les confettis (< 2 s, « Suivant » touchable tout de suite) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Réponse à revoir : son doux + encouragement | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Toucher d'un bouton : petit « toc » | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Boutique : pièce posée (tintement + pièce qui tombe) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Boutique ou marché : paiement juste (un seul son : tiroir-caisse puis clochettes + « Payé ! ») | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Fin de série : un seul son (fanfare qui finit par des clochettes) + autocollant + confettis | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Bonne réponse (son `bravo`) : un seul son joyeux qui finit par des clochettes (jamais deux sons à la fois) + Pilou content sous les confettis (< 2 s, « Suivant » touchable tout de suite) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Réponse à revoir (son `encourage`) : son doux + encouragement | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Toucher d'un bouton (son `clic`) : petit « toc » | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Boutique : pièce posée (son `piece` : tintement + pièce qui tombe) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Boutique ou marché : paiement juste (son `caisse`, un seul son : tiroir-caisse puis clochettes + « Payé ! ») | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Fin de série (son `fanfare`) : un seul son (fanfare qui finit par des clochettes) + autocollant + confettis | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Pilou : expression curieuse au début d'un calcul, encourageante après une réponse à revoir, contente après une bonne réponse ; jamais triste | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Confettis tenus sur Pilou, fluides, finis en moins de 2 s, sans cacher ni bloquer aucun bouton | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Réduire les animations activé : Pilou change d'expression sans bouger, aucun confetti | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Grenouille : un « boing » à chaque saut (pendant l'indice comme avec la solution), jamais deux à la fois pour un même saut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Toucher Pilou : « hou-hou » + salut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Grenouille (son `saut`) : un « boing » à chaque saut (pendant l'indice comme avec la solution), jamais deux à la fois pour un même saut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Grenouille avec « Réduire les animations » (son `saut`) : un « boing » à chaque toucher de « Un saut », la grenouille posée sans bouger | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Toucher Pilou (son `mascotte`) : « hou-hou » + salut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Aucune musique de fond | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Mode silencieux (iOS) / volume coupé (Android) : aucun son, jeu inchangé | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 

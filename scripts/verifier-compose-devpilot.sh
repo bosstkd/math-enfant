@@ -210,13 +210,19 @@ echo "Services sains : ${SERVICES[*]}. Application disponible sur le service web
 # Requête HTTP depuis le conteneur web (busybox wget) : les requêtes arrivent sans le préfixe.
 dans_web() { dc exec -T web wget -q -O - "http://127.0.0.1:8080$1"; }
 
-echo "4/8 Accueil et script de l'application"
+echo "4/8 Accueil, script, manifeste et service worker de l'application"
 accueil=$(dans_web /) || echec "accueil injoignable"
 grep -q 'id="root"' <<<"$accueil" || echec "accueil sans application"
 script=$(grep -o "src=\"$prefixe/assets/[^\"]*\\.js\"" <<<"$accueil" | head -n 1 | sed 's/^src="//; s/"$//')
 [ -n "$script" ] || echec "script absent ou hors du préfixe $prefixe"
 dans_web "${script#"$prefixe"}" >/dev/null || echec "script introuvable (${script})"
 grep -q 'id="root"' < <(dans_web /operation/addition) || echec "route de l'application non servie"
+# Application installable (stories #244, #247) : en-têtes réellement servis par nginx (busybox wget -S, sur stderr).
+entetes_web() { dc exec -T web wget -q -S -O /dev/null "http://127.0.0.1:8080$1" 2>&1; }
+entetes=$(entetes_web /manifest.webmanifest) || echec "manifeste introuvable"
+grep -qi 'Content-Type: application/manifest+json' <<<"$entetes" || echec "manifeste servi sans le type application/manifest+json"
+entetes=$(entetes_web /sw.js) || echec "service worker introuvable"
+grep -qi 'Cache-Control: no-cache' <<<"$entetes" || echec "sw.js servi sans Cache-Control: no-cache"
 
 echo "5/8 Configuration nginx générée, API relayée par nginx et base connectée"
 # Substitution réelle de l'image nginx : API_HOTE/API_PORT/API_RESOLVEUR remplacés, variables nginx ($host…) intactes.

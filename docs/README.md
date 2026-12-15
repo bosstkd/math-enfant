@@ -38,7 +38,8 @@ Le fichier `README.md` à la racine du dépôt résume le projet, son lancement 
 - [API](04-api.md) : description des points d'accès du serveur.
 - [Recette des sons](preuves/sons-recette.md) : vérification manuelle des sons sur téléphone et tablette (iOS et Android), avec les expressions de Pilou et les confettis, et écoute du son « à revoir » par l'équipe.
 - [Recette des illustrations](preuves/illustrations-recette.md) : rendu des dessins sur téléphone et tablette (iOS et Android) et relecture graphique par l'équipe.
-  Les deux recettes se consignent avec `node scripts/consigner-recette.mjs` (saisie à remplir, fiche mise à jour, statut déduit des cases).
+- [Recette de l'installation](preuves/installation-recette.md) : ajout à l'écran d'accueil (Safari iOS), installation (Chrome Android), icône sur le lanceur, plein écran, hors connexion et mise à jour, sur de vrais appareils.
+  Les trois recettes se consignent avec `node scripts/consigner-recette.mjs` (saisie à remplir, fiche mise à jour, statut déduit des cases).
 - [Dette technique](05-dette-technique.md) : registre des dettes ouvertes (dont MongoDB 4.4 en fin de vie).
 - [Diagnostic WSL2](diagnostic-wsl2.md) : erreur d'origine du démarrage DevPilot sous WSL2, versions de Docker et correction.
 - [Preuve WSL2](preuves/wsl2-redeploiement.md) : exécution réelle de « Tester l'application » sur le poste du décideur (statut, sorties brutes).
