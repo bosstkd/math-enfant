@@ -118,6 +118,20 @@ describe('playwright.config.js : trois moteurs', () => {
     expect(job).toMatch(/E2E_BUILD_FAIT: "1"/);
   });
 
+  it('chaque test e2e (marché, rendre la monnaie, panier compris) tourne sur les trois moteurs : aucun filtre par navigateur', () => {
+    const fichiers = ['miseEnPage', 'parcours', 'sons', 'apiReelle'].map((n) => readFileSync(join(client, `e2e/${n}.e2e.js`), 'utf8'));
+    for (const source of fichiers) {
+      expect(source).not.toMatch(/browserName|test\.(skip|fixme|only)\(|describe\.(skip|only)\(/);
+    }
+    const miseEnPage = fichiers[0];
+    for (const titre of ['le marché', 'rendre la monnaie', 'le panier']) expect(miseEnPage).toContain(titre);
+    expect(config.projects.every((p) => p.testMatch === undefined && p.testIgnore === undefined && p.grep === undefined)).toBe(true);
+    // ni la CI ni devpilot-verify.sh ne restreignent la suite (--grep, fichier choisi)
+    const ci = readFileSync(join(racine, '.github/workflows/ci.yml'), 'utf8');
+    const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
+    for (const texte of [ci, verif]) expect(texte).not.toMatch(/playwright test[^\n]*(--grep|-g |\.e2e\.js)/);
+  });
+
   it('devpilot-verify.sh prépare chaque navigateur et n’exécute que ceux qui se lancent', () => {
     const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
     expect(verif).toContain('${E2E_NAVIGATEURS:-chromium,firefox,webkit}');

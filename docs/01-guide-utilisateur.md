@@ -114,7 +114,7 @@ Dans l'espace **Multiplication** et dans l'espace **Division**, une carte « **L
 
 **Correction** : si la réponse est à revoir, Pilou encourage et montre les sachets remplis avec l'addition « 4 + 4 + 4 = ? » (sachets), ou le tas d'objets à partager et les enfants « 12 ÷ 3 = ? » (partage), avec un indice. « Réessayer » retrouve les objets là où l'enfant les avait mis ; « Solution » montre les sachets remplis ou chaque enfant avec sa part, et le calcul écrit complet.
 
-Une partie compte 5 situations ; elle compte pour le **niveau** et la ligne **Multiplication** ou **Division** de « Mes progrès » (pas de ligne à part pour le panier) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Au niveau 1 : 2 ou 3 sachets de 1 à 5 objets, 2 ou 3 enfants recevant 1 à 5 objets ; niveau 2 : jusqu'à 4 sachets de 2 à 7 objets, 2 à 4 enfants ; niveau 3 : 3 à 5 sachets de 6 à 8 objets, 3 à 5 enfants recevant 6 à 8 objets (40 objets au plus). Aucun chronomètre, aucune pénalité.
+Une partie compte 5 situations ; elle compte pour le **niveau** et la ligne **Multiplication** ou **Division** de « Mes progrès » (pas de ligne à part pour le panier) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Au niveau 1 : 2 ou 3 sachets de 1 à 5 objets, 2 ou 3 enfants recevant 1 à 5 objets ; niveau 2 : jusqu'à 4 sachets de 2 à 7 objets, 2 à 4 enfants ; niveau 3 : sachets de 6 à 10 objets, enfants recevant 6 à 10 objets (toute la table), avec 3 à 5 sachets ou enfants, moins quand chacun en reçoit beaucoup, pour ne jamais dépasser 40 objets à déplacer. Aucun chronomètre, aucune pénalité.
 
 ## Le jeu « Dizaines et unités »
 
@@ -296,7 +296,7 @@ L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musi
 | Toucher Pilou | « hou-hou » du hibou | Pilou salue de l'aile et saute |
 
 1. Les sons commencent seulement après le premier toucher de l'enfant sur l'écran : rien ne sonne à l'ouverture de l'application.
-2. **Bouton son** : sur chaque écran de l'enfant, un gros bouton rond en haut à droite montre un haut-parleur. Le toucher coupe le son (haut-parleur barré) ; le toucher de nouveau le remet. Les sons sont actifs au premier lancement. Ce choix est gardé sur l'appareil (rien d'autre n'est enregistré, aucune information personnelle) et retrouvé à la prochaine ouverture.
+2. **Bouton son** : sur chaque écran de l'enfant, un gros bouton rond en haut à droite de l'écran montre un haut-parleur (il reste en haut de la page : quand l'enfant fait défiler l'écran, il remonte avec elle et ne cache jamais un autre bouton). Le toucher coupe le son (haut-parleur barré) ; le toucher de nouveau le remet. Les sons sont actifs au premier lancement. Ce choix est gardé sur l'appareil (rien d'autre n'est enregistré, aucune information personnelle) et retrouvé à la prochaine ouverture.
 3. Si le parent a coupé les sons (espace parent, case « Sons »), le bouton reste sur « son coupé » avec un cadenas et ne réagit pas : aucun son n'est joué.
 4. On peut aussi baisser le volume de l'appareil ; sur iPhone et iPad, le mode silencieux coupe aussi les sons de l'application.
 5. Toutes les informations restent visibles à l'écran : un enfant qui joue sans le son ne manque rien.

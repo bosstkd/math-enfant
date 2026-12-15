@@ -9,6 +9,7 @@
 import { TAILLE_SERIE } from './generateur.js';
 import { OBJET_ARGENT, PLAFONDS, VALEURS_ARGENT, panierAddition, totalPlateau } from './boutique.js';
 import { niveauValide } from './progression.js';
+import { achatPremier, choisir, serieSansDoublon, somme, tirer } from './hasard.js';
 import { trouverEtal } from '../data/marche.js';
 
 // Jeu du marché proposé dans chaque espace (seulement si le parent a activé l'opération) :
@@ -46,18 +47,6 @@ export function genererSerieMarche(etalId, niveau = 1, aleatoire = Math.random, 
   return serieSansDoublon(() => genererEnonceMarche(etalId, niveau, aleatoire), taille);
 }
 
-function serieSansDoublon(generer, taille) {
-  const serie = [];
-  const vus = new Set();
-  for (let essais = 1; serie.length < taille; essais += 1) {
-    const enonce = generer();
-    if (vus.has(enonce.enonce) && essais < taille * 20) continue;
-    vus.add(enonce.enonce);
-    serie.push(enonce);
-  }
-  return serie;
-}
-
 // ---------- Rendre la monnaie (soustraction) ----------
 
 // Par niveau : billets que le client peut donner (≤ plafond du niveau : 20 € au niveau 1, puis 100 €),
@@ -70,30 +59,6 @@ export const MONNAIE = {
 
 // Visage du client (noms de dessins des enfants, components/Dessin.jsx).
 export const CLIENTS = ['enfant-1', 'enfant-2', 'enfant-3', 'enfant-4', 'enfant-5'];
-
-const somme = (l) => l.reduce((s, v) => s + v, 0);
-const entier = (min, max, al) => min + Math.floor(al() * (max - min + 1));
-const choisir = (liste, al) => liste[entier(0, liste.length - 1, al)];
-
-function tirer(liste, nombre, al) {
-  const reste = [...liste];
-  const choix = [];
-  while (choix.length < nombre && reste.length > 0) choix.push(reste.splice(entier(0, reste.length - 1, al), 1)[0]);
-  return choix;
-}
-
-// Premier achat (ordre du catalogue) de `nombre` objets distincts dont le total est dans [min, max].
-function achatPremier(liste, nombre, min, max, depart = 0, pris = []) {
-  if (pris.length === nombre) {
-    const total = somme(pris.map((a) => a.prix));
-    return total >= min && total <= max ? pris : null;
-  }
-  for (let i = depart; i < liste.length; i += 1) {
-    const trouve = achatPremier(liste, nombre, min, max, i + 1, [...pris, liste[i]]);
-    if (trouve) return trouve;
-  }
-  return null;
-}
 
 // Achat du client pour un billet donné : total strictement inférieur au billet (il y a toujours de la monnaie).
 function achatPourBillet(objets, billet, regle, al) {

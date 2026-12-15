@@ -9,6 +9,7 @@ import { expliquer } from '../src/logique/feedback.js';
 import {
   NIVEAUX_PANIER,
   OBJETS_MAX,
+  bornesReceveurs,
   OBJETS_PANIER,
   PERSONNAGES,
   clePartiePanier,
@@ -61,21 +62,48 @@ describe('Jeux du panier', () => {
     for (const v of [...PERSONNAGES, 'sachet', 'panier']) expect(NOMS_DESSINS).toContain(v);
   });
 
-  it('les bornes suivent les paliers des tables du générateur, sans dépasser OBJETS_MAX objets', () => {
+  it('les bornes suivent les paliers des tables du générateur ; les receveurs s’adaptent pour rester ≤ OBJETS_MAX', () => {
     for (const n of [1, 2, 3]) {
       const r = NIVEAUX_PANIER[n];
-      expect(r.sachets[1] * r.parSachet[1]).toBeLessThanOrEqual(OBJETS_MAX);
-      expect(r.personnages[1] * r.chacun[1]).toBeLessThanOrEqual(OBJETS_MAX);
+      // au moins le plus petit nombre de receveurs avec le plus grand K reste faisable au toucher
+      expect(r.sachets[0] * r.parSachet[1]).toBeLessThanOrEqual(OBJETS_MAX);
+      expect(r.personnages[0] * r.chacun[1]).toBeLessThanOrEqual(OBJETS_MAX);
       expect(r.personnages[1]).toBeLessThanOrEqual(PERSONNAGES.length);
       // Progression : les bornes ne baissent jamais d'un niveau à l'autre.
       if (n > 1) {
         const p = NIVEAUX_PANIER[n - 1];
         for (const cle of Object.keys(r)) expect(r[cle][1]).toBeGreaterThanOrEqual(p[cle][1]);
       }
+      // K et la réponse de la division couvrent toute la table du générateur (paliers 1–5, 2–7, 6–10).
+      const table = [NIVEAUX[n].multiplication(() => 0).a, NIVEAUX[n].multiplication(() => 0.9999).a];
+      expect(r.parSachet).toEqual(table);
+      expect(r.chacun).toEqual(table);
     }
-    // Paliers des tables de multiplication du générateur (1–5, 2–7, 6–10) : K commence au même palier.
-    const exemple = NIVEAUX[3].multiplication(() => 0);
-    expect(NIVEAUX_PANIER[3].parSachet[0]).toBe(exemple.a);
+  });
+
+  it('bornesReceveurs : au plus ⌊OBJETS_MAX / K⌋ receveurs, jamais sous le minimum', () => {
+    expect(bornesReceveurs([3, 5], 8)).toEqual([3, 5]);
+    expect(bornesReceveurs([3, 5], 9)).toEqual([3, 4]);
+    expect(bornesReceveurs([3, 5], 10)).toEqual([3, 4]);
+    expect(bornesReceveurs([2, 3], 1)).toEqual([2, 3]);
+  });
+
+  it('niveau 3 : toute la table 6–10 est tirée, jamais plus de OBJETS_MAX objets à manipuler', () => {
+    const al = hasard(42);
+    const vusK = new Set();
+    const vusChacun = new Set();
+    for (let i = 0; i < 2000; i += 1) {
+      const s = genererEnonceSachets(3, al);
+      const p = genererEnoncePartage(3, al);
+      vusK.add(s.parSachet);
+      vusChacun.add(p.resultat);
+      expect(s.total).toBeLessThanOrEqual(OBJETS_MAX);
+      expect(p.total).toBeLessThanOrEqual(OBJETS_MAX);
+      expect(s.sachets).toBeGreaterThanOrEqual(NIVEAUX_PANIER[3].sachets[0]);
+      expect(p.personnages).toBeGreaterThanOrEqual(NIVEAUX_PANIER[3].personnages[0]);
+    }
+    expect([...vusK].sort((a, b) => a - b)).toEqual([6, 7, 8, 9, 10]);
+    expect([...vusChacun].sort((a, b) => a - b)).toEqual([6, 7, 8, 9, 10]);
   });
 });
 

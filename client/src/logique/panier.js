@@ -7,6 +7,7 @@
 
 import { TAILLE_SERIE, propositions } from './generateur.js';
 import { niveauValide } from './progression.js';
+import { choisir, entier, serieSansDoublon, somme, tirer } from './hasard.js';
 
 // Jeu « Le panier » proposé dans chaque espace (seulement si le parent a activé l'opération).
 // `mode` sert aussi de préfixe de partie mémorisée (`panier-<mode>`) et d'identifiant de présentation.
@@ -36,32 +37,26 @@ export const trouverObjetPanier = (id) => OBJETS_PANIER.find((o) => o.id === id)
 // Personnages du partage (visages d'enfants, sans prénom).
 export const PERSONNAGES = ['enfant-1', 'enfant-2', 'enfant-3', 'enfant-4', 'enfant-5'];
 
-// Bornes par niveau (mêmes paliers que les tables du générateur : 1–5, 2–7, 6–10, ramenées à ce qui se manipule
-// au toucher sur un téléphone : au plus OBJETS_MAX objets à poser).
+// Bornes par niveau : K (`parSachet`) et la réponse de la division (`chacun`) couvrent toute la table du générateur
+// (1–5, 2–7, 6–10). Pour que la manipulation reste faisable au toucher sur un téléphone (au plus OBJETS_MAX objets
+// à poser), c'est le nombre de sachets / de personnages qui s'adapte : tiré après K, au plus ⌊OBJETS_MAX / K⌋.
 // sachets : N (nombre de sachets) ; parSachet : K ; personnages : P ; chacun : réponse de la division.
 export const NIVEAUX_PANIER = {
   1: { sachets: [2, 3], parSachet: [1, 5], personnages: [2, 3], chacun: [1, 5] },
   2: { sachets: [2, 4], parSachet: [2, 7], personnages: [2, 4], chacun: [2, 7] },
-  3: { sachets: [3, 5], parSachet: [6, 8], personnages: [3, 5], chacun: [6, 8] },
+  3: { sachets: [3, 5], parSachet: [6, 10], personnages: [3, 5], chacun: [6, 10] },
 };
 export const OBJETS_MAX = 40;
 
-const entier = ([min, max], al) => min + Math.floor(al() * (max - min + 1));
-const choisir = (liste, al) => liste[Math.min(liste.length - 1, Math.floor(al() * liste.length))];
-const somme = (l) => l.reduce((s, v) => s + v, 0);
-
-function tirer(liste, nombre, al) {
-  const reste = [...liste];
-  const choix = [];
-  while (choix.length < nombre && reste.length > 0) choix.push(reste.splice(Math.floor(al() * reste.length), 1)[0]);
-  return choix;
-}
+// Bornes [min, max] du nombre de receveurs (sachets ou personnages) quand chacun en reçoit `parReceveur` :
+// max ramené à ⌊OBJETS_MAX / parReceveur⌋, jamais sous min.
+export const bornesReceveurs = ([min, max], parReceveur) => [min, Math.max(min, Math.min(max, Math.floor(OBJETS_MAX / parReceveur)))];
 
 export function genererEnonceSachets(niveau = 1, aleatoire = Math.random) {
   const regle = NIVEAUX_PANIER[niveauValide(niveau)];
   const objet = choisir(OBJETS_PANIER, aleatoire);
-  const sachets = entier(regle.sachets, aleatoire);
-  const parSachet = entier(regle.parSachet, aleatoire);
+  const parSachet = entier(...regle.parSachet, aleatoire);
+  const sachets = entier(...bornesReceveurs(regle.sachets, parSachet), aleatoire);
   const resultat = sachets * parSachet;
   return {
     operation: 'multiplication',
@@ -85,8 +80,8 @@ export function genererEnonceSachets(niveau = 1, aleatoire = Math.random) {
 export function genererEnoncePartage(niveau = 1, aleatoire = Math.random) {
   const regle = NIVEAUX_PANIER[niveauValide(niveau)];
   const objet = choisir(OBJETS_PANIER, aleatoire);
-  const personnages = entier(regle.personnages, aleatoire);
-  const chacun = entier(regle.chacun, aleatoire);
+  const chacun = entier(...regle.chacun, aleatoire);
+  const personnages = entier(...bornesReceveurs(regle.personnages, chacun), aleatoire);
   const total = chacun * personnages;
   return {
     operation: 'division',
@@ -104,18 +99,6 @@ export function genererEnoncePartage(niveau = 1, aleatoire = Math.random) {
     enonce: `partage:${total}/${personnages}:${objet.id}`,
     propositions: propositions(chacun, aleatoire),
   };
-}
-
-function serieSansDoublon(generer, taille) {
-  const serie = [];
-  const vus = new Set();
-  for (let essais = 1; serie.length < taille; essais += 1) {
-    const enonce = generer();
-    if (vus.has(enonce.enonce) && essais < taille * 20) continue;
-    vus.add(enonce.enonce);
-    serie.push(enonce);
-  }
-  return serie;
 }
 
 // Série du panier de l'opération (signature de `generer` de <Exercice> : (operationId, niveau, aleatoire)).

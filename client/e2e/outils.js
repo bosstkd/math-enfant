@@ -15,20 +15,46 @@ export async function simulerApi(page) {
   return envois;
 }
 
-/** Mesure : aucun défilement horizontal, et chaque bouton visible atteint sa taille minimale. */
+/** Mesure : aucun défilement horizontal, et chaque bouton visible atteint sa taille minimale. Visible = a une boîte
+ *  (getClientRects), éléments fixes compris : aucun bouton n'échappe à la mesure. Dans l'espace enfant, le bouton son
+ *  est mesuré comme les autres, n'est jamais fixe ni collant, et ne chevauche aucun élément de la page. */
 export async function verifierMiseEnPage(page, nomEcran) {
-  const mesures = await page.evaluate(() => ({
-    largeurPage: document.documentElement.scrollWidth,
-    largeurFenetre: window.innerWidth,
-    boutons: [...document.querySelectorAll('button')]
-      .filter((b) => b.offsetParent !== null)
-      .map((b) => {
+  const mesures = await page.evaluate(() => {
+    const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+    const boite = (e) => {
+      const r = e.getBoundingClientRect();
+      return { gauche: r.left + scrollX, haut: r.top + scrollY, droite: r.right + scrollX, bas: r.bottom + scrollY };
+    };
+    const son = document.querySelector('.bouton-son');
+    const chevauches = [];
+    if (son) {
+      const b = boite(son);
+      for (const e of document.querySelectorAll('button, a, input, img, svg, h1, h2, p, li, [data-testid]')) {
+        if (e === son || e.contains(son) || son.contains(e) || !visible(e)) continue;
+        const r = boite(e);
+        if (r.gauche < b.droite && r.droite > b.gauche && r.haut < b.bas && r.bas > b.haut)
+          chevauches.push(`${e.tagName.toLowerCase()} « ${e.textContent.trim().slice(0, 30)} »`);
+      }
+    }
+    return {
+      largeurPage: document.documentElement.scrollWidth,
+      largeurFenetre: window.innerWidth,
+      espaceEnfant: document.querySelector('.espace-enfant') !== null,
+      son: son && { position: getComputedStyle(son).position, chevauches },
+      boutons: [...document.querySelectorAll('button')].filter(visible).map((b) => {
         const r = b.getBoundingClientRect();
-        return { texte: b.textContent.trim(), classe: b.className, largeur: r.width, hauteur: r.height, droite: r.right };
+        return { texte: b.textContent.trim() || b.getAttribute('aria-label') || '', classe: b.className, largeur: r.width, hauteur: r.height, droite: r.right };
       }),
-  }));
+    };
+  });
   expect(mesures.largeurPage, `${nomEcran} : défilement horizontal`).toBeLessThanOrEqual(mesures.largeurFenetre);
   expect(mesures.boutons.length, `${nomEcran} : aucun bouton`).toBeGreaterThan(0);
+  if (mesures.espaceEnfant) {
+    expect(mesures.son, `${nomEcran} : bouton son absent`).not.toBeNull();
+    expect(mesures.boutons.some((b) => b.classe.includes('bouton-son')), `${nomEcran} : bouton son non mesuré`).toBe(true);
+    expect(['fixed', 'sticky'], `${nomEcran} : bouton son superposé au défilement`).not.toContain(mesures.son.position);
+    expect(mesures.son.chevauches, `${nomEcran} : bouton son posé sur un élément`).toEqual([]);
+  }
   for (const b of mesures.boutons) {
     // Bouton discret « Parents » : touchable (≥ 48 px) mais volontairement moins visible.
     const min = b.classe.includes('bouton-parent') ? 48 : 64;

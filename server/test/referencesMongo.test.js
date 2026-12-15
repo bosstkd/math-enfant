@@ -158,7 +158,7 @@ describe('Registre de la dette technique', () => {
       'Compose applicatif résilient et cloisonné non constaté avec le vrai Docker',
       "Volumes d'une installation antérieure au projet fixe non repris automatiquement",
       'Mise en service réelle non constatée sur le poste WSL2',
-      'Recette des sons sur téléphone et tablette non faite',
+      'Recette des sons et du bouton son sur téléphone et tablette non faite',
       'Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton',
     ]);
     // Story #227 : deux dettes fermées (constat CI, exception auto-contrôlée), la preuve WSL2 réduite mais ouverte.
@@ -170,6 +170,25 @@ describe('Registre de la dette technique', () => {
     expect(readFileSync(join(racine, 'docs/preuves/demarrage-wsl2-mongo44.md'), 'utf8')).toMatch(/^Statut : EN ATTENTE$/m);
     // Story #231 : recette des sons jamais inventée, ouverte tant que la fiche n'est pas CONFORME.
     expect(readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8')).toMatch(/^Statut : (EN ATTENTE|NON CONFORME)$/m);
+    // Story #234 : contrôles du bouton son ajoutés à la recette (sans résultat inventé) ; six dettes fermées.
+    const recette = readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8');
+    const boutonSon = recette.slice(recette.indexOf('## Contrôles du bouton son'), recette.indexOf('## Écoute'));
+    const lignes = boutonSon.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| ---'));
+    expect(lignes.length).toBeGreaterThanOrEqual(6);
+    if (/^Statut : EN ATTENTE$/m.test(recette)) for (const l of lignes) expect(l.split('|').slice(2, 6).map((c) => c.trim())).toEqual(Array(4).fill('EN ATTENTE'));
+    expect(boutonSon).toMatch(/Safari/);
+    expect(boutonSon).toMatch(/Android \(Chrome\)/);
+    const fermees234 = registre.slice(registre.indexOf('## Dettes fermées par la story #234'), registre.indexOf('## Dettes fermées par la story #227'));
+    for (const titre of [
+      'Marché non testé sous Firefox et WebKit',
+      'Deux générateurs d\'achat proches',
+      'Plafond d\'objets du panier',
+      'Bouton son superposé au défilement',
+      'Bouton son hors mesure commune',
+      'Recette appareils du bouton son',
+    ]) {
+      expect(fermees234, titre).toContain(`**${titre}**`);
+    }
     const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #225'));
     for (const titre of ['Service `mongo-compat` redondant', 'Liste tenue à la main des opérateurs des versions 5.0+ de MongoDB', 'Contrôle de santé espacé dans le cas `attente-mongo`']) {
       expect(fermees, titre).toContain(`**${titre}**`);

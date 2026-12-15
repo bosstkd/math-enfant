@@ -3,7 +3,7 @@
 // fichiers servis sous le préfixe (aucune adresse externe).
 // Web Audio est observé par un script injecté : chaque son lu est reconnu à sa durée (toutes différentes).
 import { expect, test } from '@playwright/test';
-import { resultatAffiche, simulerApi } from './outils.js';
+import { resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
 
 test.use({ viewport: { width: 360, height: 640 } });
 
@@ -127,4 +127,26 @@ test('bouton son : coupé par l’enfant (gardé au rechargement, aucun son), bl
   await expect(bloque).toBeDisabled();
   await expect(bloque).toHaveAttribute('data-etat', 'coupe');
   await expect(bloque.locator('[data-dessin="cadenas"]')).toBeAttached();
+});
+
+// Bouton son (story #234) : jamais fixe à l'écran ; il défile avec la page, donc ne masque rien une fois la page défilée.
+test('bouton son : défile avec la page, aucun élément masqué après défilement', async ({ page }) => {
+  await simulerApi(page);
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.goto('./album');
+  const bouton = page.getByTestId('bouton-son');
+  const avant = await bouton.boundingBox();
+  const defilement = await page.evaluate(() => {
+    window.scrollTo(0, document.documentElement.scrollHeight);
+    return window.scrollY;
+  });
+  expect(defilement, 'la page de l’album doit défiler à 360 px').toBeGreaterThan(0);
+  await expect.poll(async () => (await bouton.boundingBox()).y).toBeCloseTo(avant.y - defilement, 0);
+  // Au coin haut droit de la fenêtre défilée : un élément de la page, jamais le bouton son posé dessus.
+  const auCoin = await page.evaluate(() => {
+    const e = document.elementFromPoint(window.innerWidth - 40, 40);
+    return e?.closest('.bouton-son') !== null;
+  });
+  expect(auCoin).toBe(false);
+  await verifierMiseEnPage(page, 'album défilé');
 });

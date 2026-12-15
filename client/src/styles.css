@@ -113,11 +113,14 @@ body {
 
 /* Mise en page commune de l'espace enfant : gros bouton son toujours visible (coin haut droit). */
 .espace-enfant {
+  position: relative;
   padding-top: 72px;
 }
 
+/* Bouton son : posé dans la bande réservée en haut de l'espace enfant (padding-top), jamais fixe à l'écran :
+   il défile avec la page et ne peut donc masquer aucun élément. */
 .bouton-son {
-  position: fixed;
+  position: absolute;
   top: 8px;
   right: 8px;
   z-index: 20;

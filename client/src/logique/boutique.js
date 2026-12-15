@@ -6,6 +6,7 @@
 
 import { TAILLE_SERIE, propositions } from './generateur.js';
 import { niveauValide } from './progression.js';
+import { achatPremier, choisir, serieSansDoublon, somme, tirer } from './hasard.js';
 import { IDS_OPERATIONS } from '../../../partage/referentiel.js';
 
 // La boutique est proposée pour les quatre opérations (référentiel commun partage/referentiel.js).
@@ -45,20 +46,8 @@ export const SOMMES_PAYEES = { 1: [5, 10, 20], 2: [20, 50], 3: [50, 100] };
 // Objet dessiné dans l'illustration de la correction (nom de dessin SVG).
 export const OBJET_ARGENT = 'piece';
 
-const entier = (min, max, al) => min + Math.floor(al() * (max - min + 1));
-const choisir = (liste, al) => liste[Math.min(liste.length - 1, Math.floor(al() * liste.length))];
-const somme = (valeurs) => valeurs.reduce((s, v) => s + v, 0);
-
 // Montant composé sur le plateau du porte-monnaie.
 export const totalPlateau = (valeurs) => somme(valeurs);
-
-// Tire `nombre` articles distincts parmi `liste`.
-function tirer(liste, nombre, al) {
-  const reste = [...liste];
-  const choix = [];
-  while (choix.length < nombre && reste.length > 0) choix.push(reste.splice(entier(0, reste.length - 1, al), 1)[0]);
-  return choix;
-}
 
 // Addition : 2 ou 3 articles dans le panier (niveau 1 : 2 ou 3 ; niveau 2 : 2 ; niveau 3 : 3).
 // Niveau 1 : total ≤ 20 € ; niveaux 2 et 3 : total entre 21 et 100 €.
@@ -79,19 +68,7 @@ export function panierAddition(niveau, al = Math.random, catalogue = ARTICLES) {
     if (total <= max && total >= TOTAL_MIN[n]) return panier;
   }
   // Repli : le panier valable le plus proche (recherche exhaustive), sinon les articles les moins chers.
-  return panierValablePremier(possibles, nombre, TOTAL_MIN[n], max) ?? [...possibles].sort((x, y) => x.prix - y.prix).slice(0, nombre);
-}
-
-function panierValablePremier(liste, nombre, min, max, depart = 0, pris = []) {
-  if (pris.length === nombre) {
-    const total = somme(pris.map((a) => a.prix));
-    return total >= min && total <= max ? pris : null;
-  }
-  for (let i = depart; i < liste.length; i += 1) {
-    const trouve = panierValablePremier(liste, nombre, min, max, i + 1, [...pris, liste[i]]);
-    if (trouve) return trouve;
-  }
-  return null;
+  return achatPremier(possibles, nombre, TOTAL_MIN[n], max) ?? [...possibles].sort((x, y) => x.prix - y.prix).slice(0, nombre);
 }
 
 function enonceAddition(niveau, al) {
@@ -232,17 +209,7 @@ export function genererEnonceBoutique(operation, niveau = 1, aleatoire = Math.ra
 
 // Série d'énoncés ; évite deux énoncés identiques quand c'est possible.
 export function genererSerieBoutique(operation, niveau = 1, aleatoire = Math.random, taille = TAILLE_SERIE) {
-  const serie = [];
-  const vus = new Set();
-  let essais = 0;
-  while (serie.length < taille) {
-    const enonce = genererEnonceBoutique(operation, niveau, aleatoire);
-    essais += 1;
-    if (vus.has(enonce.enonce) && essais < taille * 20) continue;
-    vus.add(enonce.enonce);
-    serie.push(enonce);
-  }
-  return serie;
+  return serieSansDoublon(() => genererEnonceBoutique(operation, niveau, aleatoire), taille);
 }
 
 // — Brouillons (état de l'énoncé conservé par <Exercice> après « Réessayer » et dans une partie reprise) —

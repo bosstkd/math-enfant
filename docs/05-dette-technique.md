@@ -12,7 +12,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Compose applicatif résilient et cloisonné non constaté avec le vrai Docker | Story #222 | Avant de clore #222 |
 | Ouverte | Volumes d'une installation antérieure au projet fixe non repris automatiquement | Story #222 | Avant la prochaine mise à jour d'un poste déjà installé |
 | Ouverte | Mise en service réelle non constatée sur le poste WSL2 | Story #223 | Avant de clore #223, #218 et #222 |
-| Ouverte | Recette des sons sur téléphone et tablette non faite | Story #231 | Avant de clore #231 |
+| Ouverte | Recette des sons et du bouton son sur téléphone et tablette non faite | Stories #231 et #232 | Avant de clore #231 et #232 |
 | Ouverte | Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton | Constat de la story #227 | Avant de clore #225 |
 
 ## MongoDB 4.4 en fin de vie
@@ -77,7 +77,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 
 ## Recette des sons sur téléphone et tablette non faite
 
-- **Constat (story #231)** : les sons sont vérifiés automatiquement (Vitest : aucun son avant le premier toucher, bon son par événement, aucune adresse externe ; Playwright : Web Audio espionné dans Chromium, Firefox et WebKit, aucune erreur en console). Aucun appareil iOS ou Android n'est disponible dans l'environnement de développement, et l'écoute du son « à revoir » par l'équipe n'a pas eu lieu.
+- **Constat (stories #231 et #232)** : les sons sont vérifiés automatiquement (Vitest : aucun son avant le premier toucher, bon son par événement, aucune adresse externe ; Playwright : Web Audio espionné dans Chromium, Firefox et WebKit, aucune erreur en console). Aucun appareil iOS ou Android n'est disponible dans l'environnement de développement, et l'écoute du son « à revoir » par l'équipe n'a pas eu lieu. Le bouton son (story #232) est vérifié dans les trois moteurs de Playwright (taille, chevauchement, défilement, choix gardé, blocage parent) ; ses contrôles sur appareils réels sont ajoutés à la recette (tableau « Contrôles du bouton son », EN ATTENTE).
 - **Risque** : comportement propre à Safari iOS (déblocage, mode silencieux) ou à Chrome Android non observé ; son jugé trop proche d'un son punitif.
 - **Fermeture** : remplir `docs/preuves/sons-recette.md` (statut CONFORME) après la recette sur un téléphone et une tablette de chaque système ; si un son est refusé, modifier sa recette dans `scripts/generer-sons.mjs`, relancer `node scripts/generer-sons.mjs` et les tests.
 
@@ -86,6 +86,15 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Constat (story #227, API GitHub en lecture anonyme, 15/12/2026)** : sur les runs 59 (`ec7afb3`), 63 (`08d21c4`) et 64 (`61e70bf`), le job `preuve-mongodb-44` échoue à l'étape « Preuve MongoDB 4.4 sur le runner » ; sa seule annotation est « Process completed with exit code 1 ». Le critère non conforme figure dans l'artefact `preuve-mongodb-44` et dans le journal du job, tous deux lisibles seulement avec un jeton GitHub. Même constat pour le job `demarrer-app` (story #233) sur son premier run (65, `206b459`) : rouge, « Process completed with exit code 1 » pour seule annotation ; `sonde-volume` et `compose-devpilot` y sont de nouveau au vert.
 - **Risque** : la preuve rejouée en CI (story #225) ne prouve rien tant qu'elle est rouge ; le défaut peut aussi toucher la preuve du poste WSL2.
 - **Fermeture** : lire les artefacts (jeton requis) ou faire publier par `scripts/preuve-mongodb-44.sh` et `scripts/preuve-demarrer-app.sh` le critère non conforme en annotation (comme `preuve-sonde-volume.sh`), corriger, puis constater le job au vert.
+
+## Dettes fermées par la story #234
+
+- **Marché non testé sous Firefox et WebKit** : toute la suite Playwright (67 tests, dont la mise en page du marché, de « Rendre la monnaie » et du panier) a été jouée le 15/12/2026 dans cet environnement sous Chromium, Firefox et WebKit (WebKit local contourné) : 67 réussis par moteur, sans reprise. `client/test/navigateurs.test.js` interdit tout filtre par navigateur dans les fichiers e2e (`browserName`, `test.skip`/`only`), dans les projets Playwright et dans les commandes de la CI et de `devpilot-verify.sh`.
+- **Deux générateurs d'achat proches** : `client/src/logique/hasard.js` porte seul `entier`, `choisir`, `tirer`, `somme`, le repli exhaustif `achatPremier` (ancien `panierValablePremier`) et `serieSansDoublon` ; `boutique.js`, `marche.js` et `panier.js` les importent. Testé par `client/test/aidesHasard.test.js` (comportement + aucune redéclaration dans ces trois fichiers).
+- **Plafond d'objets du panier** : au niveau 3, K et la réponse du partage couvrent toute la table 6–10 ; c'est le nombre de sachets ou d'enfants (3 à 5) qui est ramené à ⌊40 / K⌋ (`bornesReceveurs`), si bien qu'il n'y a jamais plus de 40 objets à manipuler. Testé par `client/test/panier.test.js` (table complète tirée, total ≤ 40 sur 2 000 tirages) et la mise en page Playwright du panier niveau 3.
+- **Bouton son superposé au défilement** : `.bouton-son` n'est plus fixe ; il est posé en position absolue dans la bande de 72 px réservée en haut de `.espace-enfant` et défile avec la page. Testé par `client/test/styles.test.js` (aucun `position: fixed|sticky` dans les styles, bouton contenu dans la bande) et `client/e2e/sons.e2e.js` (album défilé à 360 px : le bouton remonte avec la page, rien de caché au coin).
+- **Bouton son hors mesure commune** : `verifierMiseEnPage` (`client/e2e/outils.js`) ne filtre plus par `offsetParent` mais par `getClientRects()` (éléments fixes compris) ; dans l'espace enfant, il exige que le bouton son soit mesuré (≥ 64 px), jamais fixe ni collant, et qu'il ne chevauche aucun élément (boutons, liens, titres, textes, `data-testid`) — sur chaque écran mesuré, dans les trois moteurs.
+- **Recette appareils du bouton son** : contrôles ajoutés à `docs/preuves/sons-recette.md` (« Contrôles du bouton son »), toujours EN ATTENTE ; la recette réelle reste suivie par la dette « Recette des sons sur téléphone et tablette non faite ».
 
 ## Dettes fermées par la story #227
 
