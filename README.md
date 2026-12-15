@@ -35,23 +35,88 @@ Projet Compose fixe `maths-en-jouant-app` (volumes `maths-en-jouant-app_donnees-
 
 Arrêt : `Ctrl+C`, puis `docker compose down` (les données restent dans le volume `maths-en-jouant-app_donnees-mongo`).
 
-## Démarrer l'application (contrôles préalables)
+## Lancer l'application
 
-Sur le poste WSL2, une seule commande vérifie l'environnement puis démarre `mongo`, `api` et `web` (nginx) avec
+Sur le poste Windows, dans un terminal WSL2 ouvert à la racine du clone (dépôt cloné sous `~/`, pas sous
+`/mnt/c`), une seule commande vérifie le poste puis construit et démarre `mongo`, `api` et `web` (nginx) avec
 `docker-compose.yml` (jamais le Compose des tests) :
 
 ```bash
 ./demarrer-app.sh
 ```
 
-Avant tout démarrage, le script affiche « AVX présent » ou « AVX absent » (lu dans `/proc/cpuinfo`), vérifie que
-Docker redémarrera avec WSL (Docker Desktop, ou `systemd=true` dans `/etc/wsl.conf` et service docker activé ; sinon
-un avertissement et la marche à suivre, sans rien modifier), refuse toute image MongoDB de version 5 ou plus citée
-dans le Compose, un override, `.env` ou le cache `docker image ls` (code 4, fichier ou image nommés), et refuse un
-port déjà occupé (code 5, aucun conteneur créé : changer `APP_PORT` dans `.env`). Il attend ensuite que les trois
-services soient sains et affiche l'adresse locale de l'application avec son port. Service en panne : nommé avec ses journaux
-(code 1). Volume créé par la version 8 de MongoDB (journal `featureCompatibilityVersion`) : explication et commande
-`docker volume rm <volume>` affichée, jamais exécutée (code 62). Journal : `journaux/demarrage-app.log`.
+Code de retour `0` et dernière ligne utile : « Application prête : http://localhost:8080/ (port 8080) ». Le script
+n'efface jamais rien : les commandes d'effacement sont seulement affichées. Chaque message est aussi écrit, horodaté,
+dans `journaux/demarrage-app.log`.
+
+### Accès depuis le navigateur Windows
+
+Ouvrir dans le navigateur Windows (Edge, Chrome, Firefox) l'adresse affichée par le script :
+<http://localhost:8080>. WSL2 relaie `localhost` de Windows vers Linux : rien d'autre à configurer. Port par défaut :
+`8080`. Pour en changer, écrire `APP_PORT` dans le fichier `.env` à la racine du clone (créé depuis `.env.example`),
+puis relancer :
+
+```bash
+[ -f .env ] || cp .env.example .env
+echo "APP_PORT=8081" >> .env
+./demarrer-app.sh
+```
+
+L'application est alors sur <http://localhost:8081> (« Application prête : http://localhost:8081/ (port 8081) »).
+La dernière ligne `APP_PORT=` du fichier `.env` l'emporte ; une variable `APP_PORT` de l'environnement prime sur
+`.env`.
+
+Arrêt, données gardées : `docker compose -p maths-en-jouant-app -f docker-compose.yml down`.
+
+### Messages possibles et que faire
+
+| Message (début) | Code | Que faire |
+| --- | --- | --- |
+| `AVX absent` | 0 (information) | Rien : MongoDB 4.4.29, seule version utilisée, démarre sans AVX. Le démarrage continue. |
+| `AVERTISSEMENT : Docker risque de ne pas redémarrer avec WSL` | 0 (information) | Configurer le redémarrage automatique (section suivante). Le démarrage continue. |
+| `ÉCHEC : Docker inutilisable` | 3 | Démarrer Docker Desktop (ou `sudo systemctl start docker`), puis relancer `./demarrer-app.sh`. |
+| `ÉCHEC : image MongoDB de version 5 ou plus référencée dans <fichier> (ligne n)` | 4 | Retirer cette ligne du fichier nommé (un override ou `.env` ancien) : l'application construit sa propre image MongoDB 4.4.29. |
+| `ÉCHEC : image MongoDB de version 5 ou plus présente dans le cache Docker` | 4 | Copier et lancer la commande `docker image rm …` affichée juste en dessous (elle ne retire qu'une image téléchargée, aucune donnée). |
+| `ÉCHEC : le port 8080 est déjà occupé` | 5 | Aucun conteneur n'a été créé. Choisir le port libre proposé par le message dans `.env` (`APP_PORT`, voir ci-dessus), puis relancer. |
+| `ÉCHEC : MongoDB 4.4.29 refuse d'ouvrir le volume de données` | 62 | Données créées par la version 8 de MongoDB : voir ci-dessous. |
+| `ÉCHEC : Le service <nom> n'est pas en bonne santé` | 1 | Lire les journaux du service affichés juste en dessous, corriger, relancer. |
+| `ÉCHEC : la construction des images a échoué` | 1 | Lire la sortie affichée (réseau, place disque), relancer. |
+
+Données créées par la version 8 de MongoDB (journal `featureCompatibilityVersion`, code 62) : MongoDB 4.4.29 ne sait
+pas lire ce volume. **Attention : ces commandes effacent définitivement les progressions enregistrées sur ce poste**
+(le navigateur de l'enfant garde sa propre copie ; le mot de passe MongoDB, dans `secrets-mongo`, est gardé). À faire
+une seule fois :
+
+```bash
+docker compose -p maths-en-jouant-app -f docker-compose.yml down
+docker volume rm maths-en-jouant-app_donnees-mongo
+./demarrer-app.sh
+```
+
+### Redémarrage automatique avec Windows et WSL
+
+Les services ont `restart: unless-stopped` : ils repartent seuls dès que Docker redémarre. Il faut donc que Docker
+redémarre avec WSL, au choix :
+
+- **Docker Desktop** : Paramètres > General > « Start Docker Desktop when you sign in to your computer », et
+  Paramètres > Resources > WSL integration : activer cette distribution.
+- **Docker installé dans WSL** : activer systemd dans `/etc/wsl.conf`, puis le service docker. Si `/etc/wsl.conf`
+  n'a pas encore de section `[boot]` :
+
+```bash
+printf '[boot]\nsystemd=true\n' | sudo tee -a /etc/wsl.conf
+```
+
+  (sinon, ajouter la ligne `systemd=true` sous la section `[boot]` existante). Puis, dans PowerShell sous Windows :
+  `wsl --shutdown`. Rouvrir le terminal WSL et lancer :
+
+```bash
+sudo systemctl enable --now docker
+./demarrer-app.sh
+```
+
+Le script confirme alors « systemd=true dans /etc/wsl.conf et service docker activé : Docker redémarrera avec WSL. »
+(ou « Docker Desktop détecté »).
 
 ## Démarrer en développement
 

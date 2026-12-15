@@ -7,7 +7,9 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 1. Ouvrez un terminal WSL dans le dossier de l'application.
 2. Tapez `./demarrer-app.sh` puis Entrée.
 3. Le script vérifie l'ordinateur et affiche chaque contrôle en français. S'il s'arrête, lisez le message : il dit quoi faire (par exemple changer `APP_PORT` dans le fichier `.env` si le port est déjà pris). Il n'efface jamais vos données.
-4. Quand il affiche « Application prête : http://localhost:8080/ (port 8080) », ouvrez cette adresse dans le navigateur.
+4. Quand il affiche « Application prête : http://localhost:8080/ (port 8080) », ouvrez cette adresse dans le navigateur de Windows (Edge, Chrome ou Firefox) : WSL2 la relaie sans réglage.
+5. Le port 8080 est déjà pris ? Écrivez par exemple `APP_PORT=8081` à la fin du fichier `.env`, relancez `./demarrer-app.sh`, puis ouvrez `http://localhost:8081`.
+6. Pour que l'application revienne seule après un redémarrage de l'ordinateur, Docker doit redémarrer avec WSL (Docker Desktop lancé à l'ouverture de session, ou systemd activé dans WSL). La marche à suivre et chaque message possible du script sont expliqués dans la section « Lancer l'application » du `README.md` à la racine du projet.
 
 ## Ouvrir l'application
 

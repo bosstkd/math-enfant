@@ -81,7 +81,7 @@ Hors Compose (développement : `npm start`), l'API accepte une base sans authent
 
 ### Démarrer l'application avec contrôles préalables (`./demarrer-app.sh`)
 
-À la racine du clone, sur le poste WSL2 :
+À la racine du clone, sur le poste WSL2 (pas à pas pour l'équipe : section « Lancer l'application » du `README.md` racine : adresse depuis le navigateur Windows, changement de port par `APP_PORT`, que faire pour chaque message, redémarrage automatique de Docker avec WSL) :
 
 ```bash
 ./demarrer-app.sh
@@ -98,7 +98,7 @@ Le script utilise uniquement `docker-compose.yml` (plus `docker-compose.override
 | 5 | Port de l'application libre (`APP_PORT`, sinon `PORT_FRONT`, de l'environnement puis de `.env` ; défaut 8080) | code 5 avant tout `docker compose up` : port nommé, `APP_PORT=<port libre>` à écrire dans `.env`, `docker compose ps -a` relu (vide) |
 | 6 | Construction, `up -d`, attente de `mongo`, `api` et `web` « healthy » (`DELAI_SANTE`, 300 s par défaut) | code 1, service en panne nommé avec ses journaux ; journal de mongo contenant `featureCompatibilityVersion` : code 62, explication et commande `docker volume rm <volume>` affichée, jamais exécutée |
 
-Succès (code 0) : « Application prête : http://localhost:<port>/ (port <port>) ». Chaque message est aussi écrit, horodaté, dans `journaux/demarrage-app.log` (ignoré par Git). Code 2 : paramètre invalide (port, délais). Variables utiles : `APP_PORT`, `PROJET_APP` (nom du projet Compose, défaut : nom du dossier), `DELAI_SANTE`, `PAUSE_SANTE`, `JOURNAL_DEMARRAGE`. Le script partage avec `./scripts/demarrer-dev.sh` les fonctions d'attente et de message du service en panne (`scripts/attente-services.sh`).
+Succès (code 0) : « Application prête : http://localhost:<port>/ (port <port>) ». Chaque message est aussi écrit, horodaté, dans `journaux/demarrage-app.log` (ignoré par Git). Code 2 : paramètre invalide (port, délais). Variables utiles : `APP_PORT`, `PROJET_APP` (nom du projet Compose, défaut : `name:` de `docker-compose.yml`, `maths-en-jouant-app`), `DELAI_SANTE`, `PAUSE_SANTE`, `JOURNAL_DEMARRAGE`. Le script partage avec `./scripts/demarrer-dev.sh` les fonctions d'attente et de message du service en panne (`scripts/attente-services.sh`).
 
 ### Toute l'application en une commande (Docker)
 

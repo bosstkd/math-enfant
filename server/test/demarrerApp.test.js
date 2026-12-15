@@ -92,7 +92,15 @@ case "$*" in
   compose\\ *logs*) echo "journal du service" ;;
 esac`,
   );
-  ecrireExecutable(join(bin, 'systemctl'), '[ "$1 $2" = "is-enabled docker" ] || exit 1; echo "${SYSTEMCTL_DOCKER:-enabled}"; [ "${SYSTEMCTL_DOCKER:-enabled}" = enabled ]');
+  // systemctl simulé : « enable --now docker » active le service (README « Lancer l'application »).
+  ecrireExecutable(
+    join(bin, 'systemctl'),
+    `[ "$1 $2 $3" = "enable --now docker" ] && { echo "enable --now docker" >> "${journal}"; touch "${bin}/docker-active"; exit 0; }
+[ "$1 $2" = "is-enabled docker" ] || exit 1
+s=\${SYSTEMCTL_DOCKER:-enabled}; [ -e "${bin}/docker-active" ] && s=enabled
+echo "$s"; [ "$s" = enabled ]`,
+  );
+  ecrireExecutable(join(bin, 'sudo'), 'exec "$@"');
   ecrireExecutable(join(bin, 'sleep'), '/bin/sleep 0.01');
   return {
     appels: () => readFileSync(journal, 'utf8').trim().split('\n').filter(Boolean),
@@ -103,7 +111,7 @@ esac`,
 /** Dépôt factice : vrais scripts et Compose de l'application, plus les fichiers donnés ({chemin: contenu}). */
 function depotFactice(fichiers = {}) {
   const d = dossier();
-  for (const f of ['demarrer-app.sh', 'scripts/attente-services.sh', 'scripts/etat-docker.sh', 'docker-compose.yml', 'docker-compose.test.yml', 'mongo/Dockerfile']) {
+  for (const f of ['demarrer-app.sh', 'scripts/attente-services.sh', 'scripts/etat-docker.sh', 'docker-compose.yml', 'docker-compose.test.yml', 'mongo/Dockerfile', '.env.example']) {
     mkdirSync(dirname(join(d, f)), { recursive: true });
     copyFileSync(join(racine, f), join(d, f));
   }
@@ -116,15 +124,18 @@ beforeAll(async () => {
   PORT = await portLibre();
 });
 
-function demarrer({ env = {}, fichiers = {}, cpuinfo = CPU_AVX, noyau = NOYAU_WSL, wslConf = WSL_SYSTEMD } = {}) {
+/** commande : texte bash lancé à la racine du dépôt factice (défaut : ./demarrer-app.sh) ; volumes : volumes existants. */
+function demarrer({ env = {}, fichiers = {}, cpuinfo = CPU_AVX, noyau = NOYAU_WSL, wslConf = WSL_SYSTEMD, commande, volumes } = {}) {
   const depot = depotFactice(fichiers);
   const bin = dossier();
   const sim = simuler(bin);
+  if (volumes) writeFileSync(join(bin, 'volumes'), volumes.map((v) => `${v}\n`).join(''));
   const fx = dossier();
   ecrire(join(fx, 'cpuinfo'), cpuinfo);
   ecrire(join(fx, 'version'), noyau);
   if (wslConf !== null) ecrire(join(fx, 'wsl.conf'), wslConf);
-  const r = spawnSync('bash', [join(depot, 'demarrer-app.sh')], {
+  const r = spawnSync('bash', commande === undefined ? [join(depot, 'demarrer-app.sh')] : ['-c', commande], {
+    cwd: depot,
     encoding: 'utf8',
     timeout: 30_000,
     env: {
@@ -405,5 +416,108 @@ describe('script versionné', () => {
     }
     expect(lire('.gitignore')).toMatch(/^\/journaux\/$/m);
     expect(lire('.env.example')).toMatch(/^APP_PORT=8080$/m);
+  });
+});
+
+// Story #224 : chaque commande de la section « Lancer l'application » du README.md est exécutée telle quelle
+// (docker, systemctl et sudo simulés, à la racine d'un dépôt factice). Seule adaptation : /etc/wsl.conf → faux fichier.
+describe('README « Lancer l’application » : commandes exécutées à la lettre', () => {
+  const readme = lire('README.md');
+  const section = readme.split(/^## Lancer l'application$/m)[1]?.split('\n## ')[0] ?? '';
+  const blocs = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].trim());
+  const bloc = (motif) => blocs.find((b) => motif.test(b));
+  const SANS_PROJET = { PROJET_APP: '', APP_PORT: '' };
+  const VOLUME_APP = 'maths-en-jouant-app_donnees-mongo';
+  const portEstLibre = (port) =>
+    ecouter(port).then(
+      (s) => new Promise((ok) => s.close(() => ok(true))),
+      () => false,
+    );
+
+  it('la section a 5 blocs, tous rejoués ci-dessous', () => {
+    expect(blocs).toHaveLength(5);
+    expect(blocs[0]).toBe('./demarrer-app.sh');
+  });
+
+  it('./demarrer-app.sh : application prête sur http://localhost:8080/ (port par défaut), sinon port occupé nommé', async () => {
+    const libre = await portEstLibre(8080);
+    const { r, sortie } = demarrer({ commande: blocs[0], env: SANS_PROJET });
+    if (libre) {
+      expect(r.status, sortie).toBe(0);
+      expect(r.stdout).toContain('Application prête : http://localhost:8080/ (port 8080)');
+      expect(section).toContain('« Application prête : http://localhost:8080/ (port 8080) »');
+      // Commande d'arrêt citée par le README = celle affichée par le script.
+      const arret = r.stdout.match(/^Arrêt \(données gardées\) : (.+)$/m)[1];
+      expect(section).toContain(`Arrêt, données gardées : \`${arret}\`.`);
+    } else {
+      expect(r.status, sortie).toBe(5);
+      expect(r.stderr).toContain('ÉCHEC : le port 8080 est déjà occupé');
+    }
+  });
+
+  it('changement de port par APP_PORT dans .env : le script retient le port écrit', async () => {
+    const commandes = bloc(/APP_PORT=/);
+    const port = commandes.match(/APP_PORT=(\d+)/)[1];
+    const libre = await portEstLibre(Number(port));
+    const { r, sortie, depot, sim } = demarrer({ commande: commandes, env: SANS_PROJET });
+    expect(readFileSync(join(depot, '.env'), 'utf8')).toBe(`${lire('.env.example')}APP_PORT=${port}\n`);
+    if (libre) {
+      expect(r.status, sortie).toBe(0);
+      expect(r.stdout).toContain(`Application prête : http://localhost:${port}/ (port ${port})`);
+      expect(sim.appels()).toContain(`PORT_FRONT=${port} APP_PORT=${port}`);
+      expect(section).toContain(`<http://localhost:${port}>`);
+    } else {
+      expect(r.status, sortie).toBe(5);
+      expect(r.stderr).toContain(`le port ${port} est déjà occupé`);
+    }
+    // Rejoué sur un clone qui a déjà un .env : il est gardé, APP_PORT ajouté à la fin.
+    const garde = demarrer({ commande: commandes, env: SANS_PROJET, fichiers: { '.env': 'PORT=3000\n' } });
+    expect(readFileSync(join(garde.depot, '.env'), 'utf8')).toBe(`PORT=3000\nAPP_PORT=${port}\n`);
+  });
+
+  it('données de la version 8 : commandes du README = celles affichées par le script (code 62), puis repart', async () => {
+    const logs = join(dossier(), 'mongo.log');
+    writeFileSync(logs, 'mongo-1  | UPGRADE PROBLEM: Found an invalid featureCompatibilityVersion document\n');
+    const echec = demarrer({ env: { ...SANS_PROJET, APP_PORT: String(PORT), ETAT_MONGO: ' exited', LOGS_MONGO: logs }, volumes: [VOLUME_APP] });
+    expect(echec.r.status, echec.sortie).toBe(62);
+    const commandes = bloc(/volume rm/).split('\n');
+    expect(commandes).toEqual([
+      'docker compose -p maths-en-jouant-app -f docker-compose.yml down',
+      `docker volume rm ${VOLUME_APP}`,
+      './demarrer-app.sh',
+    ]);
+    for (const c of commandes.slice(0, 2)) expect(echec.r.stderr).toContain(`\n  ${c}\n`);
+    expect(echec.r.stderr).toContain('puis relancer : ./demarrer-app.sh');
+    expect(echec.sim.volumes()).toEqual([VOLUME_APP]); // rien effacé par le script
+
+    const remise = demarrer({ commande: commandes.join('\n'), env: { ...SANS_PROJET, APP_PORT: String(PORT) }, volumes: [VOLUME_APP] });
+    expect(remise.r.status, remise.sortie).toBe(0);
+    expect(remise.sim.volumes()).toEqual([]);
+    expect(remise.lancees(/ down$| volume rm /)).toEqual(commandes.slice(0, 2));
+    expect(section).toMatch(/Attention : ces commandes effacent définitivement les progressions/);
+  });
+
+  it('redémarrage avec WSL : wsl.conf complété + service docker activé → confirmé par le script', () => {
+    const wslConf = bloc(/wsl\.conf/);
+    const activer = bloc(/systemctl enable/);
+    expect(wslConf).toBe("printf '[boot]\\nsystemd=true\\n' | sudo tee -a /etc/wsl.conf");
+    expect(activer.split('\n')).toEqual(['sudo systemctl enable --now docker', './demarrer-app.sh']);
+    const fx = dossier();
+    const fichier = join(fx, 'wsl.conf');
+    writeFileSync(fichier, '[automount]\nenabled = true\n');
+    const { r, sortie, sim } = demarrer({
+      commande: `${wslConf.replace('/etc/wsl.conf', fichier)}\n${activer}`,
+      env: { ...SANS_PROJET, APP_PORT: String(PORT), SYSTEMCTL_DOCKER: 'disabled', FICHIER_WSL_CONF: fichier },
+    });
+    expect(r.status, sortie).toBe(0);
+    expect(readFileSync(fichier, 'utf8')).toBe('[automount]\nenabled = true\n[boot]\nsystemd=true\n');
+    expect(sim.appels()).toContain('enable --now docker');
+    expect(r.stdout).toMatch(/systemd=true dans .*wsl\.conf et service docker activé : Docker redémarrera avec WSL\./);
+    expect(sortie).not.toMatch(/AVERTISSEMENT/);
+    // Sans ces commandes : avertissement du script, dont la marche à suivre est celle du README.
+    const avant = demarrer({ env: { APP_PORT: String(PORT), SYSTEMCTL_DOCKER: 'disabled' }, wslConf: null });
+    expect(avant.r.stderr).toMatch(/AVERTISSEMENT : Docker risque de ne pas redémarrer avec WSL/);
+    expect(avant.r.stderr).toContain('sudo systemctl enable --now docker');
+    expect(section).toContain('Docker risque de ne pas redémarrer avec WSL');
   });
 });

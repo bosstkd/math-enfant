@@ -68,10 +68,70 @@ describe('README.md', () => {
 
   it('ne contient aucun lien vers un service tiers inutile', () => {
     const urls = readme.match(/https?:\/\/[^\s)>]+/g) ?? [];
-    const autorisees = ['https://github.com/bosstkd/math-enfant.git', /^http:\/\/localhost:\d+$/];
+    const autorisees = ['https://github.com/bosstkd/math-enfant.git', /^http:\/\/localhost:\d+\/?$/];
     for (const url of urls) {
       expect(autorisees.some((a) => (typeof a === 'string' ? a === url : a.test(url))), url).toBe(true);
     }
+  });
+});
+
+// Story #224 : section « Lancer l'application » (commandes rejouées à la lettre dans demarrerApp.test.js).
+describe('README.md : « Lancer l’application »', () => {
+  const section = readme.split(/^## Lancer l'application$/m)[1]?.split('\n## ')[0] ?? '';
+  const blocs = [...section.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].trim());
+  const sources = ['demarrer-app.sh', 'scripts/attente-services.sh'].map(lire).join('\n');
+
+  it('existe, distincte des sections de tests, avant elles, avec la commande unique ./demarrer-app.sh', () => {
+    expect(section).not.toBe('');
+    const titres = readme.match(/^## .+$/gm);
+    expect(titres.indexOf("## Lancer l'application")).toBeLessThan(titres.indexOf('## Tests'));
+    expect(titres.indexOf("## Lancer l'application")).toBeLessThan(titres.indexOf('## Lancer les tests en conteneurs'));
+    expect(section).not.toMatch(/tests-conteneurs|vitest|npm test/i);
+    expect(blocs[0]).toBe('./demarrer-app.sh');
+    expect(statSync(join(racine, 'demarrer-app.sh')).mode & 0o111).not.toBe(0);
+  });
+
+  it('URL depuis le navigateur Windows via WSL2, port par défaut = celui du script et de docker-compose.yml, APP_PORT', () => {
+    expect(section).toMatch(/navigateur Windows/);
+    expect(section).toMatch(/WSL2 relaie `localhost`/);
+    expect(section).toContain('<http://localhost:8080>');
+    expect(section).toMatch(/Port par défaut :\s+`8080`/);
+    expect(lire('demarrer-app.sh')).toMatch(/^port=\$\{port:-8080\}$/m);
+    expect(lire('docker-compose.yml')).toContain('${APP_PORT:-${PORT_FRONT:-8080}}:8080');
+    expect(section).toMatch(/`APP_PORT` dans le fichier `\.env`/);
+    expect(lire('.env.example')).toMatch(/^APP_PORT=8080$/m);
+  });
+
+  it('chaque message cité existe dans le script (port occupé, image ≥ 5, version 8, AVX absent…)', () => {
+    const tableau = section.split('### Messages possibles et que faire')[1].split('\n### ')[0];
+    const messages = [...tableau.matchAll(/^\| `([^`]+)` \|/gm)].map((m) => m[1]);
+    expect(messages.length).toBeGreaterThanOrEqual(9);
+    for (const attendu of ['AVX absent', 'est déjà occupé', 'image MongoDB de version 5 ou plus', 'refuse d\'ouvrir le volume de données'])
+      expect(messages.some((m) => m.includes(attendu)), attendu).toBe(true);
+    for (const m of messages) {
+      const motif = m
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        .replace(/<[^>]+>/g, '.+')
+        .replace(/\b(\d+|n)\b/g, '.+');
+      expect(sources, m).toMatch(new RegExp(motif));
+    }
+  });
+
+  it('version 8 de MongoDB : commande d’effacement et avertissement qu’elle supprime les données', () => {
+    expect(section).toMatch(/featureCompatibilityVersion/);
+    expect(section).toMatch(/effacent définitivement les progressions/);
+    expect(blocs).toContain('docker compose -p maths-en-jouant-app -f docker-compose.yml down\ndocker volume rm maths-en-jouant-app_donnees-mongo\n./demarrer-app.sh');
+  });
+
+  it('redémarrage automatique : systemd dans /etc/wsl.conf + service docker activé, ou Docker Desktop', () => {
+    const partie = section.split('### Redémarrage automatique avec Windows et WSL')[1] ?? '';
+    expect(partie).toMatch(/\*\*Docker Desktop\*\*/);
+    expect(partie).toMatch(/WSL integration/);
+    expect(partie).toContain('/etc/wsl.conf');
+    expect(partie).toContain('systemd=true');
+    expect(partie).toContain('`wsl --shutdown`');
+    expect(partie).toContain('sudo systemctl enable --now docker');
+    expect(lire('docker-compose.yml').match(/^    restart: unless-stopped$/gm)).toHaveLength(3);
   });
 });
 
