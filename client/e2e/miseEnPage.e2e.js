@@ -13,7 +13,16 @@ import {
   verifierMiseEnPage,
 } from './outils.js';
 import { hasardAvecRetenue } from './hasard.js';
-import { clePartie, injecterPartie, partieDernierCalcul, partiePartageCourt, partiePartageLongDistribue } from './partiesCourtes.js';
+import {
+  PLATEAU_CHARGE,
+  clePartie,
+  injecterPartie,
+  partieDernierCalcul,
+  partiePartageCourt,
+  partieBalanceChargee,
+  partiePartageLongDistribue,
+  partiePlateauCharge,
+} from './partiesCourtes.js';
 
 const ECRANS = [
   { nom: 'téléphone 360 px', viewport: { width: 360, height: 640 } },
@@ -124,22 +133,21 @@ for (const { nom, viewport } of ECRANS) {
 
     for (const operation of ['addition', 'soustraction', 'multiplication']) {
       test(`petite boutique ${operation} : carte, achat, correction et fin de série`, async ({ page }) => {
-        await injecterPartie(page, clePartie('boutique', operation), partieDernierCalcul('boutique', operation));
+        // Partie reprise au dernier calcul, plateau déjà rempli (12 × 1 € + 50 €) : aucun toucher « Poser » répété.
+        await injecterPartie(page, clePartie('boutique', operation), partiePlateauCharge(operation));
         await page.goto(`./operation/${operation}`);
         await page.getByRole('button', { name: /Petite boutique/ }).click();
         await expect(page.getByTestId('argent-pour-jouer')).toBeVisible();
-        await verifierMiseEnPage(page, `boutique ${operation} (énoncé)`);
+        await expect(page.getByTestId('plateau').getByRole('button')).toHaveCount(PLATEAU_CHARGE.length);
+        await verifierMiseEnPage(page, `boutique ${operation} (énoncé, plateau rempli)`);
 
         // Réponse à revoir (plateau avec beaucoup de pièces) : indice, puis solution.
-        for (let i = 0; i < 12; i++) await page.getByRole('button', { name: 'Poser 1 €' }).click();
-        await page.getByRole('button', { name: 'Poser 50 €' }).click();
-        await verifierMiseEnPage(page, `boutique ${operation} (plateau rempli)`);
         await page.getByRole('button', { name: 'Valider' }).click();
         await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();
         await verifierMiseEnPage(page, `boutique ${operation} (indice)`);
         // « Réessayer » : l'argent posé est retrouvé pour corriger.
         await page.getByRole('button', { name: 'Réessayer' }).click();
-        await expect(page.getByTestId('plateau').getByRole('button')).toHaveCount(13);
+        await expect(page.getByTestId('plateau').getByRole('button')).toHaveCount(PLATEAU_CHARGE.length);
         await page.getByRole('button', { name: 'Valider' }).click();
         await page.getByRole('button', { name: 'Solution' }).click();
         await page.getByRole('button', { name: 'Suivant' }).click();
@@ -238,6 +246,74 @@ for (const { nom, viewport } of ECRANS) {
         await page.getByRole('button', { name: 'Suivant' }).click();
         await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
         await verifierMiseEnPage(page, `panier ${mode} (fin de série)`);
+      });
+    }
+
+    for (const operation of ['addition', 'soustraction']) {
+      test(`la grenouille (${operation}) niveau 3 : 21 graduations, indice, sauts jusqu’à l’arrivée et fin de série`, async ({ page }) => {
+        await page.addInitScript((op) => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ [op]: 3 })), operation);
+        const partie = partieDernierCalcul('grenouille', operation, 3);
+        const exercice = partie.serie[partie.index];
+        await injecterPartie(page, clePartie('grenouille', operation), partie);
+        await page.goto(`./operation/${operation}/grenouille`);
+        const ligne = page.getByRole('group', { name: 'Ligne des nombres' });
+        await expect(ligne.getByRole('button')).toHaveCount(21);
+        await verifierMiseEnPage(page, `grenouille ${operation} (énoncé niv. 3)`);
+
+        // Graduation à revoir : pendant l'indice la grenouille saute déjà jusqu'à l'arrivée, écrite « ? » ;
+        // la graduation touchée est marquée.
+        const autre = exercice.fenetre[0] === exercice.resultat ? exercice.fenetre[1] : exercice.fenetre[0];
+        await ligne.getByRole('button', { name: String(autre), exact: true }).click();
+        const correction = page.getByTestId('correction-grenouille');
+        await expect(correction).toHaveAttribute('data-fini', 'true', { timeout: 20_000 });
+        await expect(correction.locator(`[data-valeur="${exercice.resultat}"]`)).toHaveText('?');
+        await expect(correction.locator('[data-marque="choisie"]')).toHaveAttribute('data-valeur', String(autre));
+        await verifierMiseEnPage(page, `grenouille ${operation} (indice)`);
+        await page.getByRole('button', { name: 'Réessayer' }).click();
+
+        // Graduation juste : chaque saut est joué (fin d'animation → saut suivant) jusqu'au résultat.
+        await ligne.getByRole('button', { name: String(exercice.resultat), exact: true }).click();
+        await expect(correction).toHaveAttribute('data-fini', 'true', { timeout: 20_000 });
+        await expect(correction.getByTestId('grenouille')).toHaveAttribute('data-position', String(exercice.resultat));
+        await expect(correction.getByTestId('arc')).toHaveCount(exercice.bonds + exercice.sauts);
+        await verifierMiseEnPage(page, `grenouille ${operation} (sauts faits)`);
+        await page.getByRole('button', { name: 'Suivant' }).click();
+        await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+        await verifierMiseEnPage(page, `grenouille ${operation} (fin de série)`);
+      });
+    }
+
+    for (const operation of ['addition', 'soustraction']) {
+      test(`la balance (${operation}) niveau 3 : plateaux de 20 objets au plus, boutons, indice et fin de série`, async ({ page }) => {
+        await page.addInitScript((op) => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ [op]: 3 })), operation);
+        // Plateau de droite le plus chargé possible (20 objets en addition), déjà posé (brouillon) et hors équilibre.
+        const partie = partieBalanceChargee(operation, 3);
+        const exercice = partie.serie[partie.index];
+        await injecterPartie(page, clePartie('balance', operation), partie);
+        await page.goto(`./operation/${operation}/balance`);
+        const balance = page.getByTestId('balance');
+        await expect(page.getByTestId('nombre-droite')).toHaveText(String(partie.brouillon));
+        await expect(balance).toHaveAttribute('data-penche', partie.brouillon > exercice.fixe ? 'droite' : 'gauche');
+        const plus = page.getByRole('button', { name: 'Ajouter un objet' });
+        const moins = page.getByRole('button', { name: 'Retirer un objet' });
+        if (operation === 'addition') await expect(plus).toBeDisabled();
+        await verifierMiseEnPage(page, `balance ${operation} (énoncé niv. 3)`);
+
+        // Vérifier sans équilibre : indice et illustration.
+        await page.getByRole('button', { name: 'Vérifier' }).click();
+        await expect(page.getByTestId('solution')).toHaveText(new RegExp(`\\? = ${exercice.fixe}$`));
+        await verifierMiseEnPage(page, `balance ${operation} (indice)`);
+        await page.getByRole('button', { name: 'Réessayer' }).click();
+
+        // Équilibre : le plateau de droite porte autant que le plateau fixe.
+        const nombre = page.getByTestId('nombre-droite');
+        while (Number(await nombre.textContent()) > exercice.fixe) await moins.click();
+        while (Number(await nombre.textContent()) < exercice.fixe) await plus.click();
+        await expect(balance).toHaveAttribute('data-penche', 'equilibre');
+        await page.getByRole('button', { name: 'Vérifier' }).click();
+        await verifierMiseEnPage(page, `balance ${operation} (bravo)`);
+        await page.getByRole('button', { name: 'Suivant' }).click();
+        await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
       });
     }
 

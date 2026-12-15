@@ -116,9 +116,10 @@ export function textesDuSource(code, { techniques = true } = {}) {
   return textes.map((t) => t.trim()).filter((t) => /\p{L}/u.test(t));
 }
 
-// Mots (minuscules) d'un texte ; couleurs hexadécimales (#ffadad) ignorées.
+// Mots (minuscules) d'un texte ; couleurs hexadécimales (#ffadad) et variables du thème (var(--couleur-addition),
+// story #236) ignorées.
 export function motsDuTexte(texte) {
-  return [...texte.replace(/#[0-9a-f]{3,8}(?![0-9a-z])/gi, ' ').toLowerCase().matchAll(/\p{L}+/gu)].map((m) => m[0]);
+  return [...texte.replace(/#[0-9a-f]{3,8}(?![0-9a-z])/gi, ' ').replace(/var\(--[\w-]+\)/g, ' ').toLowerCase().matchAll(/\p{L}+/gu)].map((m) => m[0]);
 }
 
 function vocabulaireEspaceEnfant() {
@@ -244,6 +245,7 @@ describe('Relecture automatique des textes de l’espace enfant', () => {
 describe('Vocabulaire relu de l’espace enfant (liste fermée)', () => {
   it('extraction des mots : minuscules, accents gardés, couleurs ignorées', () => {
     expect(motsDuTexte('Bravo, Réessayer ! #ffadad #FFF')).toEqual(['bravo', 'réessayer']);
+    expect(motsDuTexte('Bravo var(--couleur-addition)')).toEqual(['bravo']);
   });
 
   it('chaque mot des textes de l’espace enfant a été relu (un mot inconnu doit être relu avant d’être montré)', () => {

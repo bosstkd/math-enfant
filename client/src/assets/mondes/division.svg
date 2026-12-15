@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" width="160" height="120">
+  <!-- Château Partage (monde de la division) : un château aux tours pareilles et des drapeaux. -->
+  <rect x="4" y="100" width="152" height="16" rx="8" fill="#ffd8a8" stroke="#7a4a1d" stroke-width="3"/>
+  <rect x="44" y="50" width="72" height="54" fill="#f6c28b" stroke="#7a4a1d" stroke-width="3"/>
+  <path d="M44 50 v-8 h10 v8 h8 v-8 h10 v8 h8 v-8 h10 v8 h8 v-8 h10 v8" fill="#f6c28b" stroke="#7a4a1d" stroke-width="3" stroke-linejoin="round"/>
+  <rect x="20" y="40" width="26" height="64" fill="#f0a868" stroke="#7a4a1d" stroke-width="3"/>
+  <rect x="114" y="40" width="26" height="64" fill="#f0a868" stroke="#7a4a1d" stroke-width="3"/>
+  <path d="M16 42 L33 16 L50 42 Z" fill="#b45309" stroke="#5c2a03" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M110 42 L127 16 L144 42 Z" fill="#b45309" stroke="#5c2a03" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M33 16 v-10 l12 5 l-12 5" fill="#ff6fa3" stroke="#8a1c45" stroke-width="2"/>
+  <path d="M127 16 v-10 l12 5 l-12 5" fill="#ff6fa3" stroke="#8a1c45" stroke-width="2"/>
+  <path d="M68 104 v-22 a12 12 0 0 1 24 0 v22 Z" fill="#7a4a1d" stroke="#3d2410" stroke-width="2"/>
+  <circle cx="80" cy="30" r="3.5" fill="#b45309"/><path d="M70 38 h20" stroke="#b45309" stroke-width="4" stroke-linecap="round"/><circle cx="80" cy="46" r="3.5" fill="#b45309"/>
+</svg>

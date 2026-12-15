@@ -19,6 +19,7 @@ import {
   toucherObjet,
 } from '../logique/panier.js';
 import { operationActive } from './EspaceOperation.jsx';
+import { styleMonde } from '../data/mondes.js';
 
 export const MESSAGE_SACHETS = 'Remplis des sachets pareils !';
 export const MESSAGE_PARTAGE = 'Partage pour que chacun en ait autant !';
@@ -48,7 +49,7 @@ function JeuPanier({ operation }) {
   const ecran = ECRANS[operation.id];
 
   return (
-    <main className="page panier" style={{ '--couleur': operation.couleur }}>
+    <main className="page panier decor-monde" data-monde={operation.id} style={styleMonde(operation)}>
       <button type="button" className="bouton-retour" onClick={() => naviguer(`/operation/${operation.id}`)}>
         <Dessin nom="fleche-retour" /> {operation.libelle}
       </button>

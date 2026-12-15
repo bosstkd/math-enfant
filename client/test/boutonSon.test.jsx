@@ -53,6 +53,25 @@ describe('Défaut actif et mémorisation sur l’appareil', () => {
     expect(bouton().querySelector('[data-dessin="son"]')).not.toBeNull();
   });
 
+  // Story #235 : bouton dans la bande du haut, hors du cadre qui défile ; il reste à portée pendant un jeu long.
+  it.each(ECRANS_ENFANT)('%s : bouton dans la bande du haut, page dans le cadre qui défile', (chemin) => {
+    const { container } = rendreApp(chemin);
+    const bande = container.querySelector('.espace-enfant > .espace-enfant__bande');
+    const contenu = container.querySelector('.espace-enfant > .espace-enfant__contenu');
+    expect(bande.contains(bouton())).toBe(true);
+    expect(contenu.contains(bouton())).toBe(false);
+    expect(contenu.querySelector('button')).not.toBeNull();
+  });
+
+  it('nouvel écran : le cadre qui défile repart du haut', async () => {
+    const { container } = rendreApp('/');
+    const contenu = container.querySelector('.espace-enfant__contenu');
+    contenu.scrollTop = 300;
+    await userEvent.click(screen.getByRole('button', { name: /mon album/i }));
+    expect(await screen.findAllByTestId(/^autocollant-/)).toHaveLength(24);
+    expect(contenu.scrollTop).toBe(0);
+  });
+
   it('absent de l’espace parent', () => {
     rendreApp('/parent');
     expect(screen.queryByTestId('bouton-son')).toBeNull();

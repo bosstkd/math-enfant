@@ -4,7 +4,7 @@ import { marquerPresentationVue, presentationVue } from '../services/presentatio
 import Dessin from './Dessin.jsx';
 import { jouerSon } from '../services/sons.js';
 
-// Présentation d'un jeu par Pilou (une phrase + geste animé « presente ») à la première ouverture,
+// Présentation d'un jeu par Pilou (une phrase + Pilou curieux) à la première ouverture,
 // fermée par « C'est parti ! ». Ensuite, le bouton « Présentation » permet de la revoir à tout moment.
 export default function PresentationJeu({ jeu, message }) {
   const [ouverte, setOuverte] = useState(() => !presentationVue(jeu));
@@ -13,7 +13,7 @@ export default function PresentationJeu({ jeu, message }) {
     marquerPresentationVue(jeu);
   }, [jeu]);
 
-  // Pilou revient présenter le jeu : son de la mascotte + geste animé « presente ».
+  // Pilou revient présenter le jeu : son de la mascotte + Pilou curieux.
   function rouvrir() {
     jouerSon('mascotte');
     setOuverte(true);
@@ -28,7 +28,7 @@ export default function PresentationJeu({ jeu, message }) {
   }
   return (
     <section className="presentation" aria-label="Présentation du jeu" data-testid="presentation">
-      <Mascotte message={message} humeur="presente" />
+      <Mascotte message={message} expression="curieuse" />
       <button type="button" className="bouton-action" onClick={() => setOuverte(false)}>
         C’est parti !
       </button>

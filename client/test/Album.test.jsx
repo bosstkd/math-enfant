@@ -45,7 +45,8 @@ describe('Autocollant gagné en fin de série', () => {
     const [id] = Object.keys(albumLocal());
     expect(nombreObtenus()).toBe(1);
     expect(within(gain).getByRole('img').dataset.autocollant).toBe(id);
-    expect(screen.getByTestId('mascotte').dataset.humeur).toBe('joie');
+    expect(screen.getByTestId('mascotte').dataset.expression).toBe('contente');
+    expect(screen.getByTestId('mascotte').dataset.celebration).toBe('true');
   });
 
   it('série abandonnée (quittée avant la fin) : aucun autocollant, aucun message', async () => {

@@ -16,27 +16,31 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
 2. La page d'accueil s'affiche directement : aucun compte, aucun nom ni aucune information personnelle n'est demandé.
 
-## La page d'accueil
+## La page d'accueil : la carte d'aventure
 
-La page d'accueil présente :
+La page d'accueil est une **carte d'aventure** dessinée (mer, terre et chemin en pointillés). Elle présente :
 
-- **Pilou le hibou**, la mascotte, qui dit bonjour avec une petite phrase : « Coucou, choisis ton jeu ! ».
-- **Quatre gros boutons de couleur**, un par opération. Chaque bouton porte un grand symbole et un seul mot :
+- **Pilou le hibou**, la mascotte, qui dit bonjour avec une petite phrase : « Coucou, choisis ton monde ! ».
+- **Un monde par opération**, posé sur la carte. Chaque monde est un gros bouton de la couleur de l'opération, avec son dessin, son nom de monde et le nom de l'opération :
 
-| Bouton | Symbole | Couleur |
-| --- | --- | --- |
-| Addition | + | rose |
-| Soustraction | − | bleu |
-| Multiplication | × | vert |
-| Division | ÷ | orange |
+| Monde | Opération | Dessin | Couleur |
+| --- | --- | --- | --- |
+| Île Plus | Addition | une île avec un palmier | framboise |
+| Forêt Moins | Soustraction | des sapins et un écureuil | bleu |
+| Mont Fois | Multiplication | des montagnes et des rangées de cristaux | vert |
+| Château Partage | Division | un château aux tours pareilles | orange foncé |
 
-Sous les quatre boutons, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas), et un petit bouton discret **« 🔒 Parents »** ouvre l'espace parent (voir « L'espace parent »).
+Toucher un monde ouvre l'espace de son opération, avec ses exercices et ses jeux. Les mondes apparaissent avec une courte animation, qui disparaît si l'appareil est réglé pour réduire les animations. La carte n'affiche ni score, ni classement, ni compte à rebours. Les lecteurs d'écran annoncent chaque monde par le nom de son opération (« Addition »…).
+
+Sous les mondes, un bouton violet **« ⭐ Mes progrès »** ouvre le tableau de progression (voir plus bas), et un petit bouton discret **« 🔒 Parents »** ouvre l'espace parent (voir « L'espace parent »).
 
 Sous les opérations, une carte violette **« 🧱 Dizaines et unités »** ouvre le jeu des dizaines (voir plus bas). Elle est visible dès que l'addition ou la soustraction est proposée à l'enfant.
 
 Un bouton rose **« 📒 Mon album »** ouvre l'album d'autocollants (voir plus bas).
 
-Si le parent a retiré certaines opérations, seules les opérations choisies apparaissent sur la page d'accueil.
+Si le parent a retiré certaines opérations, seuls les mondes des opérations choisies apparaissent sur la carte (au prochain affichage de la page d'accueil).
+
+**Le décor du monde** : dans l'espace d'une opération et dans ses jeux (petite boutique, marché, panier, grenouille, balance), l'écran reprend le décor du monde — un liseré de sa couleur en haut et son paysage en bas de l'écran (vagues de l'île, collines de la forêt, montagnes, remparts du château).
 
 Les boutons sont grands pour être faciles à toucher avec le doigt, même sur un petit téléphone. Il n'est pas nécessaire de faire défiler l'écran sur le côté. L'application est vérifiée automatiquement avec les moteurs des trois familles de navigateurs : celui de Safari (iPhone, iPad), celui de Chrome (Android) et Firefox. Ces vérifications se font sur ordinateur : un essai sur un vrai iPhone ou iPad reste conseillé.
 
@@ -116,6 +120,37 @@ Dans l'espace **Multiplication** et dans l'espace **Division**, une carte « **L
 
 Une partie compte 5 situations ; elle compte pour le **niveau** et la ligne **Multiplication** ou **Division** de « Mes progrès » (pas de ligne à part pour le panier) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Au niveau 1 : 2 ou 3 sachets de 1 à 5 objets, 2 ou 3 enfants recevant 1 à 5 objets ; niveau 2 : jusqu'à 4 sachets de 2 à 7 objets, 2 à 4 enfants ; niveau 3 : sachets de 6 à 10 objets, enfants recevant 6 à 10 objets (toute la table), avec 3 à 5 sachets ou enfants, moins quand chacun en reçoit beaucoup, pour ne jamais dépasser 40 objets à déplacer. Aucun chronomètre, aucune pénalité.
 
+## La grenouille (addition et soustraction)
+
+Dans l'espace **Addition** et dans l'espace **Soustraction**, une carte « **La grenouille** » ouvre un jeu sur une ligne de nombres : additionner, c'est avancer ; soustraire, c'est reculer. Chaque carte n'apparaît que si le parent a laissé l'opération proposée à l'enfant (sinon la page renvoie à l'accueil).
+
+1. Pilou dit « Touche le nombre où elle arrive ! ». L'énoncé, court et illustré, dit où est la grenouille et combien de sauts elle fait, par exemple « La grenouille est sur 7. Elle fait 5 sauts en avant. » (en arrière dans l'espace Soustraction).
+2. Sous l'énoncé, la **ligne des nombres** : la grenouille est assise sur sa graduation. Sur téléphone, la ligne défile de gauche à droite avec le doigt (au plus 21 graduations, chacune large de 64 pixels).
+3. L'enfant **touche la graduation** où il pense qu'elle arrive.
+4. **Réponse juste** : Pilou félicite et la grenouille fait chaque saut, l'un après l'autre, vers la droite (addition) ou vers la gauche (soustraction), avec un petit son « boing » et un arc pointillé à chaque saut, jusqu'au bon nombre, coloré en vert. « Revoir » rejoue les sauts.
+5. **Réponse à revoir** : Pilou encourage ; la graduation touchée par l'enfant est colorée en violet, et la grenouille fait déjà ses sauts depuis le départ pour l'aider à compter, mais les nombres de la ligne sont effacés sauf le départ et la graduation touchée : celle où elle arrive porte « ? ». Un indice dit quoi faire (« Pars de 7 et fais 5 sauts vers la droite ! »). « Réessayer » revient à la ligne ; « Solution » refait les sauts avec tous les nombres, colore le bon résultat en vert à côté de la graduation touchée et écrit le calcul (« 7 + 5 = 12 »).
+
+Niveaux : au niveau 1, la ligne va de 0 à 10 avec des sauts de 1 (1 à 5 sauts) ; au niveau 2, de 0 à 20 (3 à 10 sauts) ; au niveau 3, la ligne va jusqu'à 100 et la grenouille fait d'abord des **bonds de 10** puis des sauts de 1 (par exemple « Elle fait 1 bond de 10 et 3 sauts en avant. ») ; la partie de ligne affichée (21 graduations) contient toujours le départ et l'arrivée.
+
+Si l'appareil demande de **réduire les animations**, la grenouille ne vole pas d'une graduation à l'autre : l'enfant touche « **Un saut** » pour la faire avancer d'un saut à la fois (pendant l'indice comme avec la solution).
+
+Une partie compte 5 sauts à deviner ; elle compte pour le **niveau** et la ligne **Addition** ou **Soustraction** de « Mes progrès » (pas de ligne à part pour la grenouille) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Aucun chronomètre, aucune limite d'essais, aucun classement.
+
+## La balance (addition et soustraction)
+
+Dans l'espace **Addition** et dans l'espace **Soustraction**, une carte « **La balance** » ouvre un jeu de calcul à trou avec une balance à deux plateaux. Chaque carte n'apparaît que si le parent a laissé l'opération proposée à l'enfant (sinon la page renvoie à l'accueil).
+
+1. Pilou dit « Mets la balance en équilibre ! ». Au-dessus de la balance, le calcul à trou : « 5 + ? = 8 » (addition) ou « 9 − ? = 4 » (soustraction).
+2. Le **plateau de gauche** porte un nombre fixe d'objets (8 pommes, ou 4 biscuits). Le **plateau de droite** commence avec 5 pommes (addition : il en manque) ou 9 biscuits (soustraction : il y en a trop).
+3. Avec les gros boutons **« + »** et **« − »**, l'enfant ajoute ou retire **un objet à la fois** sur le plateau de droite (le nombre posé est écrit entre les deux boutons ; les pommes ajoutées sont surlignées). La balance **penche du côté le plus lourd** et redevient droite quand les deux plateaux portent autant d'objets.
+4. L'enfant touche **« Vérifier »**. Balance en équilibre : Pilou félicite. Sinon, Pilou encourage et donne un indice (« Compte de 5 jusqu'à 8 ! ») avec les objets à compter, sans le résultat ; « Réessayer » retrouve la balance telle qu'il l'avait laissée, « Solution » écrit le calcul complet (« 5 + 3 = 8 »).
+
+Niveaux : au niveau 1, le plateau le plus chargé porte 2 à 10 objets ; au niveau 2, 6 à 15 ; au niveau 3, 11 à 20 (jamais plus de 20 objets sur un plateau).
+
+Si l'appareil demande de **réduire les animations**, la balance change d'inclinaison d'un coup, sans mouvement.
+
+Une partie compte 5 balances ; elle compte pour le **niveau** et la ligne **Addition** ou **Soustraction** de « Mes progrès » (pas de ligne à part pour la balance) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit, objets posés compris. Aucun chronomètre, aucune limite d'essais, aucun classement.
+
 ## Le jeu « Dizaines et unités »
 
 Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
@@ -132,7 +167,7 @@ Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de
 
 ## Pilou présente les jeux
 
-La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage) ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage), **La grenouille**, **La balance** ou le jeu **Dizaines et unités**, Pilou, l'air curieux, présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
 
 1. Touchez **« C'est parti ! »** pour fermer la présentation.
 2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.
@@ -156,7 +191,16 @@ Le niveau de chaque opération est **retenu automatiquement** : en revenant plus
 
 ## Les encouragements de Pilou
 
-Après chaque réponse, Pilou dit une petite phrase et fait un petit geste : il sautille, les yeux rieurs, pour une bonne réponse ; il hoche la tête avec un sourire et lève l'aile pour encourager quand la réponse est à revoir. Il n'a jamais l'air triste ni fâché. (Si l'appareil demande de réduire les animations, Pilou reste immobile.)
+Pilou, le même hibou dans tous les exercices et tous les jeux, change d'expression selon ce que fait l'enfant :
+
+| Moment | Expression de Pilou | Petite fête |
+| --- | --- | --- |
+| Un calcul, un jeu ou un monde s'ouvre | **curieux** : tête penchée, regard en l'air, sourcil levé, il salue de l'aile | non |
+| Bonne réponse | **content** : yeux rieurs, joues roses, ailes levées, il sautille | oui : une pluie de confettis tombe sur Pilou, avec un petit son de clochettes |
+| Réponse à revoir | **encourageant** : grands yeux doux, sourire, aile levée comme un pouce, il hoche la tête | non |
+| Autocollant gagné (fin de série) | **content** | oui : confettis et clochettes, avec la fanfare de l'autocollant |
+
+La fête dure moins de 2 secondes et ne bloque rien : l'enfant peut toucher « Suivant » tout de suite. Pilou n'a jamais l'air triste, fâché ni moqueur ; après une erreur, il accompagne la correction expliquée (indice, « Réessayer », « Solution ») sans la cacher. Le son de la fête suit le bouton son : muet si l'enfant a coupé le son ou si le parent a coupé les sons. (Si l'appareil demande de réduire les animations, Pilou ne bouge pas et aucun confetti ne tombe : seule son expression change.)
 
 - **Bonne réponse** : Pilou félicite l'enfant (« Bravo, c'est juste ! », « Super, bien joué ! »…). Le calcul complet s'affiche (par exemple `3 + 4 = 7`). Touchez **« Suivant »** pour passer au calcul suivant.
 - **Réponse à revoir** : Pilou encourage (« Presque ! Regardons ensemble. », « Bien essayé ! Voici l'astuce. »…) et montre un **indice** avec des objets à compter. La bonne réponse n'est **pas** encore affichée (le calcul reste sous la forme `3 + 4 = ?`) : l'enfant peut compter lui-même et réessayer pour de vrai.
@@ -202,7 +246,7 @@ Le résultat d'une soustraction n'est jamais négatif ; les multiplications vont
 ## Gagner des autocollants
 
 1. Jouez une série jusqu'au bout : les 5 calculs ont reçu une réponse (même si certaines sont à revoir).
-2. L'écran de fin de série affiche **« Tu as gagné un autocollant ! »** avec le grand autocollant gagné, et Pilou saute de joie.
+2. L'écran de fin de série affiche **« Tu as gagné un autocollant ! »** avec le grand autocollant gagné, et Pilou saute de joie sous une pluie de confettis.
 3. Chaque série terminée donne **un** autocollant, que la série soit réussie ou non : aucun autocollant n'est réservé aux bonnes réponses.
 4. Les autocollants pas encore obtenus sortent en priorité. Quand les 24 sont dans l'album, des autocollants déjà obtenus peuvent ressortir.
 
@@ -277,7 +321,7 @@ Touchez **« Accueil »** pour quitter l'espace parent.
 ## Revenir à l'accueil
 
 1. Dans l'espace d'une opération, touchez le bouton blanc **« Accueil »** (avec une petite maison), en haut à gauche.
-2. La page d'accueil réapparaît avec les quatre opérations.
+2. La carte d'aventure réapparaît avec les mondes proposés.
 
 Si une adresse inconnue est saisie dans le navigateur, l'application revient automatiquement à la page d'accueil.
 
@@ -287,20 +331,30 @@ L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musi
 
 | Moment | Son | Ce que l'on voit en même temps |
 | --- | --- | --- |
-| Bonne réponse | petit air joyeux qui monte | Pilou saute de joie et félicite l'enfant |
+| Bonne réponse | petit air joyeux qui monte, puis des clochettes | Pilou, content, saute de joie sous les confettis et félicite l'enfant |
 | Réponse à revoir | deux petites notes douces (jamais un buzzer) | Pilou encourage et montre un indice |
 | Toucher un bouton | petit « toc » | le bouton s'enfonce |
 | Poser une pièce ou un billet | tintement de pièce | l'argent tombe sur le plateau |
 | Payer juste ou rendre la bonne monnaie (boutique, marché) | tiroir-caisse | « Payé ! » ou « Monnaie rendue ! » avec une caisse dessinée |
-| Autocollant gagné | petite fanfare | l'autocollant apparaît en grand |
+| Autocollant gagné | petite fanfare et clochettes | l'autocollant apparaît en grand, des confettis tombent sur Pilou |
 | Toucher Pilou | « hou-hou » du hibou | Pilou salue de l'aile et saute |
 
 1. Les sons commencent seulement après le premier toucher de l'enfant sur l'écran : rien ne sonne à l'ouverture de l'application.
-2. **Bouton son** : sur chaque écran de l'enfant, un gros bouton rond en haut à droite de l'écran montre un haut-parleur (il reste en haut de la page : quand l'enfant fait défiler l'écran, il remonte avec elle et ne cache jamais un autre bouton). Le toucher coupe le son (haut-parleur barré) ; le toucher de nouveau le remet. Les sons sont actifs au premier lancement. Ce choix est gardé sur l'appareil (rien d'autre n'est enregistré, aucune information personnelle) et retrouvé à la prochaine ouverture.
+2. **Bouton son** : sur chaque écran de l'enfant, un gros bouton rond en haut à droite de l'écran montre un haut-parleur (il reste toujours à sa place, dans une bande en haut de l'écran : quand l'enfant fait défiler un jeu long, seul le jeu défile en dessous ; le bouton reste à portée du doigt et ne cache jamais un autre bouton). Le toucher coupe le son (haut-parleur barré) ; le toucher de nouveau le remet. Les sons sont actifs au premier lancement. Ce choix est gardé sur l'appareil (rien d'autre n'est enregistré, aucune information personnelle) et retrouvé à la prochaine ouverture.
 3. Si le parent a coupé les sons (espace parent, case « Sons »), le bouton reste sur « son coupé » avec un cadenas et ne réagit pas : aucun son n'est joué.
 4. On peut aussi baisser le volume de l'appareil ; sur iPhone et iPad, le mode silencieux coupe aussi les sons de l'application.
 5. Toutes les informations restent visibles à l'écran : un enfant qui joue sans le son ne manque rien.
 6. L'espace parent ne fait aucun son.
+
+## Lisibilité et confort
+
+Tous les écrans de l'enfant suivent la même présentation, pour qu'il s'y retrouve facilement :
+
+1. **Les mêmes couleurs partout** : chaque opération garde sa couleur (sur l'accueil, dans son espace, dans ses jeux et dans « Mes progrès ») ; le fond crème et rose reste le même d'un écran à l'autre.
+2. **Une écriture très lisible** : la police Andika, dessinée pour les enfants qui apprennent à lire (le « a » et le « g » s'écrivent comme à l'école, le « I » majuscule, le « l » et le « 1 » ne se confondent pas). Elle est rangée dans l'application : rien n'est chargé depuis un autre site.
+3. **Des textes bien contrastés** : chaque texte se détache nettement de son fond, même au soleil sur un téléphone.
+4. **De gros boutons** : chaque bouton ou zone à toucher mesure au moins 56 × 56 pixels (la plupart 64), sur téléphone comme sur tablette, et rien ne dépasse sur le côté de l'écran.
+5. **Moins de mouvement sur demande** : si l'appareil est réglé pour réduire les animations (réglage d'accessibilité « Réduire les animations » sur iPhone et iPad, « Supprimer les animations » sur Android), Pilou, les pièces, les autocollants et les corrections animées ne bougent plus et aucun confetti ne tombe : l'image finale s'affiche directement (Pilou change seulement d'expression).
 
 ## Sécurité pour l'enfant
 

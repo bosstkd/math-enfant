@@ -1,13 +1,14 @@
 import { ID_DIZAINES, IDS_NOTIONS, IDS_OPERATIONS } from '../../../partage/referentiel.js';
 
 // Les identifiants (opérations, notions) viennent du référentiel commun au serveur : partage/referentiel.js.
-// Ici, seulement l'affichage : libellé, symbole et couleur de chaque opération / notion.
+// Ici, seulement l'affichage : libellé, symbole et couleur de chaque opération / notion (variable du thème,
+// src/theme.css : fond des gros boutons à texte blanc, contraste testé par test/theme.test.js).
 const AFFICHAGE = {
-  addition: { libelle: 'Addition', symbole: '+', couleur: '#ff8fab' },
-  soustraction: { libelle: 'Soustraction', symbole: '−', couleur: '#5ec8f2' },
-  multiplication: { libelle: 'Multiplication', symbole: '×', couleur: '#7bd389' },
-  division: { libelle: 'Division', symbole: '÷', couleur: '#ffb347' },
-  [ID_DIZAINES]: { libelle: 'Dizaines et unités', symbole: '10', couleur: '#b388eb' },
+  addition: { libelle: 'Addition', symbole: '+', couleur: 'var(--couleur-addition)' },
+  soustraction: { libelle: 'Soustraction', symbole: '−', couleur: 'var(--couleur-soustraction)' },
+  multiplication: { libelle: 'Multiplication', symbole: '×', couleur: 'var(--couleur-multiplication)' },
+  division: { libelle: 'Division', symbole: '÷', couleur: 'var(--couleur-division)' },
+  [ID_DIZAINES]: { libelle: 'Dizaines et unités', symbole: '10', couleur: 'var(--couleur-dizaines)' },
 };
 
 const decrire = (id) => ({ id, ...AFFICHAGE[id] });

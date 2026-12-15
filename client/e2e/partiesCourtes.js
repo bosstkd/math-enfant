@@ -9,6 +9,8 @@ import { genererSerieDizaines } from '../src/logique/dizaines.js';
 import { genererSerie } from '../src/logique/generateur.js';
 import { genererSerieMarche, genererSerieMonnaie } from '../src/logique/marche.js';
 import { genererSeriePanier } from '../src/logique/panier.js';
+import { genererSerieGrenouille } from '../src/logique/grenouille.js';
+import { bornesPlateau, genererEnonceBalance, genererSerieBalance } from '../src/logique/balance.js';
 
 export const CLE_PARTIES = 'maths-en-jouant.parties';
 
@@ -29,13 +31,15 @@ export function partieAuCalcul(serie, niveau, index = serie.length - 1) {
   return { niveau, serie, index, premiers: Array.from({ length: index }, () => true), brouillon: null };
 }
 
-/** Série générée par `jeu` : `calcul`, `boutique`, `marche`, `monnaie`, `panier` ou `dizaines` (avec `cible` = opération, étal ou mode). */
+/** Série générée par `jeu` : `calcul`, `boutique`, `marche`, `monnaie`, `panier`, `grenouille`, `balance` ou `dizaines` (avec `cible` = opération, étal ou mode). */
 export function serieDuJeu(jeu, cible, niveau = 1, aleatoire = Math.random) {
   if (jeu === 'calcul') return genererSerie(cible, niveau, aleatoire);
   if (jeu === 'boutique') return genererSerieBoutique(cible, niveau, aleatoire);
   if (jeu === 'marche') return genererSerieMarche(cible, niveau, aleatoire);
   if (jeu === 'monnaie') return genererSerieMonnaie(cible, niveau, aleatoire);
   if (jeu === 'panier') return genererSeriePanier(cible === 'sachets' ? 'multiplication' : 'division', niveau, aleatoire);
+  if (jeu === 'grenouille') return genererSerieGrenouille(cible, niveau, aleatoire);
+  if (jeu === 'balance') return genererSerieBalance(cible, niveau, aleatoire);
   if (jeu === 'dizaines') return genererSerieDizaines(cible, niveau, aleatoire);
   throw new Error(`Jeu inconnu : ${jeu}`);
 }
@@ -78,6 +82,34 @@ export function partiePartageLongDistribue(niveau = 1, aleatoire = Math.random) 
   const serie = genererSerieBoutique('division', niveau, aleatoire);
   serie[0] = partageLong(niveau);
   return { ...partieAuCalcul(serie, niveau, 0), brouillon: partageDistribue(serie[0]) };
+}
+
+/** Plateau du porte-monnaie le plus chargé des tests (12 pièces de 1 € + 1 billet de 50 €, 62 € : jamais le total
+ *  d'un achat du niveau 1, ≤ 20 €) : brouillon de la boutique, sans aucun toucher. */
+export const PLATEAU_CHARGE = [...Array(12).fill(1), 50];
+
+/** Partie de boutique (addition, soustraction ou multiplication) reprise au dernier calcul, plateau déjà rempli
+ *  (`PLATEAU_CHARGE`) : la mise en page la plus chargée puis une réponse à revoir, en un seul toucher (« Valider »).
+ *  Remplace 13 touchers « Poser » qui, sous WebKit avec tous les cœurs occupés, menaient le test au bord de son délai. */
+export function partiePlateauCharge(operation, niveau = 1, aleatoire = Math.random) {
+  return { ...partieDernierCalcul('boutique', operation, niveau, aleatoire), brouillon: [...PLATEAU_CHARGE] };
+}
+
+/** Partie de la balance reprise au dernier calcul, plateau de droite le plus chargé possible (brouillon : addition
+ *  → borne haute, 20 objets ; soustraction → départ) et JAMAIS en équilibre : le dernier calcul est un vrai énoncé
+ *  (graine reproductible) dont l'équilibre n'est pas cette quantité. Story #243 : tiré au hasard, l'énoncé pouvait
+ *  avoir `fixe` = 20, et le plateau rempli devenait la bonne réponse (« Vérifier sans équilibre » échouait). */
+export function partieBalanceChargee(operation, niveau = 3, aleatoire = Math.random) {
+  const partie = partieDernierCalcul('balance', operation, niveau, aleatoire);
+  for (let graine = 1; graine <= 500; graine += 1) {
+    const enonce = genererEnonceBalance(operation, niveau, hasardGraine(graine));
+    const charge = operation === 'addition' ? bornesPlateau(enonce)[1] : enonce.depart;
+    if (charge !== enonce.fixe) {
+      partie.serie[partie.index] = enonce;
+      return { ...partie, brouillon: charge };
+    }
+  }
+  throw new Error(`Balance ${operation} : aucun énoncé hors équilibre au plateau chargé`);
 }
 
 /** Écrit la partie dans le stockage local avant le premier chargement de la page (une seule fois par onglet). */

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" width="400" height="120" preserveAspectRatio="none">
+  <!-- Décor du Mont Fois : montagnes pâles en bas d'écran. -->
+  <path d="M0 120 L70 40 L130 100 L200 20 L270 96 L330 50 L400 110 V120 Z" fill="#dbe9f6"/>
+  <path d="M0 120 L0 100 Q100 86 200 100 T400 98 V120 Z" fill="#d8f5dd"/>
+</svg>

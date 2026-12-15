@@ -29,7 +29,7 @@ export default function Album() {
         <Dessin nom="maison" /> Accueil
       </button>
       <h1 className="titre-app">Mon album</h1>
-      <Mascotte message={MESSAGE_ALBUM} humeur="presente" />
+      <Mascotte message={MESSAGE_ALBUM} expression="curieuse" />
       <ul className="album__grille" aria-label="Autocollants">
         {AUTOCOLLANTS.map((a) => {
           const obtenu = (album[a.id] ?? 0) > 0;

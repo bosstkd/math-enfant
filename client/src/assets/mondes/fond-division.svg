@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 120" width="400" height="120" preserveAspectRatio="none">
+  <!-- Décor du Château Partage : remparts pâles en bas d'écran. -->
+  <path d="M0 60 h20 v-10 h20 v10 h20 v-10 h20 v10 h20 v-10 h20 v10 h20 v-10 h20 v10 h20 v-10 h20 v10 h20 v-10 h20 v10 h20 v-10 h20 v10 h20 v-10 h20 v10 h20 v-10 h20 v10 h20 v-10 h20 v10 V120 H0 Z" fill="#fde3c4"/>
+  <rect x="0" y="100" width="400" height="20" fill="#fbd3a6"/>
+</svg>

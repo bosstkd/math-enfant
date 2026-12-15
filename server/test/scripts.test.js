@@ -418,7 +418,9 @@ esac`;
     const sim = simuler({ docker, sleep: '/bin/sleep 0.05' });
     const enfant = spawn('bash', [join(racine, 'scripts/verifier-compose-devpilot.sh')], {
       cwd: dossierTemporaire(),
-      env: { PATH: `${sim.bin}:${process.env.PATH}`, HOME: process.env.HOME, ETAT_API: 'starting running', UP_DUREE: '60', LENTEUR_API: lenteur },
+      // DELAI_SANTE (40 s) < délai du test (90 s) : signal jamais reçu → le script sort seul en code 1 (assertion
+      // lisible), jamais un dépassement du délai de Vitest.
+      env: { PATH: `${sim.bin}:${process.env.PATH}`, HOME: process.env.HOME, ETAT_API: 'starting running', UP_DUREE: '60', LENTEUR_API: lenteur, DELAI_SANTE: '40' },
     });
     let stderr = '';
     let stdout = '';
@@ -445,7 +447,9 @@ esac`;
     expect(sans.slice(-2)).toEqual(['logs --tail 50 api', 'down -v --remove-orphans']);
     // Le « up » en arrière-plan (sleep 60 simulé) a été arrêté avec son groupe de processus.
     expect(processusDe(sim.bin)).toEqual([]);
-  }, 20000);
+    // Seul test asynchrone de la série : soumis au délai de Vitest pendant tout le lancement simulé (les autres,
+    // synchrones, durent jusqu'à 10 s sous la charge de devpilot-verify.sh) → délai large (story #243).
+  }, 90000);
 
   it('progression écrite puis relue avec la clé du profil (en-tête X-Cle-Parent exigé par l’API)', () => {
     const script = lire('scripts/verifier-compose-devpilot.sh');

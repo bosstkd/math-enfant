@@ -12,6 +12,7 @@ import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import { plateauValide, totalPlateau } from '../logique/boutique.js';
 import { genererSerieJeuMarche, jeuMarche, proposeMarche } from '../logique/marche.js';
 import { operationActive } from './EspaceOperation.jsx';
+import { styleMonde } from '../data/mondes.js';
 
 export const MESSAGE_MARCHE = 'Paie le panier !';
 export const MESSAGE_ETALS = 'Choisis un étal !';
@@ -43,7 +44,7 @@ function JeuMarche({ operation }) {
   const ecran = ECRANS[operation.id];
 
   return (
-    <main className="page boutique marche" style={{ '--couleur': operation.couleur }}>
+    <main className="page boutique marche decor-monde" data-monde={operation.id} style={styleMonde(operation)}>
       <button type="button" className="bouton-retour" onClick={() => naviguer(`/operation/${operation.id}`)}>
         <Dessin nom="fleche-retour" /> {operation.libelle}
       </button>

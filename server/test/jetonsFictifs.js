@@ -13,7 +13,8 @@ import { chargerRegles, creerDetecteur, exempleRegle } from '../../scripts/regle
 export const REGLE_MARQUEUR = 'generic-api-key';
 
 export const REGLES_GITLEAKS = chargerRegles();
-const detecteur = creerDetecteur(REGLES_GITLEAKS, { exclues: [REGLE_MARQUEUR] });
+// Jetons encodés (base64, hex, percent) décodés comme gitleaks ; un commentaire gitleaks:allow ne masque rien ici.
+const detecteur = creerDetecteur(REGLES_GITLEAKS, { exclues: [REGLE_MARQUEUR], commentaires: false });
 
 /** Règles à format précis (expression régulière, hors generic-api-key) : une par format de jeton. */
 export const FORMATS_JETONS = REGLES_GITLEAKS.regles

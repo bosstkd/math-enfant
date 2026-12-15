@@ -5,6 +5,17 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+// Variables du thème (story #236) : les valeurs de styles.css passent par src/theme.css, résolues ici.
+const theme = readFileSync(new URL('../src/theme.css', import.meta.url), 'utf8');
+const variables = Object.fromEntries([...theme.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()]));
+const resoudre = (valeur) => {
+  let v = valeur;
+  for (let i = 0; i < 10 && /var\(--/.test(v); i += 1) {
+    // Variable locale (--couleur posée par une page) : laissée telle quelle.
+    v = v.replace(/var\((--[\w-]+)\)/g, (tout, nom) => variables[nom] ?? tout);
+  }
+  return v;
+};
 
 function regle(selecteur) {
   const echappe = selecteur.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -17,7 +28,9 @@ function regle(selecteur) {
       .filter(Boolean)
       .map((d) => {
         const i = d.indexOf(':');
-        return [d.slice(0, i).trim(), d.slice(i + 1).trim()];
+        const propriete = d.slice(0, i).trim();
+        // Les variables locales (--couleur d'une opération) restent telles quelles.
+        return [propriete, propriete.startsWith('--') ? d.slice(i + 1).trim() : resoudre(d.slice(i + 1).trim())];
       }),
   );
 }
@@ -208,7 +221,7 @@ describe('Album, présentation et mascotte animée', () => {
 
   it('gestes de Pilou : courts (≤ 3 s), jamais en boucle, coupés si mouvement réduit', () => {
     const secondes = (v) => Number.parseFloat(v) / (v.endsWith('ms') ? 1000 : 1);
-    for (const s of ['.mascotte--presente .mascotte__aile--droite', '.mascotte--joie .mascotte__corps', '.mascotte--encourage .mascotte__corps']) {
+    for (const s of ['.mascotte--curieuse .mascotte__aile--droite', '.mascotte--contente .mascotte__corps', '.mascotte--encourageante .mascotte__corps']) {
       const r = regle(s);
       expect(r['animation-name'], s).toMatch(/^mascotte-/);
       const repetitions = Number(r['animation-iteration-count']);
@@ -220,16 +233,49 @@ describe('Album, présentation et mascotte animée', () => {
 });
 
 describe('Bouton son', () => {
-  it('jamais fixe ni collant : posé dans la bande réservée en haut de l’espace enfant, il défile avec la page', () => {
+  it('toujours à portée : dans la bande du haut, hors du défilement ; seul le contenu défile (story #235)', () => {
     const son = regle('.bouton-son');
     const espace = regle('.espace-enfant');
-    expect(son.position).toBe('absolute');
-    expect(espace.position).toBe('relative');
-    // la bande réservée (padding-top) contient tout le bouton : rien de la page ne peut se trouver dessous
-    expect(px(son.top) + px(son.height)).toBeLessThanOrEqual(px(espace['padding-top']));
+    const bande = regle('.espace-enfant__bande');
+    const contenu = regle('.espace-enfant__contenu');
+    // l'espace enfant occupe exactement la fenêtre : la page elle-même ne défile pas
+    expect(espace.display).toBe('flex');
+    expect(espace['flex-direction']).toBe('column');
+    expect(espace.height).toBe('100dvh');
+    expect(espace.overflow).toBeUndefined();
+    // bande de hauteur fixe, sans défilement, qui contient tout le bouton : rien de la page ne passe dessous
+    expect(bande.flex).toBe('0 0 72px');
+    expect(bande.overflow).toBeUndefined();
+    expect(px(son.height)).toBeLessThanOrEqual(72);
+    expect(son.position).toBe('relative');
+    // le contenu, seul, défile dans son cadre (il ne peut pas remonter sous la bande)
+    expect(contenu['overflow-y']).toBe('auto');
+    expect(contenu['min-height']).toBe('0');
+    // repère des éléments en position absolue : sans lui, ils échappent au cadre et font défiler la fenêtre
+    expect(contenu.position).toBe('relative');
     expect(px(son['min-width'])).toBeGreaterThanOrEqual(64);
     expect(px(son['min-height'])).toBeGreaterThanOrEqual(64);
     // aucun élément fixe ou collant dans l'application (il pourrait masquer un élément une fois la page défilée)
     expect(css).not.toMatch(/position:\s*(fixed|sticky)/);
+  });
+});
+
+describe("Carte d'aventure (story #237)", () => {
+  it('entrée des mondes courte, jamais en boucle, et carte statique avec le mouvement réduit', () => {
+    const r = regle('.carte-aventure .bouton-operation');
+    expect(r['animation-name']).toBe('monde-apparaitre');
+    expect(Number.parseFloat(r['animation-duration'])).toBeLessThanOrEqual(1);
+    expect(r['animation-iteration-count'] ?? '1').toBe('1');
+    expect(r['animation-fill-mode']).toBe('backwards');
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{\s*\.carte-aventure \.bouton-operation \{\s*animation: none;/);
+  });
+
+  it('fond de carte et décor des mondes : variables du thème, illustration qui ne déborde pas', () => {
+    expect(regle('.carte-aventure')['background-image']).toBe("url('./assets/mondes/carte.svg')");
+    const decor = regle('.decor-monde');
+    expect(decor['background-image']).toBe('none'); // --fond-monde, remplacé par chaque écran d'opération
+    expect(decor['background-size']).toMatch(/^100% /);
+    expect(px(decor['padding-bottom'])).toBeGreaterThanOrEqual(px(decor['background-size'].split(' ')[1]));
+    expect(regle('.monde__image').width).toBe('100%');
   });
 });

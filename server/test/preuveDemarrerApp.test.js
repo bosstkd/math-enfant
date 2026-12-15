@@ -187,10 +187,32 @@ describe(`${SCRIPT} : relevé réel, rejoué ici avec Docker simulé`, () => {
 
   it.skipIf(!portsLibres)('libellé du journal de mongo non reconnu par demarrer-app.sh : NON CONFORME, code 1', () => {
     const ctx = preparer();
-    const { r, preuve } = lancer(ctx, 'releve', { LIBELLE_SIM: 'mongo-1  | message inconnu' });
+    const { r, preuve, sortie } = lancer(ctx, 'releve', { LIBELLE_SIM: 'mongo-1  | message inconnu' });
     expect(r.status).toBe(1);
     expect(preuve).toMatch(/^Statut : NON CONFORME$/m);
     expect(preuve).toMatch(/Libellé réel du journal de mongo reconnu par demarrer-app.sh \| NON CONFORME/);
+    expect(sortie).not.toContain('::'); // hors CI : aucune annotation
+  });
+
+  // Story #235 : en CI, la cause d'un job rouge se lit dans les annotations (sans jeton), plus seulement dans l'artefact.
+  it.skipIf(!portsLibres)('CI : statut et critère non conforme publiés en annotations', () => {
+    const ctx = preparer();
+    const { r, sortie } = lancer(ctx, 'releve', { LIBELLE_SIM: 'mongo-1  | message à 100%', GITHUB_ACTIONS: 'true' });
+    expect(r.status).toBe(1);
+    expect(sortie).toMatch(/^::error title=demarrer-app::releve — Libellé réel du journal de mongo reconnu par demarrer-app.sh : NON CONFORME \(aucun motif/m);
+    expect(sortie).toMatch(/^::notice title=demarrer-app::Statut : NON CONFORME \(commit [0-9a-f]{40}, Docker : Ubuntu 24.04.3 LTS\)$/m);
+    expect(sortie.match(/^::error /gm)).toHaveLength(1);
+  });
+
+  it('CI : Docker inutilisable ou prérequis manquant publiés en annotations', () => {
+    const ctx = preparer();
+    const ko = lancer(ctx, 'releve', { DOCKER_KO: '1', GITHUB_ACTIONS: 'true' });
+    expect(ko.r.status).toBe(3);
+    expect(ko.sortie).toMatch(/^::error title=demarrer-app::Docker inutilisable \(/m);
+    writeFileSync(join(ctx.sim, 'volumes'), 'maths-en-jouant-app_donnees-mongo\n');
+    const prerequis = lancer(ctx, 'releve', { GITHUB_ACTIONS: 'true' });
+    expect(prerequis.r.status).toBe(4);
+    expect(prerequis.sortie).toMatch(/^::error title=demarrer-app::PRÉREQUIS : volume maths-en-jouant-app_donnees-mongo présent/m);
   });
 
   it.skipIf(!portsLibres)('Docker Desktop sous WSL : EN COURS après le relevé, puis CONFORME après wsl --shutdown', () => {

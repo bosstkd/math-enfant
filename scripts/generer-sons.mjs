@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fabrique les 7 sons de l'espace enfant (story #231) par synthèse, sans aucune ressource externe :
+// Fabrique les 9 sons de l'espace enfant (story #231) par synthèse, sans aucune ressource externe :
 // sons originaux, donc libres de droits, et reproductibles à l'octet près (hasard à graine fixe).
 // Format « compressé » au plus simple lisible partout (Safari iOS, Chrome Android, Firefox) : WAV PCM mono
 // 16 bits à 16 kHz, durées courtes (< 1,5 s), fondu d'entrée et de sortie, crête à 60 % pour rester doux.
@@ -142,6 +142,24 @@ export const RECETTES = {
           vibrato: derniere ? { frequence: 6, ampleur: 0.006 } : null,
         });
       });
+    },
+  },
+  // Célébration (story #238, confettis de Pilou) : pluie de petites clochettes aiguës do-mi-sol-do, légère.
+  celebration: {
+    duree: 0.6,
+    dessiner: (t) => {
+      [note(27), note(31), note(34), note(39), note(34)].forEach((frequence, i) =>
+        ajouterNote(t, { debut: i * 0.07, duree: 0.6 - i * 0.07, frequence, partiels: CLOCHE, attaque: 0.002, decroissance: 0.09, gain: 0.45 }),
+      );
+      ajouterBruit(t, { debut: 0, duree: 0.05, gain: 0.15, lissage: 0.2, decroissance: 0.01, graine: 11 });
+    },
+  },
+  // Saut de la grenouille (story #243) : « boing » rond et bref qui monte puis retombe, sans note tenue.
+  saut: {
+    duree: 0.35,
+    dessiner: (t) => {
+      ajouterNote(t, { debut: 0, duree: 0.18, frequence: 330, partiels: DOUX, attaque: 0.004, decroissance: 0.12, glisse: 0.9, gain: 0.7 });
+      ajouterNote(t, { debut: 0.17, duree: 0.18, frequence: 620, partiels: DOUX, attaque: 0.004, decroissance: 0.07, glisse: -0.35, gain: 0.45 });
     },
   },
   // Pilou réagit : « hou-hou » de hibou, rond et amical.

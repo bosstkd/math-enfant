@@ -7,8 +7,8 @@ import { resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
 
 test.use({ viewport: { width: 360, height: 640 } });
 
-// Durées des 7 sons (scripts/generer-sons.mjs).
-const DUREES = { bravo: 0.75, encourage: 0.5, clic: 0.06, piece: 0.45, caisse: 0.9, fanfare: 1.3, mascotte: 0.7 };
+// Durées des 9 sons (scripts/generer-sons.mjs).
+const DUREES = { bravo: 0.75, encourage: 0.5, clic: 0.06, piece: 0.45, caisse: 0.9, fanfare: 1.3, mascotte: 0.7, celebration: 0.6, saut: 0.35 };
 const nomDuree = (d) => Object.keys(DUREES).find((n) => Math.abs(DUREES[n] - d) < 0.02) ?? (d < 0.01 ? 'vide' : `?${d}`);
 
 function espionAudio() {
@@ -62,11 +62,11 @@ test('aucun son avant le premier toucher, puis sons de la correction, sans erreu
 
   await page.getByRole('button', { name: /Addition/ }).click();
   await expect.poll(() => page.evaluate(() => window.__sons.contextes)).toBe(1);
-  // Les 7 sons sont décodés après ce premier toucher. Seul le WebKit local contourné (sans GStreamer) ne décode
+  // Les 9 sons sont décodés après ce premier toucher. Seul le WebKit local contourné (sans GStreamer) ne décode
   // jamais : la lecture n'y est pas vérifiable (annotation), le reste du test s'applique.
   let decodes = true;
   try {
-    await expect.poll(() => page.evaluate(() => window.__sons.decodes)).toBe(7);
+    await expect.poll(() => page.evaluate(() => window.__sons.decodes)).toBe(Object.keys(DUREES).length);
   } catch (e) {
     if (testInfo.project.name !== 'webkit') throw e;
     decodes = false;
@@ -82,7 +82,11 @@ test('aucun son avant le premier toucher, puis sons de la correction, sans erreu
   await page.getByRole('button', { name: 'Suivant' }).click();
   const enonce = await resultatAffiche(page);
   await page.getByRole('button', { name: String(enonce), exact: true }).click();
+  // Célébration de Pilou (story #238) : confettis sur un calque sans pointeur, son de fête par le même service.
+  await expect(page.getByTestId('celebration')).toBeAttached();
+  expect(await page.getByTestId('celebration').evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('none');
   if (decodes) await expect.poll(lectures).toContain('bravo');
+  if (decodes) await expect.poll(lectures).toContain('celebration');
   expect((await lectures()).every((n) => n in DUREES || n === 'vide')).toBe(true);
 
   // Pilou touché : son de la mascotte et salut animé.
@@ -129,24 +133,32 @@ test('bouton son : coupé par l’enfant (gardé au rechargement, aucun son), bl
   await expect(bloque.locator('[data-dessin="cadenas"]')).toBeAttached();
 });
 
-// Bouton son (story #234) : jamais fixe à l'écran ; il défile avec la page, donc ne masque rien une fois la page défilée.
-test('bouton son : défile avec la page, aucun élément masqué après défilement', async ({ page }) => {
+// Bouton son (story #235) : la bande du haut ne défile pas ; seul le contenu défile, dans son cadre. Le bouton reste à
+// portée en bas d'une page longue (jeu long compris) sans être posé sur un élément, ni fixe ni collant.
+test('bouton son : toujours à portée après défilement, aucun élément masqué', async ({ page }) => {
   await simulerApi(page);
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('./album');
   const bouton = page.getByTestId('bouton-son');
   const avant = await bouton.boundingBox();
   const defilement = await page.evaluate(() => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    return window.scrollY;
+    const cadre = document.querySelector('.espace-enfant__contenu');
+    cadre.scrollTo(0, cadre.scrollHeight);
+    return { cadre: cadre.scrollTop, fenetre: window.scrollY };
   });
-  expect(defilement, 'la page de l’album doit défiler à 360 px').toBeGreaterThan(0);
-  await expect.poll(async () => (await bouton.boundingBox()).y).toBeCloseTo(avant.y - defilement, 0);
-  // Au coin haut droit de la fenêtre défilée : un élément de la page, jamais le bouton son posé dessus.
-  const auCoin = await page.evaluate(() => {
-    const e = document.elementFromPoint(window.innerWidth - 40, 40);
-    return e?.closest('.bouton-son') !== null;
-  });
-  expect(auCoin).toBe(false);
+  expect(defilement.cadre, 'l’album doit défiler à 360 px').toBeGreaterThan(0);
+  expect(defilement.fenetre, 'la fenêtre elle-même ne défile pas').toBe(0);
+  // Le bouton n'a pas bougé et reste touchable : il coupe le son depuis le bas de l'album.
+  expect(await bouton.boundingBox()).toEqual(avant);
+  await bouton.click();
+  await expect(bouton).toHaveAttribute('data-etat', 'coupe');
+  // Sous le bouton : le bouton lui-même, jamais un élément de la page remonté sous lui.
+  const sousLeBouton = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.bouton-son') !== null,
+    { x: avant.x + avant.width / 2, y: avant.y + avant.height / 2 });
+  expect(sousLeBouton).toBe(true);
+  // Un autocollant du bas de l'album est visible au-dessous de la bande, jamais sous elle.
+  const dernier = page.locator('[data-testid^="autocollant-"]').last();
+  await expect(dernier).toBeInViewport();
+  expect((await dernier.boundingBox()).y).toBeGreaterThanOrEqual(avant.y + avant.height);
   await verifierMiseEnPage(page, 'album défilé');
 });

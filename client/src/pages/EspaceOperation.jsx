@@ -7,8 +7,11 @@ import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import { proposeBoutique } from '../logique/boutique.js';
 import { jeuMarche, proposeMarche } from '../logique/marche.js';
 import { jeuPanier, proposePanier } from '../logique/panier.js';
+import { jeuGrenouille, proposeGrenouille } from '../logique/grenouille.js';
+import { jeuBalance, proposeBalance } from '../logique/balance.js';
 import { operationsActivesLocales } from '../services/reglages.js';
 import Dessin from '../components/Dessin.jsx';
+import { styleMonde } from '../data/mondes.js';
 
 // Opération connue et activée par le parent, sinon null (la page redirige alors vers l'accueil).
 export function operationActive(id) {
@@ -31,7 +34,7 @@ function Espace({ operation }) {
   const [niveau, finSerie] = useNiveauOperation(operation.id);
 
   return (
-    <main className="page espace-operation" style={{ '--couleur': operation.couleur }}>
+    <main className="page espace-operation decor-monde" data-monde={operation.id} style={styleMonde(operation)}>
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
         <Dessin nom="maison" /> Accueil
       </button>
@@ -62,6 +65,22 @@ function Espace({ operation }) {
             <Dessin nom="panier" />
           </span>
           {jeuPanier(operation.id).titre}
+        </button>
+      )}
+      {proposeGrenouille(operation.id) && (
+        <button type="button" className="carte-jeu" onClick={() => naviguer(`/operation/${operation.id}/grenouille`)}>
+          <span className="carte-jeu__icone" aria-hidden="true">
+            <Dessin nom="grenouille" />
+          </span>
+          {jeuGrenouille(operation.id).titre}
+        </button>
+      )}
+      {proposeBalance(operation.id) && (
+        <button type="button" className="carte-jeu" onClick={() => naviguer(`/operation/${operation.id}/balance`)}>
+          <span className="carte-jeu__icone" aria-hidden="true">
+            <Dessin nom="balance" />
+          </span>
+          {jeuBalance(operation.id).titre}
         </button>
       )}
       <Exercice operation={operation} niveau={niveau} onFinSerie={finSerie} memoriser={`calcul-${operation.id}`} />

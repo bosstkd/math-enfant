@@ -4,6 +4,7 @@ import Dessin from './Dessin.jsx';
 import CorrectionRetenue from './CorrectionRetenue.jsx';
 import Mascotte from './Mascotte.jsx';
 import { CorrectionPanier } from './Panier.jsx';
+import { CorrectionGrenouille } from './LigneNumerique.jsx';
 import { Argent } from './PorteMonnaie.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
 import { exempleMonnaie } from '../logique/marche.js';
@@ -131,7 +132,7 @@ export function MonnaieRendue({ exercice, solution = false }) {
 // Retour après une réponse : message de Pilou. Si la réponse est à revoir, d'abord un indice
 // (illustration + phrase, sans le résultat) avec « Réessayer » ou « Solution » ; la solution
 // n'apparaît qu'à la demande, suivie de « Suivant ». Aucun score affiché.
-// Pilou réagit : joie (bonne réponse) ou encouragement (réponse à revoir), jamais de tristesse.
+// Pilou réagit : contente + confettis (bonne réponse) ou encourageante (réponse à revoir, sans fête ni tristesse).
 // Jeu « Dizaines et unités » (`explication.assemblage`) : le bon assemblage de barres et de cubes est dessiné
 // avec la solution (tout de suite si la réponse est juste), jamais pendant l'indice.
 // Addition / soustraction avec retenue (`explication.retenue`) : <CorrectionRetenue> (barres et cubes animés,
@@ -140,7 +141,10 @@ export function MonnaieRendue({ exercice, solution = false }) {
 // Paiement juste (porte-monnaie, `estPaiement`) : confirmation « Payé ! » / « Monnaie rendue ! » avec le tiroir-caisse,
 // équivalent visuel du son de caisse.
 // Le panier (`explication.panier`) : <CorrectionPanier> (sachets remplis / partage fait + calcul écrit).
-export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
+// La grenouille (`explication.grenouille`) : <CorrectionGrenouille> (ligne numérique) ; la grenouille fait chaque saut
+// pendant l'indice (arrivée écrite « ? ») comme avec la solution ; `reponse` (graduation touchée) y est marquée,
+// à côté de la bonne arrivée avec la solution.
+export default function Feedback({ exercice, correcte, reponse = null, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
   const [solutionVue, setSolutionVue] = useState(false);
   const explication = expliquer(exercice);
@@ -148,13 +152,22 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
 
   return (
     <section className={`feedback feedback--${correcte ? 'bravo' : 'aide'}`} aria-label="Correction">
-      <Mascotte message={message} humeur={correcte ? 'joie' : 'encourage'} />
+      <Mascotte message={message} expression={correcte ? 'contente' : 'encourageante'} celebration={correcte} />
       {correcte && estPaiement(exercice) && (
         <p className="feedback__paiement" data-testid="paiement-valide" role="status">
           <Dessin nom="caisse" /> {messagePaiement(exercice)}
         </p>
       )}
       {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
+      {explication.grenouille && (
+        <CorrectionGrenouille
+          key={indice ? 'indice' : 'solution'}
+          exercice={exercice}
+          solution={!indice}
+          choisie={Number.isInteger(reponse) ? reponse : null}
+          libelle={indice ? explication.indice : explication.solution}
+        />
+      )}
       {!correcte && (
         <>
           {exercice.contexte === 'marche' && exercice.operation === 'addition' && (
@@ -169,7 +182,7 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
               libelle={indice ? explication.indice : explication.solution}
             />
           )}
-          {!explication.assemblage && !explication.retenue && !explication.monnaie && !explication.panier && (
+          {!explication.assemblage && !explication.retenue && !explication.monnaie && !explication.panier && !explication.grenouille && (
             <Illustration
               explication={explication}
               libelle={indice ? explication.indice : explication.solution}

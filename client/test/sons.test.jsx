@@ -31,10 +31,10 @@ beforeEach(() => {
 
 const sonsJoues = () => jouerSon.mock.calls.map(([nom]) => nom);
 
-describe('Les 7 sons : ressources de l’application', () => {
-  it('sept sons, un fichier chacun, tous fabriqués par scripts/generer-sons.mjs (identiques à l’octet)', () => {
+describe('Les 9 sons : ressources de l’application', () => {
+  it('neuf sons, un fichier chacun, tous fabriqués par scripts/generer-sons.mjs (identiques à l’octet)', () => {
     expect([...SONS].sort()).toEqual([...NOMS_SONS].sort());
-    expect(SONS).toHaveLength(7);
+    expect(SONS).toHaveLength(9);
     expect(readdirSync(dossierSons).sort()).toEqual(SONS.map((s) => `${s}.wav`).sort());
     for (const nom of SONS) expect(readFileSync(join(dossierSons, `${nom}.wav`)).equals(genererWav(nom)), nom).toBe(true);
   });
@@ -78,7 +78,7 @@ describe('Les 7 sons : ressources de l’application', () => {
     expect(contexte).toEqual(['services/sons.js']);
     const appelants = fichiers.filter((f) => /import[^;]*['\"][./]*services\/sons\.js['\"]/.test(readFileSync(join(src, f), 'utf8'))).sort();
     expect(appelants).toEqual(
-      ['App.jsx', 'components/Exercice.jsx', 'components/Mascotte.jsx', 'components/PorteMonnaie.jsx', 'components/PresentationJeu.jsx'].sort(),
+      ['App.jsx', 'components/Exercice.jsx', 'components/LigneNumerique.jsx', 'components/Mascotte.jsx', 'components/PorteMonnaie.jsx', 'components/PresentationJeu.jsx'].sort(),
     );
   });
 });
@@ -154,7 +154,7 @@ describe('Service sonore : préchargement, premier toucher, lecture', () => {
     const { fenetre, contextes } = fauxAudio();
     const service = creerServiceSon({ fichiers: fichiersFactices, charger: chargerFactice });
     const arreter = service.demarrer(fenetre, document);
-    expect(chargerFactice).toHaveBeenCalledTimes(7);
+    expect(chargerFactice).toHaveBeenCalledTimes(SONS.length);
     for (const nom of SONS) expect(service.jouer(nom)).toBe(false);
     expect(contextes).toHaveLength(0);
     expect(service.estDebloque()).toBe(false);
@@ -239,12 +239,14 @@ describe('Composants partagés : bon son et son équivalent visuel', () => {
     render(<Exercice operation={trouverOperation('addition')} generer={serieFixe} gagner={() => null} />);
     await utilisateur.click(screen.getByRole('button', { name: '4' }));
     expect(sonsJoues()).toEqual(['encourage']);
-    expect(screen.getByTestId('mascotte').dataset.humeur).toBe('encourage');
+    expect(screen.getByTestId('mascotte').dataset.expression).toBe('encourageante');
+    expect(screen.queryByTestId('celebration')).toBeNull();
     expect(screen.getByRole('button', { name: 'Réessayer' })).toBeInTheDocument();
     await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
     await utilisateur.click(screen.getByRole('button', { name: '5' }));
-    expect(sonsJoues()).toEqual(['encourage', 'bravo']);
-    expect(screen.getByTestId('mascotte').dataset.humeur).toBe('joie');
+    expect(sonsJoues()).toEqual(['encourage', 'bravo', 'celebration']);
+    expect(screen.getByTestId('mascotte').dataset.expression).toBe('contente');
+    expect(screen.getByTestId('celebration')).toBeInTheDocument();
     expect(screen.queryByTestId('paiement-valide')).toBeNull();
   });
 
@@ -263,7 +265,8 @@ describe('Composants partagés : bon son et son équivalent visuel', () => {
       }
       expect(sonsJoues().includes('fanfare')).toBe(attendu);
       if (attendu) {
-        expect(sonsJoues().at(-1)).toBe('fanfare');
+        expect(sonsJoues().slice(-2)).toEqual(['fanfare', 'celebration']);
+        expect(screen.getByTestId('celebration')).toBeInTheDocument();
         expect(within(screen.getByTestId('autocollant-gagne')).getByText(MESSAGE_AUTOCOLLANT)).toBeInTheDocument();
       } else expect(screen.queryByTestId('autocollant-gagne')).toBeNull();
       unmount();
@@ -287,7 +290,7 @@ describe('Composants partagés : bon son et son équivalent visuel', () => {
     // équivalent visuel : l'argent posé est sur le plateau (animation CSS argent-tomber)
     expect(within(screen.getByTestId('plateau')).getAllByRole('button').length).toBe(sonsJoues().length);
     await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
-    expect(sonsJoues().at(-1)).toBe('caisse');
+    expect(sonsJoues().slice(-2)).toEqual(['caisse', 'celebration']);
     expect(screen.getByTestId('paiement-valide')).toHaveTextContent('Payé !');
   });
 
@@ -319,7 +322,7 @@ describe('Composants partagés : bon son et son équivalent visuel', () => {
     render(<PresentationJeu jeu="essai" message="Bienvenue" />);
     await utilisateur.click(screen.getByRole('button', { name: /Présentation/ }));
     expect(sonsJoues()).toEqual(['mascotte']);
-    expect(screen.getByTestId('mascotte').dataset.humeur).toBe('presente');
+    expect(screen.getByTestId('mascotte').dataset.expression).toBe('curieuse');
   });
 
   it('les jeux n’ont aucun son au rendu (rien avant un geste de l’enfant)', () => {
