@@ -1,6 +1,7 @@
 // Mise en page mesurée dans un vrai navigateur (jsdom ne calcule pas les tailles).
 import { expect, test } from '@playwright/test';
 import {
+  boutonReponse,
   composerMontant,
   deverrouillerParent,
   distribuerParts,
@@ -202,6 +203,43 @@ for (const { nom, viewport } of ECRANS) {
       await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
       await verifierMiseEnPage(page, 'monnaie (fin de série)');
     });
+
+    for (const [operation, mode] of [
+      ['multiplication', 'sachets'],
+      ['division', 'partage'],
+    ]) {
+      test(`le panier (${mode}) niveau 3 : réserve pleine, objets posés, correction objets à l’appui et fin de série`, async ({ page }) => {
+        await page.addInitScript((op) => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ [op]: 3 })), operation);
+        await injecterPartie(page, clePartie('panier', mode), partieDernierCalcul('panier', mode, 3));
+        await page.goto(`./operation/${operation}/panier`);
+        await expect(page.getByTestId(`enonce-${mode}`)).toBeVisible();
+        const reserve = page.getByRole('list', { name: 'Réserve' }).getByRole('button');
+        const total = await reserve.count();
+        expect(total).toBeGreaterThan(0);
+        await verifierMiseEnPage(page, `panier ${mode} (réserve pleine niv. 3)`);
+
+        const receveur = mode === 'sachets' ? 'Sachet 1' : 'Enfant 1';
+        await reserve.nth(0).click();
+        await reserve.nth(1).click();
+        await expect(reserve.nth(0)).toHaveAttribute('aria-pressed', 'true');
+        await page.getByRole('button', { name: receveur, exact: true }).click();
+        await expect(reserve).toHaveCount(total - 2);
+        await verifierMiseEnPage(page, `panier ${mode} (objets posés)`);
+
+        // Bonne réponse mais manipulation inachevée : à revoir, correction illustrée.
+        const groupes = mode === 'sachets' ? await page.getByTestId('sachet').count() : await page.getByTestId('personnage').count();
+        const juste = mode === 'sachets' ? total : total / groupes;
+        await boutonReponse(page, juste).click();
+        await expect(page.getByTestId('correction-panier')).toBeVisible();
+        await verifierMiseEnPage(page, `panier ${mode} (indice)`);
+        await page.getByRole('button', { name: 'Solution' }).click();
+        await expect(page.getByTestId('calcul-panier')).toContainText(`= ${juste}`);
+        await verifierMiseEnPage(page, `panier ${mode} (solution)`);
+        await page.getByRole('button', { name: 'Suivant' }).click();
+        await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+        await verifierMiseEnPage(page, `panier ${mode} (fin de série)`);
+      });
+    }
 
     test('petite boutique multiplication niveau 3 : panier de 6 à 9 articles lisible', async ({ page }) => {
       await page.addInitScript(() => {

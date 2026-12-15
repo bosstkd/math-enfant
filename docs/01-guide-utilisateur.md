@@ -96,6 +96,26 @@ Dans l'espace **Soustraction**, une carte « Rendre la monnaie » ouvre le même
 
 Au niveau 1, le billet est de 5, 10 ou 20 € (1 ou 2 objets) ; aux niveaux 2 et 3, il va jusqu'à 50 € (montants jusqu'à 100 €, 1 à 3 objets). Aucun chronomètre, aucune pénalité.
 
+## Le panier (multiplication et division)
+
+Dans l'espace **Multiplication** et dans l'espace **Division**, une carte « **Le panier** » ouvre un jeu d'objets à manipuler au toucher (pommes, fraises, bonbons, biscuits, étoiles, billes, carottes, bananes, croissants, poires). Chaque carte n'apparaît que si le parent a laissé l'opération proposée à l'enfant (sinon la page renvoie à l'accueil) ; désactiver la multiplication masque les sachets sans toucher au partage, et inversement.
+
+**Sachets (multiplication)** :
+
+1. Pilou dit « Remplis des sachets pareils ! ». L'écran indique combien d'objets mettre dans chaque sachet (par exemple « 4 [pomme] dans chaque sachet »), montre la réserve d'objets et les sachets vides.
+2. L'enfant touche des objets de la réserve (ils se soulèvent ; toucher à nouveau un objet le repose), puis touche un **sachet** : les objets pris y tombent. Toucher les objets d'un sachet en reprend un, qui retourne dans la réserve.
+3. Il choisit ensuite « **Combien en tout ?** » parmi 3 gros boutons. La réponse est juste si tous les sachets contiennent le nombre demandé (sachets identiques) et si le total choisi est le bon.
+
+**Partage (division)** :
+
+1. Pilou dit « Partage pour que chacun en ait autant ! ». Des objets et 2 à 5 enfants dessinés s'affichent.
+2. L'enfant touche des objets puis un **enfant** pour les lui donner ; toucher les objets reçus par un enfant en reprend un.
+3. Il choisit « **Chacun reçoit ?** ». La réponse est juste si tout a été donné, chacun en ayant autant, et si le nombre choisi est le bon. Le partage tombe toujours juste (jamais de reste).
+
+**Correction** : si la réponse est à revoir, Pilou encourage et montre les sachets remplis avec l'addition « 4 + 4 + 4 = ? » (sachets), ou le tas d'objets à partager et les enfants « 12 ÷ 3 = ? » (partage), avec un indice. « Réessayer » retrouve les objets là où l'enfant les avait mis ; « Solution » montre les sachets remplis ou chaque enfant avec sa part, et le calcul écrit complet.
+
+Une partie compte 5 situations ; elle compte pour le **niveau** et la ligne **Multiplication** ou **Division** de « Mes progrès » (pas de ligne à part pour le panier) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Au niveau 1 : 2 ou 3 sachets de 1 à 5 objets, 2 ou 3 enfants recevant 1 à 5 objets ; niveau 2 : jusqu'à 4 sachets de 2 à 7 objets, 2 à 4 enfants ; niveau 3 : 3 à 5 sachets de 6 à 8 objets, 3 à 5 enfants recevant 6 à 8 objets (40 objets au plus). Aucun chronomètre, aucune pénalité.
+
 ## Le jeu « Dizaines et unités »
 
 Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
@@ -112,7 +132,7 @@ Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de
 
 ## Pilou présente les jeux
 
-La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie** ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+La première fois que l'enfant ouvre la **Petite boutique**, **Le marché**, **Rendre la monnaie**, **Le panier** (sachets ou partage) ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
 
 1. Touchez **« C'est parti ! »** pour fermer la présentation.
 2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.

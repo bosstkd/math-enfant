@@ -6,6 +6,7 @@ import Boutique from './pages/Boutique.jsx';
 import Dizaines from './pages/Dizaines.jsx';
 import EspaceOperation from './pages/EspaceOperation.jsx';
 import Marche from './pages/Marche.jsx';
+import Panier from './pages/Panier.jsx';
 import ModeParent from './pages/ModeParent.jsx';
 import Progression from './pages/Progression.jsx';
 import { demarrerRenvoiAutomatique, relancerEnvois } from './services/renvoi.js';
@@ -25,6 +26,7 @@ export default function App() {
       <Route path="/operation/:id" element={<EspaceOperation />} />
       <Route path="/operation/:id/boutique" element={<Boutique />} />
       <Route path="/operation/:id/marche" element={<Marche />} />
+      <Route path="/operation/:id/panier" element={<Panier />} />
       <Route path="/dizaines" element={<Dizaines />} />
       <Route path="/progression" element={<Progression />} />
       <Route path="/album" element={<Album />} />

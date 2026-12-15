@@ -3,6 +3,7 @@ import Assemblage from './Assemblage.jsx';
 import Dessin from './Dessin.jsx';
 import CorrectionRetenue from './CorrectionRetenue.jsx';
 import Mascotte from './Mascotte.jsx';
+import { CorrectionPanier } from './Panier.jsx';
 import { Argent } from './PorteMonnaie.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
 import { exempleMonnaie } from '../logique/marche.js';
@@ -135,6 +136,7 @@ export function MonnaieRendue({ exercice, solution = false }) {
 // Addition / soustraction avec retenue (`explication.retenue`) : <CorrectionRetenue> (barres et cubes animés,
 // bouton « Revoir ») remplace les objets à compter, pendant l'indice comme avec la solution ; la scène est
 // remontée (`key`) à l'affichage de la solution, donc l'animation repart d'elle-même depuis le début.
+// Le panier (`explication.panier`) : <CorrectionPanier> (sachets remplis / partage fait + calcul écrit).
 export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
   const [solutionVue, setSolutionVue] = useState(false);
@@ -151,6 +153,7 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
             <AdditionPanier articles={exercice.articles} total={indice ? null : exercice.resultat} />
           )}
           {explication.monnaie && <MonnaieRendue exercice={exercice} solution={!indice} />}
+          {explication.panier && <CorrectionPanier exercice={exercice} solution={!indice} />}
           {explication.retenue && (
             <CorrectionRetenue
               key={indice ? 'indice' : 'solution'}
@@ -158,7 +161,7 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
               libelle={indice ? explication.indice : explication.solution}
             />
           )}
-          {!explication.assemblage && !explication.retenue && !explication.monnaie && (
+          {!explication.assemblage && !explication.retenue && !explication.monnaie && !explication.panier && (
             <Illustration
               explication={explication}
               libelle={indice ? explication.indice : explication.solution}

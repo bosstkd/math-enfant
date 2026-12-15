@@ -1769,3 +1769,158 @@ body {
   justify-content: center;
   gap: 4px;
 }
+
+/* Jeu « Le panier » : sachets (multiplication) et partage (division) au toucher ; réserve et enfants reprennent
+   les grilles du partage (.partage__tas, .partage__enfants, .partage__recu). */
+.panier__titre {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.8rem;
+  color: #3d2c1e;
+}
+
+.panier__enonce {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+
+.panier__consigne {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #3d2c1e;
+}
+
+.panier__objet-consigne {
+  font-size: 2.4rem;
+}
+
+.panier__sachets {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.sachet {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.1);
+}
+
+.bouton-sachet {
+  min-width: 72px;
+  min-height: 72px;
+  border: 4px solid var(--couleur);
+  border-radius: 20px;
+  background: #fff3c4;
+  font: inherit;
+  font-size: 2.8rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.bouton-sachet:focus-visible {
+  outline: 4px solid #8338ec;
+  outline-offset: 3px;
+}
+
+/* Correction du panier : sachets remplis ou enfants servis, objets dessinés, calcul écrit. */
+.correction-panier {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.correction-panier__groupes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.correction-panier__sachet {
+  min-width: 0;
+  max-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px;
+  border: 3px solid var(--couleur);
+  border-radius: 14px;
+  background: #fff3c4;
+}
+
+.correction-panier__personnage {
+  min-width: 0;
+  max-width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px;
+  border-radius: 14px;
+  background: #fff3c4;
+}
+
+.correction-panier__fond {
+  font-size: 1.6rem;
+}
+
+.correction-panier__visage {
+  font-size: 2.4rem;
+}
+
+.correction-panier__objets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 120px;
+}
+
+.correction-panier__tas {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.correction-panier__objet {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.correction-panier__calcul {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: bold;
+  color: #3d2c1e;
+  overflow-wrap: anywhere;
+  text-align: center;
+}

@@ -528,6 +528,23 @@ export const DESSINS = {
       <circle cx="44" cy="36" r="5" fill="#fb8500" {...trait} />
     </>
   ),
+  // Jeu « Le panier » : le panier (carte de l'espace) et un sachet à remplir.
+  panier: () => (
+    <>
+      <path d="M16 26 Q32 2 48 26" fill="none" stroke="#9c6644" strokeWidth="5" strokeLinecap="round" />
+      <path d="M6 26 L58 26 L52 56 L12 56 Z" fill="#e9a03b" {...trait} />
+      <path d="M10 36 L54 36 M12 46 L52 46 M24 26 L24 56 M40 26 L40 56" fill="none" stroke="#9c6644" strokeWidth="2" />
+      <circle cx="22" cy="22" r="6" fill="#e63946" {...trait} />
+      <circle cx="40" cy="20" r="6" fill="#ffd23f" {...trait} />
+    </>
+  ),
+  sachet: () => (
+    <>
+      <path d="M14 18 L50 18 L56 58 L8 58 Z" fill="#fff3c4" {...trait} />
+      <path d="M14 18 Q20 10 24 18 M40 18 Q44 10 50 18" fill="none" {...trait} />
+      <path d="M22 8 Q32 2 42 8 L40 18 L24 18 Z" fill="#06d6a0" {...trait} />
+    </>
+  ),
   boutique: () => (
     <>
       <rect x="8" y="26" width="48" height="30" fill="#fff" {...trait} />

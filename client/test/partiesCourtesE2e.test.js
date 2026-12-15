@@ -35,6 +35,8 @@ describe('Parties courtes des tests navigateur', () => {
     expect(clePartie('dizaines', 'lire')).toBe('dizaines-lire');
     expect(clePartie('marche', 'fruits')).toBe('marche-fruits');
     expect(clePartie('monnaie', 'jouets')).toBe('monnaie-jouets');
+    expect(clePartie('panier', 'sachets')).toBe('panier-sachets');
+    expect(clePartie('panier', 'partage')).toBe('panier-partage');
   });
 
   it.each([
@@ -45,6 +47,8 @@ describe('Parties courtes des tests navigateur', () => {
     ['dizaines', 'lire', 'dizaines'],
     ['marche', 'jouets', 'addition'],
     ['monnaie', 'boulangerie', 'soustraction'],
+    ['panier', 'sachets', 'multiplication'],
+    ['panier', 'partage', 'division'],
   ])('%s %s : reprise au dernier calcul, acceptée par partieValide', (jeu, cible, operation) => {
     const partie = partieDernierCalcul(jeu, cible, 1, hasardGraine(3));
     const r = relue(partie, operation);

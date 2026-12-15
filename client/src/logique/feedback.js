@@ -107,6 +107,25 @@ const MODELES_MARCHE = {
   }),
 };
 
+// Le panier (`contexte: 'panier'`) : sachets identiques (multiplication) et partage équitable (division).
+// La correction visuelle (sachets remplis, partage fait) est dessinée par <CorrectionPanier>.
+// L'indice ne donne jamais le résultat (division : aucun nombre).
+const MODELES_PANIER = {
+  multiplication: ({ a, b, resultat }) => ({
+    phrase: `${pluriel(a, 'sachet')} de ${b}, ça fait ${resultat} en tout.`,
+    indice: `Mets ${b} dans chaque sachet, puis compte tout !`,
+    signe: null,
+    groupes: repeter(a, { nombre: b, enleves: 0 }),
+  }),
+  division: ({ a, b, resultat }) => ({
+    phrase: `${a} partagés entre ${b} enfants : ${resultat} chacun.`,
+    indice: 'Donne un objet à chaque enfant, chacun son tour, jusqu’au bout !',
+    signe: null,
+    groupes: repeter(b, { nombre: resultat, enleves: 0 }),
+    groupesIndice: [{ nombre: a, enleves: 0 }],
+  }),
+};
+
 // Représentation compacte des illustrations (lisible sur un téléphone de 360 px) :
 // - une dizaine d'objets est dessinée comme un seul « paquet de 10 » (objet + nombre) ;
 // - multiplication / division : au-delà de SEUIL_OBJETS objets, chaque groupe devient un seul paquet.
@@ -171,6 +190,7 @@ export function expliquer(exercice) {
   const modele =
     (exercice.contexte === 'boutique' && MODELES_BOUTIQUE[exercice.operation]) ||
     (exercice.contexte === 'marche' && MODELES_MARCHE[exercice.operation]) ||
+    (exercice.contexte === 'panier' && MODELES_PANIER[exercice.operation]) ||
     MODELES[exercice.operation];
   if (!modele) throw new Error(`Opération inconnue : ${exercice.operation}`);
   const { a, b, resultat, operation } = exercice;
@@ -191,6 +211,7 @@ export function expliquer(exercice) {
       ? base.groupesIndice.map((g) => ({ ...g, morceaux: morceauxGroupe(g) }))
       : base.groupes.map((g) => ({ ...g, morceaux: morceauxGroupe(g, compact) })),
     ...(monnaie && { monnaie: true }),
+    ...(exercice.contexte === 'panier' && MODELES_PANIER[operation] && { panier: true }),
     objet: exercice.objet ?? OBJETS[operation],
     question: `${termes.join(` ${symbole} `)} = ?`,
     solution: `${termes.join(` ${symbole} `)} = ${resultat}`,
