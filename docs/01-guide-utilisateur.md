@@ -70,6 +70,19 @@ Dans chacun des quatre espaces (**Addition**, **Soustraction**, **Multiplication
 
 Au niveau 1, tous les montants (prix, totaux, sommes données, sommes ou articles à partager) restent inférieurs ou égaux à 20 ; aux niveaux 2 et 3, ils vont jusqu'à 100 € (addition : 2 articles au niveau 2, 3 au niveau 3 ; multiplication : 2 à 5 articles identiques aux niveaux 1 et 2, 6 à 9 au niveau 3 ; division : 21 à 50 € au niveau 2, 51 à 100 € au niveau 3, en pièces ou billets de même valeur, 20 parts au plus). Le bouton en haut ramène à l'espace de l'opération.
 
+## Le marché (addition)
+
+Dans l'espace **Addition**, une carte « Le marché » ouvre un jeu de courses. Elle n'apparaît que si le parent a laissé l'addition proposée à l'enfant (sinon la page renvoie à l'accueil).
+
+1. Le bandeau « **Argent pour jouer** » reste affiché pendant tout le jeu : l'argent est pour de faux, il n'y a ni achat réel, ni publicité, ni lien vers un autre site.
+2. Pilou dit « Choisis un étal ! » : trois gros boutons proposent **Fruits et légumes**, **Boulangerie** et **Jouets**. Chaque étal a ses objets dessinés avec leur prix (par exemple Carotte 2 €, Baguette 2 €, Robot 20 €). Le bouton de l'étal choisi, en haut du jeu, permet d'en changer.
+3. Pilou dit « Paie le panier ! » : 2 ou 3 objets de l'étal sont dans le panier, chacun avec son prix.
+4. L'enfant touche les pièces (1 €, 2 €) et les billets (5 €, 10 €, 20 €, 50 €) pour les poser sur le plateau ; toucher une pièce ou un billet posé le retire. Sous le plateau, « **Tu donnes … €** » affiche en permanence le montant posé. Aucun glisser-déposer : tout se fait en touchant.
+5. **Valider** : si le montant posé est égal au total du panier, Pilou félicite. Sinon, Pilou encourage et montre l'addition des prix avec les objets dessinés (« 2 € + 4 € + 5 € = ? ») et un indice ; « Réessayer » retrouve l'argent posé pour le corriger, « Solution » affiche le total (« = 11 € »).
+6. Une partie compte 5 paniers. Elle compte pour le **niveau** de l'addition et pour la ligne **Addition** de « Mes progrès » (pas de ligne à part pour le marché). Une partie terminée donne un **autocollant** pour l'album. Une partie quittée est reprise au même panier en revenant dans le même étal.
+
+Au niveau 1, le total du panier est d'au plus 20 € ; aux niveaux 2 et 3, il va de 21 à 100 € (2 objets au niveau 2, 3 au niveau 3). Aucun chronomètre, aucun score affiché.
+
 ## Le jeu « Dizaines et unités »
 
 Ce jeu apprend à construire et à lire les nombres de 10 à 99 avec des **barres de dix** (dix petits cubes collés, violettes) et des **cubes** (une unité, jaunes).
@@ -86,7 +99,7 @@ Le jeu a ses propres **niveaux** (3 étoiles) : au niveau 1, les nombres vont de
 
 ## Pilou présente les jeux
 
-La première fois que l'enfant ouvre la **Petite boutique** ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
+La première fois que l'enfant ouvre la **Petite boutique**, **Le marché** ou le jeu **Dizaines et unités**, Pilou présente le jeu en une phrase en saluant de l'aile (par exemple « Une barre vaut dix cubes : construis et lis les nombres ! »). Le jeu est déjà visible en dessous.
 
 1. Touchez **« C'est parti ! »** pour fermer la présentation.
 2. Pour la revoir plus tard, touchez le bouton **« 🦉 Présentation »** en haut du jeu.

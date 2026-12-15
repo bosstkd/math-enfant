@@ -359,6 +359,115 @@ export const DESSINS = {
     </>
   ),
 
+  // — Objets des étals du marché —
+  carotte: () => (
+    <>
+      <path d="M36 14 Q30 4 26 6 M38 14 Q40 2 46 6 M40 16 Q50 8 54 14" fill="none" stroke="#55a630" strokeWidth="4" strokeLinecap="round" />
+      <path d="M30 16 Q44 12 48 22 L18 58 Q12 60 12 54 Z" fill="#fb8500" {...trait} />
+      <path d="M28 30 L34 32 M22 40 L28 42" {...trait} />
+    </>
+  ),
+  banane: () => (
+    <>
+      <path d="M10 18 Q12 52 50 50 Q58 48 56 42 Q30 44 22 14 Z" fill="#ffd23f" {...trait} />
+      <path d="M8 14 L14 12 L16 18 L10 20 Z" fill="#7f4f24" {...trait} />
+    </>
+  ),
+  poire: () => (
+    <>
+      <path d="M32 14 Q34 6 38 4" fill="none" {...trait} />
+      <path d="M32 14 Q22 14 24 28 Q10 38 14 50 Q20 62 32 60 Q44 62 50 50 Q54 38 40 28 Q42 14 32 14 Z" fill="#a7c957" {...trait} />
+      <ellipse cx="24" cy="44" rx="3" ry="6" fill="#d8f3a0" />
+    </>
+  ),
+  salade: () => (
+    <>
+      <circle cx="32" cy="36" r="24" fill="#80b918" {...trait} />
+      <circle cx="32" cy="38" r="15" fill="#aacc00" {...trait} />
+      <path d="M32 24 Q26 34 32 50 M32 34 L24 30 M32 40 L40 34" fill="none" {...trait} />
+    </>
+  ),
+  ananas: () => (
+    <>
+      <path d="M32 22 L24 4 L32 12 L32 2 L36 12 L44 4 Z" fill="#55a630" {...trait} />
+      <ellipse cx="32" cy="42" rx="16" ry="20" fill="#f4a100" {...trait} />
+      <path d="M20 32 L44 54 M44 32 L20 54 M18 42 L32 28 M46 42 L32 28" fill="none" stroke="#9c6644" strokeWidth="2" />
+    </>
+  ),
+  pasteque: () => (
+    <>
+      <path d="M4 22 Q32 66 60 22 Z" fill="#55a630" {...trait} />
+      <path d="M10 24 Q32 56 54 24 Z" fill="#ef476f" />
+      {[20, 28, 36, 44].map((x) => (
+        <ellipse key={x} cx={x} cy={x % 8 === 0 ? 32 : 36} rx="1.8" ry="3" fill={CONTOUR} />
+      ))}
+    </>
+  ),
+  citrouille: () => (
+    <>
+      <path d="M32 18 Q32 8 38 6" fill="none" stroke="#55a630" strokeWidth="4" strokeLinecap="round" />
+      <ellipse cx="20" cy="38" rx="14" ry="20" fill="#f77f00" {...trait} />
+      <ellipse cx="44" cy="38" rx="14" ry="20" fill="#f77f00" {...trait} />
+      <ellipse cx="32" cy="38" rx="12" ry="21" fill="#fb8500" {...trait} />
+    </>
+  ),
+  croissant: () => (
+    <>
+      <path d="M6 44 Q8 18 32 16 Q56 18 58 44 Q50 38 44 42 Q38 30 32 32 Q26 30 20 42 Q14 38 6 44 Z" fill="#e9a03b" {...trait} />
+      <path d="M20 42 Q24 28 32 26 Q40 28 44 42" fill="none" {...trait} />
+    </>
+  ),
+  baguette: () => (
+    <>
+      <rect x="4" y="26" width="56" height="14" rx="7" fill="#e9a03b" {...trait} transform="rotate(-30 32 33)" />
+      <path d="M18 40 L22 34 M28 34 L32 28 M38 28 L42 22" fill="none" {...trait} />
+    </>
+  ),
+  brioche: () => (
+    <>
+      <ellipse cx="32" cy="46" rx="24" ry="12" fill="#e9a03b" {...trait} />
+      <circle cx="32" cy="30" r="12" fill="#f4a261" {...trait} />
+      <circle cx="32" cy="16" r="6" fill="#f4a261" {...trait} />
+    </>
+  ),
+  pain: () => (
+    <>
+      <ellipse cx="32" cy="38" rx="26" ry="18" fill="#c97c2a" {...trait} />
+      <path d="M18 30 Q24 36 22 44 M30 26 Q36 34 34 44 M42 28 Q48 34 46 42" fill="none" stroke="#f4d6a0" strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  tarte: () => (
+    <>
+      <ellipse cx="32" cy="38" rx="28" ry="14" fill="#e9a03b" {...trait} />
+      <ellipse cx="32" cy="35" rx="22" ry="9" fill="#e63946" {...trait} />
+      <circle cx="24" cy="34" r="3" fill="#9d0208" />
+      <circle cx="36" cy="32" r="3" fill="#9d0208" />
+      <circle cx="40" cy="38" r="3" fill="#9d0208" />
+    </>
+  ),
+  bille: () => (
+    <>
+      <circle cx="32" cy="32" r="22" fill="#4cc9f0" {...trait} />
+      <path d="M16 36 Q32 20 48 30" fill="none" stroke="#f72585" strokeWidth="5" strokeLinecap="round" />
+      <circle cx="24" cy="22" r="5" fill="#fff" />
+    </>
+  ),
+  toupie: () => (
+    <>
+      <path d="M32 4 L32 14" {...trait} />
+      <path d="M8 26 Q32 10 56 26 L32 60 Z" fill="#ef476f" {...trait} />
+      <path d="M8 26 Q32 40 56 26" fill="#ffd166" {...trait} />
+    </>
+  ),
+  voiture: () => (
+    <>
+      <path d="M6 42 L10 30 L22 28 L28 18 L44 18 L52 30 L58 32 L58 42 Z" fill="#06d6a0" {...trait} />
+      <path d="M30 22 L42 22 L46 30 L26 30 Z" fill="#a0e7ff" {...trait} />
+      <circle cx="18" cy="44" r="7" fill={CONTOUR} />
+      <circle cx="46" cy="44" r="7" fill={CONTOUR} />
+    </>
+  ),
+
   // — Objets à compter des corrections —
   biscuit: () => (
     <>
@@ -407,6 +516,17 @@ export const DESSINS = {
   ),
   'fleche-retour': () => (
     <path d="M30 10 L8 32 L30 54 L30 42 L56 42 L56 22 L30 22 Z" fill="#118ab2" {...trait} />
+  ),
+  etal: () => (
+    <>
+      <path d="M6 24 L12 8 L52 8 L58 24 Z" fill="#06d6a0" {...trait} />
+      <path d="M22 8 L20 24 M32 8 L32 24 M42 8 L44 24" fill="none" {...trait} />
+      <path d="M12 24 L12 58 M52 24 L52 58" {...trait} />
+      <rect x="6" y="40" width="52" height="10" fill="#9c6644" {...trait} />
+      <circle cx="20" cy="36" r="5" fill="#e63946" {...trait} />
+      <circle cx="32" cy="36" r="5" fill="#ffd23f" {...trait} />
+      <circle cx="44" cy="36" r="5" fill="#fb8500" {...trait} />
+    </>
   ),
   boutique: () => (
     <>

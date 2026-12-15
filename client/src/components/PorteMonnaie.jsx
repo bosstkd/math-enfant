@@ -1,4 +1,4 @@
-import { VALEURS_ARGENT, estPiece } from '../logique/boutique.js';
+import { VALEURS_ARGENT, estPiece, totalPlateau } from '../logique/boutique.js';
 
 // Une pièce (ronde) ou un billet (rectangle), en argent pour jouer ; `mini` : version réduite (parts reçues).
 export function Argent({ valeur, mini = false }) {
@@ -13,8 +13,9 @@ export function Argent({ valeur, mini = false }) {
 // Porte-monnaie réutilisable : réserve de pièces (1 €, 2 €) et de billets (5 € à 50 €), plateau.
 // Toucher la réserve pose l'argent sur le plateau ; toucher l'argent posé le retire.
 // Contrôlé : `valeurs` = montants posés (dans l'ordre), `onChange(nouvellesValeurs)`.
-// Le total n'est jamais affiché : c'est à l'enfant de le composer.
-export default function PorteMonnaie({ valeurs, onChange }) {
+// Petite boutique : le total n'est jamais affiché (c'est à l'enfant de le composer) ; le marché passe
+// `montantVisible` : le montant posé est affiché en permanence sous le plateau.
+export default function PorteMonnaie({ valeurs, onChange, montantVisible = false }) {
   const poser = (valeur) => onChange([...valeurs, valeur]);
   const retirer = (index) => onChange(valeurs.filter((_, i) => i !== index));
 
@@ -29,6 +30,11 @@ export default function PorteMonnaie({ valeurs, onChange }) {
           </li>
         ))}
       </ul>
+      {montantVisible && (
+        <p className="porte-monnaie__montant" data-testid="montant-pose" aria-live="polite">
+          Tu donnes <strong>{totalPlateau(valeurs)} €</strong>
+        </p>
+      )}
       <div className="porte-monnaie__reserve" role="group" aria-label="Porte-monnaie">
         {VALEURS_ARGENT.map((valeur) => (
           <button key={valeur} type="button" className="bouton-argent" aria-label={`Poser ${valeur} €`} onClick={() => poser(valeur)}>

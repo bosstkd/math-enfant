@@ -147,6 +147,33 @@ for (const { nom, viewport } of ECRANS) {
       });
     }
 
+    test('le marché : étals, panier, montant posé, correction des prix et fin de série', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ addition: 3 })));
+      await injecterPartie(page, clePartie('marche', 'fruits'), partieDernierCalcul('marche', 'fruits', 3));
+      await page.goto('./operation/addition/marche');
+      await expect(page.getByRole('region', { name: 'Étals' })).toBeVisible();
+      await verifierMiseEnPage(page, 'marché (étals)');
+      await page.getByTestId('etal-fruits').click();
+      await expect(page.getByTestId('argent-pour-jouer')).toBeVisible();
+      await expect(page.getByTestId('prix')).toHaveCount(3);
+      await verifierMiseEnPage(page, 'marché (panier niv. 3)');
+
+      const total = await montantBoutique(page);
+      await page.getByRole('button', { name: 'Poser 1 €' }).click();
+      await composerMontant(page, total);
+      await expect(page.getByTestId('montant-pose')).toHaveText(`Tu donnes ${total + 1} €`);
+      await verifierMiseEnPage(page, 'marché (plateau rempli)');
+      await page.getByRole('button', { name: 'Valider' }).click();
+      await expect(page.getByTestId('addition-prix')).toBeVisible();
+      await verifierMiseEnPage(page, 'marché (indice)');
+      await page.getByRole('button', { name: 'Solution' }).click();
+      await expect(page.getByTestId('addition-prix')).toHaveAttribute('aria-label', new RegExp(`= ${total} €$`));
+      await verifierMiseEnPage(page, 'marché (solution)');
+      await page.getByRole('button', { name: 'Suivant' }).click();
+      await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+      await verifierMiseEnPage(page, 'marché (fin de série)');
+    });
+
     test('petite boutique multiplication niveau 3 : panier de 6 à 9 articles lisible', async ({ page }) => {
       await page.addInitScript(() => {
         localStorage.setItem('maths-en-jouant.niveaux', JSON.stringify({ multiplication: 3 }));

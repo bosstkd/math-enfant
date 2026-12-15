@@ -5,6 +5,7 @@ import { trouverOperation } from '../data/operations.js';
 import Etoiles from '../components/Etoiles.jsx';
 import useNiveauOperation from '../hooks/useNiveauOperation.js';
 import { proposeBoutique } from '../logique/boutique.js';
+import { proposeMarche } from '../logique/marche.js';
 import { operationsActivesLocales } from '../services/reglages.js';
 import Dessin from '../components/Dessin.jsx';
 
@@ -44,6 +45,14 @@ function Espace({ operation }) {
             <Dessin nom="boutique" />
           </span>
           Petite boutique
+        </button>
+      )}
+      {proposeMarche(operation.id) && (
+        <button type="button" className="carte-jeu" onClick={() => naviguer(`/operation/${operation.id}/marche`)}>
+          <span className="carte-jeu__icone" aria-hidden="true">
+            <Dessin nom="etal" />
+          </span>
+          Le marché
         </button>
       )}
       <Exercice operation={operation} niveau={niveau} onFinSerie={finSerie} memoriser={`calcul-${operation.id}`} />

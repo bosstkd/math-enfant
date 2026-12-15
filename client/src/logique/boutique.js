@@ -62,20 +62,36 @@ function tirer(liste, nombre, al) {
 
 // Addition : 2 ou 3 articles dans le panier (niveau 1 : 2 ou 3 ; niveau 2 : 2 ; niveau 3 : 3).
 // Niveau 1 : total ≤ 20 € ; niveaux 2 et 3 : total entre 21 et 100 €.
-const NOMBRE_ARTICLES = { 1: [2, 3], 2: [2], 3: [3] };
-const TOTAL_MIN = { 1: 2, 2: 21, 3: 21 };
+// Règles de montant communes à la petite boutique et au marché (logique/marche.js).
+export const NOMBRE_ARTICLES = { 1: [2, 3], 2: [2], 3: [3] };
+export const TOTAL_MIN = { 1: 2, 2: 21, 3: 21 };
 
-function panierAddition(niveau, al) {
-  const max = PLAFONDS[niveau];
-  const nombre = choisir(NOMBRE_ARTICLES[niveau], al);
-  const possibles = ARTICLES.filter((a) => a.prix <= max);
+// Panier d'addition tiré dans `catalogue` (défaut : articles de la boutique) : 2 ou 3 articles distincts,
+// total entre TOTAL_MIN et le plafond du niveau.
+export function panierAddition(niveau, al = Math.random, catalogue = ARTICLES) {
+  const n = niveauValide(niveau);
+  const max = PLAFONDS[n];
+  const nombre = choisir(NOMBRE_ARTICLES[n], al);
+  const possibles = catalogue.filter((a) => a.prix <= max);
   for (let essai = 0; essai < 50; essai += 1) {
     const panier = tirer(possibles, nombre, al);
     const total = somme(panier.map((a) => a.prix));
-    if (total <= max && total >= TOTAL_MIN[niveau]) return panier;
+    if (total <= max && total >= TOTAL_MIN[n]) return panier;
   }
-  // Repli toujours valable : les articles les moins chers (1 + 2 + 3 = 6 €).
-  return [...possibles].sort((x, y) => x.prix - y.prix).slice(0, nombre);
+  // Repli : le panier valable le plus proche (recherche exhaustive), sinon les articles les moins chers.
+  return panierValablePremier(possibles, nombre, TOTAL_MIN[n], max) ?? [...possibles].sort((x, y) => x.prix - y.prix).slice(0, nombre);
+}
+
+function panierValablePremier(liste, nombre, min, max, depart = 0, pris = []) {
+  if (pris.length === nombre) {
+    const total = somme(pris.map((a) => a.prix));
+    return total >= min && total <= max ? pris : null;
+  }
+  for (let i = depart; i < liste.length; i += 1) {
+    const trouve = panierValablePremier(liste, nombre, min, max, i + 1, [...pris, liste[i]]);
+    if (trouve) return trouve;
+  }
+  return null;
 }
 
 function enonceAddition(niveau, al) {

@@ -50,6 +50,37 @@ export function Illustration({ explication, libelle = explication.solution, grou
   );
 }
 
+// Marché (`exercice.contexte === 'marche'`) : l'addition des prix posée avec les objets du panier
+// (« ? » pendant l'indice, le total avec la solution).
+export function AdditionPanier({ articles, total = null }) {
+  const resultat = total === null ? '?' : `${total} €`;
+  const prix = articles.map((a) => `${a.prix} €`);
+  const libelle = `${prix.join(' + ')} = ${resultat}`;
+  return (
+    <div className="addition-prix" role="img" aria-label={libelle} data-testid="addition-prix">
+      {articles.map((article, i) => (
+        <span key={i} className="addition-prix__terme">
+          {i > 0 && (
+            <span className="addition-prix__signe" aria-hidden="true">
+              +
+            </span>
+          )}
+          <span className="addition-prix__objet" aria-hidden="true">
+            <Dessin nom={article.dessin} />
+            <span className="addition-prix__prix">{article.prix} €</span>
+          </span>
+        </span>
+      ))}
+      <span className="addition-prix__signe" aria-hidden="true">
+        =
+      </span>
+      <span className="addition-prix__total" aria-hidden="true">
+        {resultat}
+      </span>
+    </div>
+  );
+}
+
 // Retour après une réponse : message de Pilou. Si la réponse est à revoir, d'abord un indice
 // (illustration + phrase, sans le résultat) avec « Réessayer » ou « Solution » ; la solution
 // n'apparaît qu'à la demande, suivie de « Suivant ». Aucun score affiché.
@@ -71,6 +102,9 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
       {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
       {!correcte && (
         <>
+          {exercice.contexte === 'marche' && (
+            <AdditionPanier articles={exercice.articles} total={indice ? null : exercice.resultat} />
+          )}
           {explication.retenue && (
             <CorrectionRetenue
               key={indice ? 'indice' : 'solution'}
