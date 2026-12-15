@@ -9,7 +9,12 @@ import { join, relative } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import Dessin from '../src/components/Dessin.jsx';
+import BandeauArgent from '../src/components/BandeauArgent.jsx';
+import BarreDix from '../src/components/BarreDix.jsx';
+import CubeUnite from '../src/components/CubeUnite.jsx';
+import Dessin, { NOMS_DESSINS } from '../src/components/Dessin.jsx';
+import Mascotte, { EXPRESSIONS_PILOU } from '../src/components/Mascotte.jsx';
+import { AUTOCOLLANTS } from '../src/data/autocollants.js';
 import { JEU_DIZAINES, NOTIONS, OPERATIONS } from '../src/data/operations.js';
 import { ICONES_MODES } from '../src/logique/dizaines.js';
 
@@ -96,6 +101,11 @@ const COUPLES = [
   ]),
 ];
 
+// Fichiers d'illustration : seuls autorisés à écrire des couleurs en dur ; chacun est rendu et son contraste contrôlé
+// (« Contraste des illustrations SVG »).
+const ILLUSTRATIONS = ['components/Dessin.jsx', 'components/Mascotte.jsx', 'components/BarreDix.jsx', 'components/CubeUnite.jsx',
+  'components/BandeauArgent.jsx', 'data/autocollants.js'];
+
 // Icônes des boutons de l'espace enfant (dessins SVG) et fond du bouton qui les porte.
 const ICONES_BOUTONS = [
   ['maison', 'surface'], // Accueil
@@ -159,9 +169,7 @@ describe('Thème : un seul endroit pour la palette, la police et les tailles', (
   });
 
   it('composants de l’espace enfant : aucune couleur en dur hors dessins d’illustration', () => {
-    // Dessins SVG (illustrations avec contour sombre) : leurs propres couleurs, comme les autocollants.
-    const ILLUSTRATIONS = ['components/Dessin.jsx', 'components/Mascotte.jsx', 'components/BarreDix.jsx', 'components/CubeUnite.jsx',
-      'components/BandeauArgent.jsx', 'data/autocollants.js'];
+    // Dessins SVG (illustrations avec contour sombre) : leurs propres couleurs, contrôlées plus bas.
     const fichiers = [];
     const parcourir = (d) => {
       for (const f of readdirSync(d)) {
@@ -203,11 +211,71 @@ describe('Contrastes de la palette', () => {
   });
 });
 
+// Illustrations SVG (couleurs propres, hors thème) : chaque dessin doit garder au moins une couleur (contour ou
+// remplissage) ≥ 3:1 (WCAG 1.4.11, objets graphiques) sur chaque fond clair de l'espace enfant où il peut être posé,
+// et chaque autocollant sur sa propre pastille. Fichiers d'illustration : ceux exemptés plus haut (même liste).
+const FONDS_ILLUSTRATIONS = ['surface', 'surface-douce', 'creme', 'rose-pale', 'beige', 'silhouette'];
+const couleursSvg = (svg) => [...svg.matchAll(/(?:fill|stroke)="(#[0-9a-f]{3,6})"/gi)].map((m) => m[1]);
+const meilleurContraste = (svg, fond) => Math.max(0, ...couleursSvg(svg).map((c) => contraste(c, fond)));
+const rendu = (composant, props = {}) => renderToStaticMarkup(createElement(composant, props));
+const ILLUSTRATIONS_SVG = [
+  ...NOMS_DESSINS.map((nom) => [`dessin ${nom}`, rendu(Dessin, { nom })]),
+  ...EXPRESSIONS_PILOU.map((expression) => [`mascotte ${expression}`, rendu(Mascotte, { expression })]),
+  ['barre de dix', rendu(BarreDix)],
+  ['cube unité', rendu(CubeUnite)],
+  ['pièce pour jouer', rendu(BandeauArgent)],
+];
+
+describe('Contraste des illustrations SVG', () => {
+  it('chaque fichier d’illustration est contrôlé', () => {
+    const controles = ['components/Dessin.jsx', 'components/Mascotte.jsx', 'components/BarreDix.jsx', 'components/CubeUnite.jsx',
+      'components/BandeauArgent.jsx', 'data/autocollants.js'];
+    expect([...ILLUSTRATIONS].sort()).toEqual([...controles].sort());
+  });
+
+  it('chaque illustration porte au moins une couleur', () => {
+    for (const [nom, svg] of ILLUSTRATIONS_SVG) expect(couleursSvg(svg).length, nom).toBeGreaterThan(0);
+  });
+
+  it.each(FONDS_ILLUSTRATIONS)('sur %s : chaque illustration garde un contour ≥ 3:1', (fond) => {
+    const insuffisantes = ILLUSTRATIONS_SVG
+      .map(([nom, svg]) => [nom, Number(meilleurContraste(svg, couleur(fond)).toFixed(2))])
+      .filter(([, valeur]) => valeur < GROS);
+    expect(insuffisantes).toEqual([]);
+  });
+
+  it('chaque autocollant : dessin ≥ 3:1 sur sa pastille (couleur #rrggbb)', () => {
+    const insuffisants = AUTOCOLLANTS.filter((a) => {
+      expect(a.couleur).toMatch(/^#[0-9a-f]{6}$/);
+      return meilleurContraste(rendu(Dessin, { nom: a.dessin }), a.couleur) < GROS;
+    }).map((a) => a.id);
+    expect(insuffisants).toEqual([]);
+  });
+
+  it('le contrôle détecte un dessin trop pâle', () => {
+    const pale = '<svg><rect fill="#fff3c4" stroke="#ffe5ec"/></svg>';
+    expect(meilleurContraste(pale, couleur('surface'))).toBeLessThan(GROS);
+  });
+});
+
 describe('Police très lisible, fournie avec l’application', () => {
   const faces = [...theme.matchAll(/@font-face\s*\{([^}]*)\}/g)].map((m) => m[1]);
 
+  const JEUX = ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext', 'vietnamese'];
+  const graisse = (face) => /font-weight:\s*(\d+)/.exec(face)[1];
+  // unicode-range « U+0000-00FF, U+0131 » → [[0, 255], [305, 305]].
+  const plages = (face) => {
+    const valeur = /unicode-range:\s*([^;]+);/.exec(face)?.[1] ?? '';
+    return valeur.split(',').map((p) => p.trim()).filter(Boolean).map((p) => {
+      const [debut, fin = debut] = p.replace(/^U\+/i, '').split('-');
+      return [Number.parseInt(debut, 16), Number.parseInt(fin, 16)];
+    });
+  };
+  const couvert = (code, poids) => faces.filter((f) => graisse(f) === poids)
+    .some((f) => plages(f).some(([debut, fin]) => code >= debut && code <= fin));
+
   it('Andika normale et grasse, fichiers locaux présents (licence OFL jointe)', () => {
-    expect(faces.map((f) => /font-weight:\s*(\d+)/.exec(f)[1]).sort()).toEqual(['400', '700']);
+    expect([...new Set(faces.map(graisse))].sort()).toEqual(['400', '700']);
     for (const face of faces) {
       expect(face).toMatch(/font-family:\s*'Andika'/);
       const urls = [...face.matchAll(/url\('([^']+)'\)/g)].map((m) => m[1]);
@@ -218,6 +286,50 @@ describe('Police très lisible, fournie avec l’application', () => {
       }
     }
     expect(existsSync(join(src, 'assets', 'polices', 'LICENCE-OFL.txt'))).toBe(true);
+  });
+
+  it('tous les jeux de caractères d’Andika, chacun limité par son unicode-range (latin déclaré en dernier)', () => {
+    for (const poids of ['400', '700']) {
+      const jeux = faces.filter((f) => graisse(f) === poids).map((f) => /andika-([a-z-]+)-\d+-normal\.woff2/.exec(f)[1]);
+      expect([...jeux].sort()).toEqual([...JEUX].sort());
+      expect(jeux.at(-1)).toBe('latin');
+    }
+    for (const face of faces) expect(plages(face).length, face).toBeGreaterThan(0);
+  });
+
+  it.each(['400', '700'])('graisse %s : français, latin étendu, cyrillique et vietnamien couverts', (poids) => {
+    const exemples = 'Az09 àâäçéèêëîïôöùûüÿœæÀÂÇÉÈÊËÎÏÔŒÆ«»’€ ąćęłńśźżőűşğıčřšžåøñ ПриветЁё ẠảỹĐđ';
+    for (const caractere of exemples) {
+      expect(couvert(caractere.codePointAt(0), poids), `${caractere} U+${caractere.codePointAt(0).toString(16)}`).toBe(true);
+    }
+  });
+
+  it('chaque caractère écrit dans client/src (hors commentaires) est couvert par Andika, aucune police de secours', () => {
+    const fichiers = [];
+    const parcourir = (d) => {
+      for (const f of readdirSync(d)) {
+        const p = join(d, f);
+        if (statSync(p).isDirectory()) parcourir(p);
+        else if (/\.jsx?$/.test(f)) fichiers.push(p);
+      }
+    };
+    parcourir(src);
+    const manquants = new Set();
+    for (const f of [...fichiers, join(racine, 'index.html')]) {
+      const code = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1')
+        .replace(/<!--[\s\S]*?-->/g, '');
+      for (const caractere of new Set(code)) {
+        const point = caractere.codePointAt(0);
+        if (point < 0x7f) continue; // ASCII : premier intervalle du jeu latin (testé ci-dessus)
+        for (const poids of ['400', '700']) if (!couvert(point, poids)) manquants.add(`${relative(racine, f)} : ${caractere}`);
+      }
+    }
+    expect([...manquants]).toEqual([]);
+  });
+
+  it('le contrôle de couverture détecte un caractère hors des jeux fournis', () => {
+    expect(couvert('😀'.codePointAt(0), '400')).toBe(false);
+    expect(couvert('中'.codePointAt(0), '700')).toBe(false);
   });
 
   it('aucune adresse extérieure dans les feuilles de style ni dans la page', () => {

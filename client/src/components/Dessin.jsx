@@ -608,8 +608,8 @@ export const DESSINS = {
   ciseaux: () => (
     <>
       <path d="M22 44 L52 8 M42 44 L12 8" fill="none" stroke="#8d99ae" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="18" cy="50" r="8" fill="#fff" stroke="#ef476f" strokeWidth="4" />
-      <circle cx="46" cy="50" r="8" fill="#fff" stroke="#ef476f" strokeWidth="4" />
+      <circle cx="18" cy="50" r="8" fill="#fff" stroke="#d81b4f" strokeWidth="4" />
+      <circle cx="46" cy="50" r="8" fill="#fff" stroke="#d81b4f" strokeWidth="4" />
     </>
   ),
   coche: () => (

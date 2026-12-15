@@ -217,6 +217,27 @@ describe('Registre de la dette technique', () => {
     expect(readFileSync(join(racine, 'docs/preuves/mongodb-44-wsl2.md'), 'utf8')).toMatch(/EN ATTENTE/);
   });
 
+  // Story #241 : deux dettes fermées (contraste des illustrations, police) ; la preuve CI preuve-mongodb-44 réduite
+  // (annotations) ; les trois dettes qui exigent le poste WSL2 ou de vrais appareils restent ouvertes, reportées.
+  it('story #241 : deux dettes fermées, trois reportées sans preuve inventée, job preuve-mongodb-44 réduit', () => {
+    const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
+    const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #241'), registre.indexOf('## Dettes fermées par la story #243'));
+    for (const titre of ['Contraste des illustrations SVG non contrôlé', 'Police latine seulement']) {
+      expect(fermees, titre).toContain(`**${titre}**`);
+      expect(registre, titre).not.toContain(`| Ouverte | ${titre}`);
+    }
+    for (const titre of [
+      'Démarrage avec contrôles préalables non constaté sur le poste WSL2',
+      'Commandes du README « Lancer l\'application » non constatées avec le vrai Docker',
+      'Recette des sons sur téléphone et tablette non faite',
+    ]) {
+      expect(registre.split(`## ${titre}`)[1].split('\n## ')[0], titre).toContain('**Reportée (story #241)**');
+    }
+    expect(registre.split('## Job CI preuve-mongodb-44 rouge sur le runner')[1].split('\n## ')[0]).toContain('**Réduit (story #241)**');
+    expect(readFileSync(join(racine, 'docs/preuves/demarrer-app/README.md'), 'utf8')).toMatch(/^Statut : EN ATTENTE$/m);
+    expect(readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8')).toMatch(/^Statut : EN ATTENTE$/m);
+  });
+
   // Story #226 : sonde du volume et SC2015 fermées ; la preuve du démarrage WSL2 reste EN ATTENTE (poste du décideur),
   // avec sa condition de fermeture (#218 validée par la preuve de mise en service, story #223).
   it('story #226 : deux dettes fermées, preuve du démarrage WSL2 toujours en attente', () => {
