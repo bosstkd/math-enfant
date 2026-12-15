@@ -136,6 +136,15 @@ cd client && npm ci && npm run dev    # Interface sur http://localhost:5173
 
 Le serveur de développement du client relaie `/api` vers `http://localhost:3000` (ou le port indiqué par `PORT`).
 
+### Sons de l'espace enfant
+
+Les 7 sons (`client/src/assets/sons/*.wav`) sont versionnés et intégrés à l'interface au build : aucune configuration ni variable d'environnement, aucun service externe. Ils sont fabriqués par synthèse ; pour en modifier un, changer sa recette dans `scripts/generer-sons.mjs`, puis :
+
+```bash
+node scripts/generer-sons.mjs
+(cd client && npm test)
+```
+
 ## Tests
 
 ```bash

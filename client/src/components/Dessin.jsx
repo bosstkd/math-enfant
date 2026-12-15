@@ -592,6 +592,17 @@ export const DESSINS = {
       <path d="M18 33 L28 43 L46 21" fill="none" stroke="#fff" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
     </>
   ),
+  caisse: () => (
+    <>
+      <rect x="14" y="8" width="36" height="16" rx="3" fill="#e9f5db" {...trait} />
+      <path d="M22 16 L42 16" fill="none" stroke="#2a9d8f" strokeWidth="4" strokeLinecap="round" />
+      <path d="M10 28 L54 28 L58 50 L6 50 Z" fill="#ffd166" {...trait} />
+      <rect x="4" y="50" width="56" height="10" rx="2" fill="#f4a261" {...trait} />
+      <circle cx="22" cy="38" r="3" fill={CONTOUR} />
+      <circle cx="32" cy="38" r="3" fill={CONTOUR} />
+      <circle cx="42" cy="38" r="3" fill={CONTOUR} />
+    </>
+  ),
   boucle: () => (
     <>
       <rect x="6" y="6" width="52" height="52" rx="12" fill="#118ab2" {...trait} />

@@ -10,12 +10,15 @@ import Panier from './pages/Panier.jsx';
 import ModeParent from './pages/ModeParent.jsx';
 import Progression from './pages/Progression.jsx';
 import { demarrerRenvoiAutomatique, relancerEnvois } from './services/renvoi.js';
+import { demarrerSons } from './services/sons.js';
 
 export default function App() {
   const { pathname } = useLocation();
 
   // Envois en attente relancés au retour du réseau / de l'application, et à chaque écran.
   useEffect(() => demarrerRenvoiAutomatique(), []);
+  // Sons de l'espace enfant : débloqués au premier toucher, « clic » des boutons (services/sons.js).
+  useEffect(() => demarrerSons(), []);
   useEffect(() => {
     relancerEnvois();
   }, [pathname]);

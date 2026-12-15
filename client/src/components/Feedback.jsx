@@ -7,6 +7,7 @@ import { CorrectionPanier } from './Panier.jsx';
 import { Argent } from './PorteMonnaie.jsx';
 import { choisirMessage, expliquer } from '../logique/feedback.js';
 import { exempleMonnaie } from '../logique/marche.js';
+import { estPaiement, messagePaiement } from '../logique/sons.js';
 
 // Un élément dessiné : un objet seul, ou un paquet (objet + nombre, ex. une dizaine).
 function Morceau({ objet, valeur, enleve }) {
@@ -136,6 +137,8 @@ export function MonnaieRendue({ exercice, solution = false }) {
 // Addition / soustraction avec retenue (`explication.retenue`) : <CorrectionRetenue> (barres et cubes animés,
 // bouton « Revoir ») remplace les objets à compter, pendant l'indice comme avec la solution ; la scène est
 // remontée (`key`) à l'affichage de la solution, donc l'animation repart d'elle-même depuis le début.
+// Paiement juste (porte-monnaie, `estPaiement`) : confirmation « Payé ! » / « Monnaie rendue ! » avec le tiroir-caisse,
+// équivalent visuel du son de caisse.
 // Le panier (`explication.panier`) : <CorrectionPanier> (sachets remplis / partage fait + calcul écrit).
 export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
@@ -146,6 +149,11 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
   return (
     <section className={`feedback feedback--${correcte ? 'bravo' : 'aide'}`} aria-label="Correction">
       <Mascotte message={message} humeur={correcte ? 'joie' : 'encourage'} />
+      {correcte && estPaiement(exercice) && (
+        <p className="feedback__paiement" data-testid="paiement-valide" role="status">
+          <Dessin nom="caisse" /> {messagePaiement(exercice)}
+        </p>
+      )}
       {explication.assemblage && !indice && <Assemblage {...explication.assemblage} libelle={explication.solution} />}
       {!correcte && (
         <>

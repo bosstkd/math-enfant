@@ -1,4 +1,5 @@
 import { VALEURS_ARGENT, estPiece, totalPlateau } from '../logique/boutique.js';
+import { jouerSon } from '../services/sons.js';
 
 // Une pièce (ronde) ou un billet (rectangle), en argent pour jouer ; `mini` : version réduite (parts reçues).
 export function Argent({ valeur, mini = false }) {
@@ -17,7 +18,11 @@ export function Argent({ valeur, mini = false }) {
 // `montantVisible` : le montant posé est affiché en permanence sous le plateau.
 // `verbe` : début de la phrase du montant (« Tu donnes » pour payer, « Tu rends » pour la monnaie).
 export default function PorteMonnaie({ valeurs, onChange, montantVisible = false, verbe = 'Tu donnes' }) {
-  const poser = (valeur) => onChange([...valeurs, valeur]);
+  // Pièce qui tombe : son + argent qui tombe sur le plateau (animation CSS `argent-tomber`).
+  const poser = (valeur) => {
+    jouerSon('piece');
+    onChange([...valeurs, valeur]);
+  };
   const retirer = (index) => onChange(valeurs.filter((_, i) => i !== index));
 
   return (

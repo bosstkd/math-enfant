@@ -18,7 +18,7 @@ export default function ModeParent() {
   const [deverrouille, setDeverrouille] = useState(false);
 
   return (
-    <main className="page mode-parent">
+    <main className="page mode-parent" data-sans-son="">
       <button type="button" className="bouton-retour" onClick={() => naviguer('/')}>
         <Dessin nom="maison" /> Accueil
       </button>

@@ -1,0 +1,96 @@
+// Effets sonores (story #231) dans de vrais moteurs (Chromium ≈ Chrome Android, WebKit ≈ Safari iOS, Firefox) :
+// aucun contexte audio ni son avant le premier toucher, sons joués ensuite, aucune erreur en console,
+// fichiers servis sous le préfixe (aucune adresse externe).
+// Web Audio est observé par un script injecté : chaque son lu est reconnu à sa durée (toutes différentes).
+import { expect, test } from '@playwright/test';
+import { resultatAffiche, simulerApi } from './outils.js';
+
+test.use({ viewport: { width: 360, height: 640 } });
+
+// Durées des 7 sons (scripts/generer-sons.mjs).
+const DUREES = { bravo: 0.75, encourage: 0.5, clic: 0.06, piece: 0.45, caisse: 0.9, fanfare: 1.3, mascotte: 0.7 };
+const nomDuree = (d) => Object.keys(DUREES).find((n) => Math.abs(DUREES[n] - d) < 0.02) ?? (d < 0.01 ? 'vide' : `?${d}`);
+
+function espionAudio() {
+  window.__sons = { contextes: 0, lectures: [], decodes: 0 };
+  const Classe = window.AudioContext ?? window.webkitAudioContext;
+  if (!Classe) return;
+  const start = AudioBufferSourceNode.prototype.start;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    window.__sons.lectures.push(this.buffer ? this.buffer.duration : -1);
+    return start.apply(this, args);
+  };
+  class Espion extends Classe {
+    constructor(...args) {
+      super(...args);
+      window.__sons.contextes += 1;
+      const decoder = this.decodeAudioData.bind(this);
+      this.decodeAudioData = (brut, ok, ko) =>
+        decoder(
+          brut,
+          (t) => {
+            window.__sons.decodes += 1;
+            ok?.(t);
+          },
+          ko,
+        );
+    }
+  }
+  window.AudioContext = Espion;
+  if (window.webkitAudioContext) window.webkitAudioContext = Espion;
+}
+
+test('aucun son avant le premier toucher, puis sons de la correction, sans erreur en console', async ({ page }, testInfo) => {
+  const erreurs = [];
+  page.on('pageerror', (e) => erreurs.push(e.message));
+  page.on('console', (m) => {
+    // API simulée hors ligne : ses requêtes refusées sont attendues.
+    if (m.type() === 'error' && !/\/api\//.test(m.location().url)) erreurs.push(m.text());
+  });
+  const fichiers = [];
+  page.on('request', (r) => {
+    if (/\.wav(\?|$)|^data:audio/.test(r.url())) fichiers.push(r.url());
+  });
+  await simulerApi(page);
+  await page.addInitScript(espionAudio);
+  await page.goto('./');
+  await expect(page.getByRole('button', { name: /Addition/ })).toBeVisible();
+
+  const avant = await page.evaluate(() => window.__sons);
+  expect(avant.contextes).toBe(0); // rien n'est créé avant le premier toucher
+  expect(avant.lectures).toEqual([]);
+
+  await page.getByRole('button', { name: /Addition/ }).click();
+  await expect.poll(() => page.evaluate(() => window.__sons.contextes)).toBe(1);
+  // Les 7 sons sont décodés après ce premier toucher. Seul le WebKit local contourné (sans GStreamer) ne décode
+  // jamais : la lecture n'y est pas vérifiable (annotation), le reste du test s'applique.
+  let decodes = true;
+  try {
+    await expect.poll(() => page.evaluate(() => window.__sons.decodes)).toBe(7);
+  } catch (e) {
+    if (testInfo.project.name !== 'webkit') throw e;
+    decodes = false;
+    testInfo.annotations.push({ type: 'limite', description: 'décodage audio indisponible dans ce WebKit : lecture non vérifiée' });
+  }
+
+  // Bonne réponse : son joyeux (dès que les sons sont décodés).
+  await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Correction' })).toBeVisible();
+  const lectures = async () => (await page.evaluate(() => window.__sons.lectures)).map(nomDuree);
+  const joueApres = await lectures();
+  expect(joueApres[0]).toBe('vide'); // tampon de déverrouillage (Safari iOS)
+  await page.getByRole('button', { name: 'Suivant' }).click();
+  const enonce = await resultatAffiche(page);
+  await page.getByRole('button', { name: String(enonce), exact: true }).click();
+  if (decodes) await expect.poll(lectures).toContain('bravo');
+  expect((await lectures()).every((n) => n in DUREES || n === 'vide')).toBe(true);
+
+  // Pilou touché : son de la mascotte et salut animé.
+  await page.getByRole('img', { name: 'Pilou, la mascotte hibou' }).click();
+  await expect(page.getByTestId('mascotte')).toHaveClass(/mascotte--coucou/);
+  if (decodes) await expect.poll(lectures).toContain('mascotte');
+
+  // Fichiers servis par l'application elle-même, sous le préfixe.
+  for (const url of fichiers) expect(url).toMatch(/^data:audio\/wav|\/test\/les-maths-en-jouant\/assets\/\w+-[\w-]+\.wav$/);
+  expect(erreurs).toEqual([]);
+});

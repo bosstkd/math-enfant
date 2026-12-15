@@ -146,7 +146,7 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #225 : trois dettes fermées (retirées du tableau), deux restent ouvertes avec leur garde-fou / réduction.
-  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223 et le job preuve-mongodb-44 restent ouverts', () => {
+  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223, la recette des sons (#231) et le job preuve-mongodb-44 restent ouverts', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const ouvertes = registre.split('\n').filter((l) => l.startsWith('| Ouverte |')).map((l) => l.split(' | ')[1]);
     expect(ouvertes).toEqual([
@@ -158,6 +158,7 @@ describe('Registre de la dette technique', () => {
       'Compose applicatif résilient et cloisonné non constaté avec le vrai Docker',
       "Volumes d'une installation antérieure au projet fixe non repris automatiquement",
       'Mise en service réelle non constatée sur le poste WSL2',
+      'Recette des sons sur téléphone et tablette non faite',
       'Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton',
     ]);
     // Story #227 : deux dettes fermées (constat CI, exception auto-contrôlée), la preuve WSL2 réduite mais ouverte.
@@ -167,6 +168,8 @@ describe('Registre de la dette technique', () => {
     }
     expect(registre).toContain('**Réduit (story #227)**');
     expect(readFileSync(join(racine, 'docs/preuves/demarrage-wsl2-mongo44.md'), 'utf8')).toMatch(/^Statut : EN ATTENTE$/m);
+    // Story #231 : recette des sons jamais inventée, ouverte tant que la fiche n'est pas CONFORME.
+    expect(readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8')).toMatch(/^Statut : (EN ATTENTE|NON CONFORME)$/m);
     const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #225'));
     for (const titre of ['Service `mongo-compat` redondant', 'Liste tenue à la main des opérateurs des versions 5.0+ de MongoDB', 'Contrôle de santé espacé dans le cas `attente-mongo`']) {
       expect(fermees, titre).toContain(`**${titre}**`);

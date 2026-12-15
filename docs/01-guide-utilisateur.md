@@ -273,6 +273,25 @@ Touchez **« Accueil »** pour quitter l'espace parent.
 
 Si une adresse inconnue est saisie dans le navigateur, l'application revient automatiquement à la page d'accueil.
 
+## Les sons
+
+L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musique de fond :
+
+| Moment | Son | Ce que l'on voit en même temps |
+| --- | --- | --- |
+| Bonne réponse | petit air joyeux qui monte | Pilou saute de joie et félicite l'enfant |
+| Réponse à revoir | deux petites notes douces (jamais un buzzer) | Pilou encourage et montre un indice |
+| Toucher un bouton | petit « toc » | le bouton s'enfonce |
+| Poser une pièce ou un billet | tintement de pièce | l'argent tombe sur le plateau |
+| Payer juste ou rendre la bonne monnaie (boutique, marché) | tiroir-caisse | « Payé ! » ou « Monnaie rendue ! » avec une caisse dessinée |
+| Autocollant gagné | petite fanfare | l'autocollant apparaît en grand |
+| Toucher Pilou | « hou-hou » du hibou | Pilou salue de l'aile et saute |
+
+1. Les sons commencent seulement après le premier toucher de l'enfant sur l'écran : rien ne sonne à l'ouverture de l'application.
+2. Pour couper le son, baissez le volume de l'appareil ; sur iPhone et iPad, le mode silencieux coupe aussi les sons de l'application.
+3. Toutes les informations restent visibles à l'écran : un enfant qui joue sans le son ne manque rien.
+4. L'espace parent ne fait aucun son.
+
 ## Sécurité pour l'enfant
 
 - Aucune publicité, aucun achat, aucun lien vers un autre site (la petite boutique utilise de l'argent pour jouer, signalé par un bandeau).
@@ -280,5 +299,6 @@ Si une adresse inconnue est saisie dans le navigateur, l'application revient aut
 - Les réglages sont protégés par la question de contrôle de l'espace parent, et le serveur n'accepte leurs modifications que depuis le navigateur qui les a enregistrés la première fois.
 - Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois. Si le serveur reste en panne alors que le réseau est là, l'application réessaie aussi d'elle-même, de plus en plus espacé (15 s, 30 s, 1 min, 2 min, puis toutes les 5 min), sans rien afficher à l'enfant.
 - Aucun chronomètre ni classement ; les autocollants ne sont ni comptés ni partagés.
+- Les sons sont rangés dans l'application elle-même : aucun son n'est chargé depuis un autre site.
 - La progression et l'album sont rattachés à un identifiant anonyme créé par l'appareil, sans aucune information personnelle. L'appareil crée aussi une clé secrète, sans rien demander : seul cet appareil peut ensuite lire ou enregistrer la progression et les réglages. Si le stockage du navigateur est effacé, l'identifiant et la clé disparaissent ensemble et l'application repart d'un nouveau profil.
 - Une série jouée hors ligne garde la date où elle a été jouée, même si elle est envoyée plus tard ; même après de très nombreuses séries hors ligne, aucun calcul n'est perdu dans les totaux de l'espace parent.

@@ -1924,3 +1924,103 @@ body {
   overflow-wrap: anywhere;
   text-align: center;
 }
+
+/* Sons de l'espace enfant (services/sons.js) : chaque son a son équivalent visuel.
+   Pièce : l'argent posé tombe sur le plateau ; tiroir-caisse : confirmation du paiement ;
+   fanfare : l'autocollant gagné apparaît ; toucher Pilou : il salue et saute (mascotte--coucou).
+   Animations courtes, une seule fois, état de base = état final, coupées si mouvement réduit. */
+.porte-monnaie__plateau .argent {
+  animation-name: argent-tomber;
+  animation-duration: 0.4s;
+  animation-timing-function: ease-in;
+}
+
+.feedback__paiement {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: #e9f5db;
+  color: #2a6f3e;
+  font-size: 1.375rem;
+  font-weight: bold;
+  animation-name: son-apparaitre;
+  animation-duration: 0.5s;
+  animation-timing-function: ease-out;
+}
+
+.feedback__paiement .dessin {
+  font-size: 2.5rem;
+}
+
+.gain .autocollant {
+  animation-name: son-apparaitre;
+  animation-duration: 0.8s;
+  animation-timing-function: ease-out;
+}
+
+.mascotte__dessin {
+  cursor: pointer;
+}
+
+.mascotte--coucou .mascotte__aile--droite {
+  animation-name: mascotte-saluer;
+  animation-duration: 0.6s;
+  animation-iteration-count: 2;
+  animation-timing-function: ease-in-out;
+}
+
+.mascotte--coucou .mascotte__corps {
+  animation-name: mascotte-sauter;
+  animation-duration: 0.5s;
+  animation-iteration-count: 1;
+  animation-timing-function: ease-out;
+}
+
+@keyframes argent-tomber {
+  0% {
+    translate: 0 -24px;
+    opacity: 0;
+  }
+  70% {
+    translate: 0 3px;
+    opacity: 1;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes son-apparaitre {
+  0% {
+    scale: 0.4;
+    opacity: 0;
+  }
+  70% {
+    scale: 1.1;
+    opacity: 1;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .porte-monnaie__plateau .argent {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feedback__paiement {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gain .autocollant {
+    animation: none;
+  }
+}

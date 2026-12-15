@@ -19,6 +19,7 @@ L'application est pensée pour être utilisée seul par un jeune enfant : gros b
 - « Rendre la monnaie » dans l'espace Soustraction : un client achète 1 à 3 objets d'un étal et paie avec un billet ; l'enfant compose la monnaie au toucher (toute combinaison de la bonne somme est juste) ; correction avec le billet, le prix et un exemple de monnaie dessinés ; comptée dans la progression de la soustraction, autocollant en fin de partie.
 - « Le panier » dans les espaces Multiplication (remplir des sachets identiques puis dire le total) et Division (partager des objets équitablement entre 2 à 5 enfants, sans reste), au toucher, avec 10 sortes d'objets illustrés ; correction avec les sachets remplis ou le partage fait et le calcul écrit ; comptée dans la progression de l'opération, autocollant en fin de partie.
 - Pilou présente la petite boutique, le marché, la monnaie, le panier et le jeu des dizaines à leur première ouverture (bouton « Présentation » pour revoir), et réagit à chaque réponse : joie pour une bonne réponse, encouragement sinon, jamais de tristesse.
+- Des sons courts et doux (bonne réponse, réponse à revoir, toucher, pièce, tiroir-caisse, fanfare de l'autocollant, Pilou), joués seulement après le premier toucher, sans musique de fond, chacun accompagné de son équivalent visuel.
 - Après chaque réponse, un encouragement de Pilou ; si la réponse est à revoir, un indice illustré avec des objets à compter (dizaines regroupées pour les grands nombres), sans donner la réponse, et le choix de réessayer ou de voir la solution.
 - Code publiable sans exposer d'information sensible : configuration par variables d'environnement (modèle `.env.example`), aucun secret dans le dépôt (contrôle gitleaks).
 
@@ -31,6 +32,7 @@ Le fichier `README.md` à la racine du dépôt résume le projet, son lancement 
 - [Installation](02-installation.md) : prérequis, configuration, démarrage, dépôt GitHub de référence, déploiement et sauvegarde.
 - [Architecture](03-architecture.md) : composants, données, choix techniques et limites connues.
 - [API](04-api.md) : description des points d'accès du serveur.
+- [Recette des sons](preuves/sons-recette.md) : vérification manuelle des sons sur téléphone et tablette (iOS et Android) et écoute du son « à revoir » par l'équipe.
 - [Dette technique](05-dette-technique.md) : registre des dettes ouvertes (dont MongoDB 4.4 en fin de vie).
 - [Diagnostic WSL2](diagnostic-wsl2.md) : erreur d'origine du démarrage DevPilot sous WSL2, versions de Docker et correction.
 - [Preuve WSL2](preuves/wsl2-redeploiement.md) : exécution réelle de « Tester l'application » sur le poste du décideur (statut, sorties brutes).

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import Mascotte from './Mascotte.jsx';
 import { marquerPresentationVue, presentationVue } from '../services/presentations.js';
 import Dessin from './Dessin.jsx';
+import { jouerSon } from '../services/sons.js';
 
 // Présentation d'un jeu par Pilou (une phrase + geste animé « presente ») à la première ouverture,
 // fermée par « C'est parti ! ». Ensuite, le bouton « Présentation » permet de la revoir à tout moment.
@@ -12,9 +13,15 @@ export default function PresentationJeu({ jeu, message }) {
     marquerPresentationVue(jeu);
   }, [jeu]);
 
+  // Pilou revient présenter le jeu : son de la mascotte + geste animé « presente ».
+  function rouvrir() {
+    jouerSon('mascotte');
+    setOuverte(true);
+  }
+
   if (!ouverte) {
     return (
-      <button type="button" className="bouton-presentation" onClick={() => setOuverte(true)}>
+      <button type="button" className="bouton-presentation" onClick={rouvrir}>
         <Dessin nom="hibou" /> Présentation
       </button>
     );

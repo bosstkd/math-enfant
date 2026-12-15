@@ -12,6 +12,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Compose applicatif résilient et cloisonné non constaté avec le vrai Docker | Story #222 | Avant de clore #222 |
 | Ouverte | Volumes d'une installation antérieure au projet fixe non repris automatiquement | Story #222 | Avant la prochaine mise à jour d'un poste déjà installé |
 | Ouverte | Mise en service réelle non constatée sur le poste WSL2 | Story #223 | Avant de clore #223, #218 et #222 |
+| Ouverte | Recette des sons sur téléphone et tablette non faite | Story #231 | Avant de clore #231 |
 | Ouverte | Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton | Constat de la story #227 | Avant de clore #225 |
 
 ## MongoDB 4.4 en fin de vie
@@ -73,6 +74,12 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Réduit (story #227)** : le script de preuve lui-même tourne avec le vrai Docker à chaque passage de la CI : job `preuve-demarrage-wsl2` (runner Linux, client installé par `npm ci`) qui démarre en une commande, relève `docker compose ps`, `db.version()`, `/api/sante`, capture l'accueil, joue `apiReelle.e2e.js` avec `E2E_URL`, relit la progression par `mongo --eval` et redémarre une seconde fois ; fichier et capture en artefact `preuve-demarrage-wsl2`, statut publié en annotation (lisible sans jeton), lieu « runner GitHub Actions » écrit dans le fichier. Ce fichier ne remplace pas la preuve versionnée, qui reste « EN ATTENTE » (testé). Correction associée : la capture de l'accueil était lancée **avant** la préparation des navigateurs ; sur un poste sans Chromium installé, le critère « Accueil » échouait. Chromium est désormais préparé d'abord (une fois, même si `E2E_NAVIGATEURS` le cite), testé par `server/test/demarrageDev.test.js` (capture simulée qui exige Chromium préparé).
 - **Risque restant** : un comportement propre à Docker Desktop sous WSL2 et au volume réel du poste (créé avant la story #215) ne serait découvert qu'au lancement sur le poste.
 - **Fermeture** : lancer `./scripts/preuve-demarrage-wsl2.sh` (avec `--remise-a-zero` si le volume est incompatible) sur le poste WSL2 du décideur, versionner le fichier et la capture au statut CONFORME ; fermer alors #218 comme fusionnée dans #219 (#218 est par ailleurs validée par la preuve de mise en service, story #223).
+
+## Recette des sons sur téléphone et tablette non faite
+
+- **Constat (story #231)** : les sons sont vérifiés automatiquement (Vitest : aucun son avant le premier toucher, bon son par événement, aucune adresse externe ; Playwright : Web Audio espionné dans Chromium, Firefox et WebKit, aucune erreur en console). Aucun appareil iOS ou Android n'est disponible dans l'environnement de développement, et l'écoute du son « à revoir » par l'équipe n'a pas eu lieu.
+- **Risque** : comportement propre à Safari iOS (déblocage, mode silencieux) ou à Chrome Android non observé ; son jugé trop proche d'un son punitif.
+- **Fermeture** : remplir `docs/preuves/sons-recette.md` (statut CONFORME) après la recette sur un téléphone et une tablette de chaque système ; si un son est refusé, modifier sa recette dans `scripts/generer-sons.mjs`, relancer `node scripts/generer-sons.mjs` et les tests.
 
 ## Job CI preuve-mongodb-44 rouge sur le runner
 
