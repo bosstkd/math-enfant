@@ -127,12 +127,12 @@ Dans l'espace **Addition** et dans l'espace **Soustraction**, une carte « **La 
 1. Pilou dit « Touche le nombre où elle arrive ! ». L'énoncé, court et illustré, dit où est la grenouille et combien de sauts elle fait, par exemple « La grenouille est sur 7. Elle fait 5 sauts en avant. » (en arrière dans l'espace Soustraction).
 2. Sous l'énoncé, la **ligne des nombres** : la grenouille est assise sur sa graduation. Sur téléphone, la ligne défile de gauche à droite avec le doigt (au plus 21 graduations, chacune large de 64 pixels).
 3. L'enfant **touche la graduation** où il pense qu'elle arrive.
-4. **Réponse juste** : Pilou félicite et la grenouille fait chaque saut, l'un après l'autre, vers la droite (addition) ou vers la gauche (soustraction), en laissant un arc pointillé à chaque saut, jusqu'au bon nombre. « Revoir » rejoue les sauts.
-5. **Réponse à revoir** : Pilou encourage ; la grenouille attend sur son départ et un indice dit quoi faire (« Pars de 7 et fais 5 sauts vers la droite ! ») sans donner l'arrivée. « Réessayer » revient à la ligne ; « Solution » fait sauter la grenouille jusqu'au bon résultat et écrit le calcul (« 7 + 5 = 12 »).
+4. **Réponse juste** : Pilou félicite et la grenouille fait chaque saut, l'un après l'autre, vers la droite (addition) ou vers la gauche (soustraction), avec un petit son « boing » et un arc pointillé à chaque saut, jusqu'au bon nombre, coloré en vert. « Revoir » rejoue les sauts.
+5. **Réponse à revoir** : Pilou encourage ; la graduation touchée par l'enfant est colorée en violet, et la grenouille fait déjà ses sauts depuis le départ pour l'aider à compter, mais les nombres de la ligne sont effacés sauf le départ et la graduation touchée : celle où elle arrive porte « ? ». Un indice dit quoi faire (« Pars de 7 et fais 5 sauts vers la droite ! »). « Réessayer » revient à la ligne ; « Solution » refait les sauts avec tous les nombres, colore le bon résultat en vert à côté de la graduation touchée et écrit le calcul (« 7 + 5 = 12 »).
 
 Niveaux : au niveau 1, la ligne va de 0 à 10 avec des sauts de 1 (1 à 5 sauts) ; au niveau 2, de 0 à 20 (3 à 10 sauts) ; au niveau 3, la ligne va jusqu'à 100 et la grenouille fait d'abord des **bonds de 10** puis des sauts de 1 (par exemple « Elle fait 1 bond de 10 et 3 sauts en avant. ») ; la partie de ligne affichée (21 graduations) contient toujours le départ et l'arrivée.
 
-Si l'appareil demande de **réduire les animations**, la grenouille ne vole pas d'une graduation à l'autre : l'enfant touche « **Un saut** » pour la faire avancer d'un saut à la fois.
+Si l'appareil demande de **réduire les animations**, la grenouille ne vole pas d'une graduation à l'autre : l'enfant touche « **Un saut** » pour la faire avancer d'un saut à la fois (pendant l'indice comme avec la solution).
 
 Une partie compte 5 sauts à deviner ; elle compte pour le **niveau** et la ligne **Addition** ou **Soustraction** de « Mes progrès » (pas de ligne à part pour la grenouille) et donne un **autocollant** une fois terminée. Une partie quittée est reprise au même endroit. Aucun chronomètre, aucune limite d'essais, aucun classement.
 

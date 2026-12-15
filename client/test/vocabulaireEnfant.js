@@ -14,7 +14,7 @@ export const MOTS_RELUS = [
   'barres', 'bien', 'bienvenue', 'bille', 'billet', 'biscuit', 'biscuits', 'bonbon', 'bonne', 'boucle', 'boulangerie',
   'bout', 'boutique', 'boutons', 'bravo', 'brioche', 'briques', 'c', 'ça', 'cadenas', 'cahier', 'caisse', 'calcul',
   'carotte', 'ce', 'celebration', 'ceux', 'chacun', 'champion', 'chaque', 'chat', 'château', 'chercher', 'chien',
-  'chiffre', 'choisir', 'choisis', 'ciel', 'ciseaux', 'citrouille', 'clic', 'client', 'coccinelle', 'coche',
+  'chiffre', 'choisie', 'choisir', 'choisis', 'ciel', 'ciseaux', 'citrouille', 'clic', 'client', 'coccinelle', 'coche',
   'combien', 'compose', 'composer', 'compte', 'compter', 'construis', 'contente', 'contenu', 'continue', 'continuer',
   'contre', 'cookie', 'correction', 'coucou', 'couleur', 'coupe', 'coupé', 'courage', 'couronne', 'coûte', 'crayon',
   'croissant', 'cube', 'cubes', 'curieuse', 'd', 'dans', 'dauphin', 'de', 'débloqué', 'decomposer', 'décomposer',

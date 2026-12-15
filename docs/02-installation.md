@@ -138,7 +138,7 @@ Le serveur de développement du client relaie `/api` vers `http://localhost:3000
 
 ### Sons de l'espace enfant
 
-Les 8 sons (`client/src/assets/sons/*.wav`) sont versionnés et intégrés à l'interface au build : aucune configuration ni variable d'environnement, aucun service externe. Ils sont fabriqués par synthèse ; pour en modifier un, changer sa recette dans `scripts/generer-sons.mjs`, puis :
+Les 9 sons (`client/src/assets/sons/*.wav`) sont versionnés et intégrés à l'interface au build : aucune configuration ni variable d'environnement, aucun service externe. Ils sont fabriqués par synthèse ; pour en modifier un, changer sa recette dans `scripts/generer-sons.mjs`, puis :
 
 ```bash
 node scripts/generer-sons.mjs

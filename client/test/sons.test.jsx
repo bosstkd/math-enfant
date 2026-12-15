@@ -31,10 +31,10 @@ beforeEach(() => {
 
 const sonsJoues = () => jouerSon.mock.calls.map(([nom]) => nom);
 
-describe('Les 8 sons : ressources de l’application', () => {
-  it('huit sons, un fichier chacun, tous fabriqués par scripts/generer-sons.mjs (identiques à l’octet)', () => {
+describe('Les 9 sons : ressources de l’application', () => {
+  it('neuf sons, un fichier chacun, tous fabriqués par scripts/generer-sons.mjs (identiques à l’octet)', () => {
     expect([...SONS].sort()).toEqual([...NOMS_SONS].sort());
-    expect(SONS).toHaveLength(8);
+    expect(SONS).toHaveLength(9);
     expect(readdirSync(dossierSons).sort()).toEqual(SONS.map((s) => `${s}.wav`).sort());
     for (const nom of SONS) expect(readFileSync(join(dossierSons, `${nom}.wav`)).equals(genererWav(nom)), nom).toBe(true);
   });
@@ -78,7 +78,7 @@ describe('Les 8 sons : ressources de l’application', () => {
     expect(contexte).toEqual(['services/sons.js']);
     const appelants = fichiers.filter((f) => /import[^;]*['\"][./]*services\/sons\.js['\"]/.test(readFileSync(join(src, f), 'utf8'))).sort();
     expect(appelants).toEqual(
-      ['App.jsx', 'components/Exercice.jsx', 'components/Mascotte.jsx', 'components/PorteMonnaie.jsx', 'components/PresentationJeu.jsx'].sort(),
+      ['App.jsx', 'components/Exercice.jsx', 'components/LigneNumerique.jsx', 'components/Mascotte.jsx', 'components/PorteMonnaie.jsx', 'components/PresentationJeu.jsx'].sort(),
     );
   });
 });
@@ -154,7 +154,7 @@ describe('Service sonore : préchargement, premier toucher, lecture', () => {
     const { fenetre, contextes } = fauxAudio();
     const service = creerServiceSon({ fichiers: fichiersFactices, charger: chargerFactice });
     const arreter = service.demarrer(fenetre, document);
-    expect(chargerFactice).toHaveBeenCalledTimes(8);
+    expect(chargerFactice).toHaveBeenCalledTimes(SONS.length);
     for (const nom of SONS) expect(service.jouer(nom)).toBe(false);
     expect(contextes).toHaveLength(0);
     expect(service.estDebloque()).toBe(false);

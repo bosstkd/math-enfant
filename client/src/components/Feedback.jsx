@@ -141,9 +141,10 @@ export function MonnaieRendue({ exercice, solution = false }) {
 // Paiement juste (porte-monnaie, `estPaiement`) : confirmation « Payé ! » / « Monnaie rendue ! » avec le tiroir-caisse,
 // équivalent visuel du son de caisse.
 // Le panier (`explication.panier`) : <CorrectionPanier> (sachets remplis / partage fait + calcul écrit).
-// La grenouille (`explication.grenouille`) : <CorrectionGrenouille> (ligne numérique) ; la grenouille attend sur le
-// départ pendant l'indice, puis fait chaque saut jusqu'au bon résultat (solution, ou tout de suite si c'est juste).
-export default function Feedback({ exercice, correcte, aleatoire = Math.random, onReessayer, onSuivant }) {
+// La grenouille (`explication.grenouille`) : <CorrectionGrenouille> (ligne numérique) ; la grenouille fait chaque saut
+// pendant l'indice (arrivée écrite « ? ») comme avec la solution ; `reponse` (graduation touchée) y est marquée,
+// à côté de la bonne arrivée avec la solution.
+export default function Feedback({ exercice, correcte, reponse = null, aleatoire = Math.random, onReessayer, onSuivant }) {
   const [message] = useState(() => choisirMessage(correcte, aleatoire));
   const [solutionVue, setSolutionVue] = useState(false);
   const explication = expliquer(exercice);
@@ -162,7 +163,8 @@ export default function Feedback({ exercice, correcte, aleatoire = Math.random, 
         <CorrectionGrenouille
           key={indice ? 'indice' : 'solution'}
           exercice={exercice}
-          montrer={!indice}
+          solution={!indice}
+          choisie={Number.isInteger(reponse) ? reponse : null}
           libelle={indice ? explication.indice : explication.solution}
         />
       )}

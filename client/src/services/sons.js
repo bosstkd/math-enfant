@@ -1,6 +1,6 @@
 // Service sonore unique de l'espace enfant (story #231) : préchargement, déblocage au premier toucher,
 // lecture par type d'événement. Appelé seulement par les composants partagés (Exercice, PorteMonnaie,
-// Mascotte (dont le son de célébration), PresentationJeu) et par l'écoute des boutons installée ici : les jeux n'ont aucun code sonore.
+// Mascotte (dont le son de célébration), PresentationJeu, LigneNumerique (saut de la grenouille)) et par l'écoute des boutons installée ici : les jeux n'ont aucun code sonore.
 // - Aucun son avant le premier toucher : le contexte audio (Web Audio) n'est créé que pendant ce geste
 //   (Chrome Android : aucun avertissement d'autoplay ; Safari iOS : tampon vide joué pour déverrouiller la sortie).
 // - Les fichiers sont des ressources de l'application (import Vite → même origine, sous BASE_HREF) : aucune adresse externe.
@@ -16,12 +16,13 @@ import encourage from '../assets/sons/encourage.wav';
 import fanfare from '../assets/sons/fanfare.wav';
 import mascotte from '../assets/sons/mascotte.wav';
 import piece from '../assets/sons/piece.wav';
+import saut from '../assets/sons/saut.wav';
 import { etatSonLocal } from './preferenceSon.js';
 
 // Son de la célébration de Pilou (story #238 : confettis d'une bonne réponse ou d'un autocollant gagné).
 export const SON_CELEBRATION = 'celebration';
 
-export const FICHIERS_SONS = { bravo, encourage, clic, piece, caisse, fanfare, mascotte, celebration };
+export const FICHIERS_SONS = { bravo, encourage, clic, piece, caisse, fanfare, mascotte, celebration, saut };
 
 // Gestes qui comptent comme premier toucher (activation utilisateur reconnue par Safari et Chrome).
 export const EVENEMENTS_DEBLOCAGE = ['touchend', 'pointerup', 'click', 'keydown'];

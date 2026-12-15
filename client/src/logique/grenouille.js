@@ -123,3 +123,18 @@ export function reponseGrenouille(exercice, graduation) {
   return Number.isInteger(graduation) && graduation >= debut && graduation <= fin ? graduation : null;
 }
 export const arriveeJuste = (exercice, graduation) => reponseGrenouille(exercice, graduation) === exercice.resultat;
+
+// Correction (indice comme solution) : texte et marque d'une graduation de la ligne.
+// `choix` = { choisie (réponse de l'enfant ou null), depart, resultat, solution (true après « Solution » ou si juste) }.
+// Pendant l'indice, l'arrivée n'est jamais écrite : « ? » sur elle, nombre seulement sur le départ et la réponse
+// de l'enfant, repère vide ailleurs. Avec la solution, toutes les graduations portent leur nombre.
+export const ARRIVEE_CACHEE = '?';
+export function etiquetteGraduation(valeur, { choisie = null, depart, resultat, solution }) {
+  if (solution || valeur === depart || valeur === choisie) return String(valeur);
+  return valeur === resultat ? ARRIVEE_CACHEE : '';
+}
+// Marque : 'juste' (bonne arrivée, seulement avec la solution), 'choisie' (graduation touchée par l'enfant), sinon null.
+export function marqueGraduation(valeur, { choisie = null, resultat, solution }) {
+  if (solution && valeur === resultat) return 'juste';
+  return valeur === choisie ? 'choisie' : null;
+}

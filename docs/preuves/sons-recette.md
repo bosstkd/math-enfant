@@ -25,6 +25,7 @@ Pour chaque appareil, noter OK ou le problème observé.
 | Boutique ou marché : paiement juste (tiroir-caisse + « Payé ! ») | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Fin de série : fanfare + clochettes + autocollant + confettis | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Réduire les animations activé : Pilou change d'expression sans bouger, aucun confetti | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Grenouille : un « boing » à chaque saut (pendant l'indice comme avec la solution), jamais deux à la fois pour un même saut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Toucher Pilou : « hou-hou » + salut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Aucune musique de fond | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Mode silencieux (iOS) / volume coupé (Android) : aucun son, jeu inchangé | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |

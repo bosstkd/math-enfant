@@ -2333,6 +2333,18 @@ body {
   color: var(--couleur-texte);
 }
 
+.ligne-numerique__graduation--choisie {
+  background: var(--couleur-accent-pale);
+  color: var(--couleur-accent);
+  border-top-color: var(--couleur-accent);
+}
+
+.ligne-numerique__graduation--juste {
+  background: var(--couleur-reussite-pale);
+  color: var(--couleur-reussite);
+  border-top-color: var(--couleur-reussite);
+}
+
 .ligne-numerique__arc {
   position: absolute;
   top: var(--espace-l);

@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { expliquer } from '../src/logique/feedback.js';
 import {
+  ARRIVEE_CACHEE,
   BOND,
   GRADUATIONS_MAX,
   JEUX_GRENOUILLE,
@@ -13,10 +14,12 @@ import {
   consigneGrenouille,
   decouper,
   etapesSauts,
+  etiquetteGraduation,
   fenetreLigne,
   genererEnonceGrenouille,
   genererSerieGrenouille,
   graduations,
+  marqueGraduation,
   proposeGrenouille,
   reponseGrenouille,
   texteSauts,
@@ -201,5 +204,26 @@ describe('Correction expliquée', () => {
         }
       }
     }
+  });
+});
+
+describe('Correction : texte et marque des graduations (story #243)', () => {
+  const choix = { choisie: 9, depart: 4, resultat: 7 };
+  it('indice : arrivée « ? », nombres du départ et de la réponse seulement, aucune marque « juste »', () => {
+    const indice = { ...choix, solution: false };
+    expect(etiquetteGraduation(7, indice)).toBe(ARRIVEE_CACHEE);
+    expect(etiquetteGraduation(4, indice)).toBe('4');
+    expect(etiquetteGraduation(9, indice)).toBe('9');
+    expect(etiquetteGraduation(6, indice)).toBe('');
+    expect(marqueGraduation(9, indice)).toBe('choisie');
+    expect(marqueGraduation(7, indice)).toBeNull();
+  });
+  it('solution : toutes les graduations écrites ; réponse « choisie » à côté de la bonne arrivée « juste »', () => {
+    const solution = { ...choix, solution: true };
+    for (let v = 0; v <= 10; v += 1) expect(etiquetteGraduation(v, solution)).toBe(String(v));
+    expect(marqueGraduation(9, solution)).toBe('choisie');
+    expect(marqueGraduation(7, solution)).toBe('juste');
+    expect(marqueGraduation(7, { ...solution, choisie: 7 })).toBe('juste');
+    expect(marqueGraduation(5, { ...solution, choisie: null })).toBeNull();
   });
 });

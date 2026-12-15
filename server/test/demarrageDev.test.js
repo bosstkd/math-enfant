@@ -34,7 +34,9 @@ const ecrireExecutable = (chemin, corps) => {
 
 // ---------------------------------------------------------------- mongo/sonder-volume.sh
 describe('mongo/sonder-volume.sh (mongod 4.4.29 en lecture seule sur le volume)', () => {
-  /** mongod/mongo simulés : MONGOD = comportement (« fcv », « avx », « ok », « autre »). */
+  /** mongod/mongo simulés : MONGOD = comportement (« fcv », « avx », « ok », « autre »).
+   *  « ok » : trap TERM posé AVANT d'annoncer « prêt » (story #243 : sinon, sous charge, le TERM de la sonde arrivait
+   *  avant le trap et « mongod arrêté » n'était jamais écrit). */
   function sonder(mode, { vide = false, wiredTiger = 'WiredTiger\n' } = {}) {
     const bin = dossier();
     const donnees = dossier();
@@ -48,7 +50,7 @@ case "$MONGOD" in
   avx) kill -ILL $$ ;;
   wt) echo '{"s":"E","msg":"WiredTiger error","attr":{"message":"Version incompatibility detected: unsupported WiredTiger file version"}}'; exit 14 ;;
   muet) exit 100 ;;
-  ok) touch "${bin}/pret"; trap 'echo "mongod arrêté" >> "${journal}"; exit 0' TERM; while :; do /bin/sleep 0.1; done ;;
+  ok) trap 'echo "mongod arrêté" >> "${journal}"; exit 0' TERM; touch "${bin}/pret"; while :; do /bin/sleep 0.1; done ;;
   *) echo "WiredTiger error: recovery needed"; exit 100 ;;
 esac`,
     );

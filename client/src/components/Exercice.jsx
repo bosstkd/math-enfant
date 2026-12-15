@@ -55,7 +55,8 @@ export default function Exercice({
   const [niveauJeu, setNiveauJeu] = useState(depart.niveau);
   const [serie, setSerie] = useState(depart.serie);
   const [index, setIndex] = useState(depart.index);
-  // Réponse en cours de correction : { correcte, numero } ou null. `numero` renouvelle le message.
+  // Réponse en cours de correction : { correcte, reponse, numero } ou null. `numero` renouvelle le message ;
+  // `reponse` (valeur donnée) est passée à <Feedback> (ex. graduation touchée, marquée dans la correction).
   const [retour, setRetour] = useState(null);
   // Résultat du premier essai de chaque calcul (true/false), pour le bilan de fin de série.
   const [premiers, setPremiers] = useState(depart.premiers);
@@ -82,7 +83,7 @@ export default function Exercice({
       copie[index] = correcte;
       setPremiers(copie);
     }
-    setRetour({ correcte, numero: (retour?.numero ?? 0) + 1 });
+    setRetour({ correcte, reponse: valeur, numero: (retour?.numero ?? 0) + 1 });
   }
 
   function suivant() {
@@ -153,6 +154,7 @@ export default function Exercice({
           key={retour.numero}
           exercice={exercice}
           correcte={retour.correcte}
+          reponse={retour.reponse}
           aleatoire={aleatoire}
           onReessayer={() => setRetour(null)}
           onSuivant={suivant}

@@ -1,12 +1,16 @@
 // Sons de l'espace enfant (story #231) : quel son pour quel événement, et son équivalent visuel.
 // Logique pure ; la lecture est faite par le service unique `services/sons.js`.
 
-// Les 8 sons (un fichier `src/assets/sons/<nom>.wav` chacun, fabriqué par scripts/generer-sons.mjs) :
+// Les 9 sons (un fichier `src/assets/sons/<nom>.wav` chacun, fabriqué par scripts/generer-sons.mjs) :
 // bonne réponse joyeuse, réponse à revoir (son doux, jamais un buzzer), toucher d'un bouton, pièce qui tombe,
-// tiroir-caisse au paiement juste, fanfare de l'autocollant, réaction de Pilou, célébration (confettis, story #238).
+// tiroir-caisse au paiement juste, fanfare de l'autocollant, réaction de Pilou, célébration (confettis, story #238),
+// saut de la grenouille (story #243).
 // Chacun a son équivalent visuel (test/sons.test.jsx) : message et humeur de Pilou, bouton enfoncé, argent qui
-// tombe sur le plateau, confirmation du paiement, autocollant qui apparaît, Pilou animé, confettis.
-export const SONS = ['bravo', 'encourage', 'clic', 'piece', 'caisse', 'fanfare', 'mascotte', 'celebration'];
+// tombe sur le plateau, confirmation du paiement, autocollant qui apparaît, Pilou animé, confettis, grenouille qui saute.
+export const SONS = ['bravo', 'encourage', 'clic', 'piece', 'caisse', 'fanfare', 'mascotte', 'celebration', 'saut'];
+
+// Son de chaque saut de la grenouille (correction de « La grenouille », un par saut).
+export const SON_SAUT = 'saut';
 
 // Réponse payée avec le porte-monnaie (boutique : addition, soustraction, multiplication ; marché : payer
 // ou rendre la monnaie) : le partage de la division et le panier n'en sont pas.

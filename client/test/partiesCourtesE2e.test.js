@@ -5,6 +5,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  PLATEAU_CHARGE,
+  partieBalanceChargee,
   clePartie,
   hasardGraine,
   partageCourt,
@@ -13,9 +15,11 @@ import {
   partieDernierCalcul,
   partiePartageCourt,
   partiePartageLongDistribue,
+  partiePlateauCharge,
 } from '../e2e/partiesCourtes.js';
-import { destinatairesValides, genererEnonceBoutique } from '../src/logique/boutique.js';
+import { destinatairesValides, genererEnonceBoutique, plateauValide } from '../src/logique/boutique.js';
 import { partieValide } from '../src/logique/parties.js';
+import { OBJETS_MAX, enEquilibre, genererEnonceBalance, quantiteValide } from '../src/logique/balance.js';
 import { TAILLE_SERIE } from '../../partage/niveaux.js';
 
 const DOSSIER_E2E = join(import.meta.dirname, '..', 'e2e');
@@ -96,5 +100,41 @@ describe('Parties courtes des tests navigateur', () => {
       const code = readFileSync(join(DOSSIER_E2E, f), 'utf8').replace(/\/\/.*$/gm, '');
       expect(code, f).not.toMatch(/test\.slow\s*\(|setTimeout\s*\(|\.setTimeout\s*\(/);
     }
+  });
+
+  // Story #243 : les tests boutique de la mise en page posaient 13 pièces au toucher ; sous WebKit (rendu logiciel)
+  // avec tous les cœurs occupés, ils frôlaient le délai de 30 s (27,5 s relevés) et échouaient par intermittence.
+  it.each(['addition', 'soustraction', 'multiplication'])(
+    'boutique %s : partie au dernier calcul, plateau déjà rempli (brouillon valide, réponse à revoir)',
+    (operation) => {
+      for (let graine = 1; graine <= 200; graine += 1) {
+        const partie = relue(partiePlateauCharge(operation, 1, hasardGraine(graine)), operation);
+        expect(partie.index).toBe(TAILLE_SERIE - 1);
+        expect(plateauValide(partie.brouillon)).toEqual(PLATEAU_CHARGE);
+        const somme = partie.brouillon.reduce((s, v) => s + v, 0);
+        expect(somme).not.toBe(partie.serie[partie.index].resultat);
+      }
+    },
+  );
+
+  it('aucune boucle de touchers répétés (plus de 3) dans la mise en page : brouillon injecté à la place', () => {
+    const code = readFileSync(join(DOSSIER_E2E, 'miseEnPage.e2e.js'), 'utf8');
+    for (const [, n] of code.matchAll(/for \(let \w+ = 0; \w+ < (\d+);[^)]*\)\s*await [^;]*\.click\(/g)) expect(Number(n)).toBeLessThanOrEqual(3);
+    expect(code).toMatch(/partiePlateauCharge\(operation\)/);
+  });
+
+  // Story #243 : la balance niveau 3 tirée au hasard pouvait avoir son équilibre à 20 objets, la quantité même du
+  // plateau rempli par le test (« Vérifier sans équilibre » recevait alors une bonne réponse).
+  it.each(['addition', 'soustraction'])('balance %s niveau 3 : plateau chargé (brouillon valide) jamais en équilibre, vrai énoncé', (operation) => {
+    for (let graine = 1; graine <= 300; graine += 1) {
+      const partie = relue(partieBalanceChargee(operation, 3, hasardGraine(graine)), operation, 3);
+      const exercice = partie.serie[partie.index];
+      expect(partie.index).toBe(TAILLE_SERIE - 1);
+      expect(quantiteValide(partie.brouillon, exercice)).toBe(partie.brouillon);
+      expect(partie.brouillon).toBe(operation === 'addition' ? OBJETS_MAX : exercice.depart);
+      expect(enEquilibre(exercice, partie.brouillon)).toBe(false);
+    }
+    const produits = Array.from({ length: 500 }, (_, i) => genererEnonceBalance(operation, 3, hasardGraine(i + 1)).enonce);
+    expect(produits).toContain(partieBalanceChargee(operation).serie[TAILLE_SERIE - 1].enonce);
   });
 });

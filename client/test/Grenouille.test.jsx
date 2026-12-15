@@ -1,6 +1,6 @@
 // « La grenouille qui saute » : carte dans les espaces Addition et Soustraction (filtre du parent), énoncé court et
-// illustré, ligne numérique touchable, sauts de la grenouille dans la correction (animation puis saut suivant ;
-// mouvement réduit : saut par saut), sons par le service, progression de la notion de l'opération et autocollant.
+// illustré, ligne numérique touchable, sauts de la grenouille dans la correction, dès l'indice (arrivée « ? »,
+// graduation touchée marquée ; animation puis saut suivant ; mouvement réduit : saut par saut), son « saut » par saut, progression de la notion de l'opération et autocollant.
 import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -168,20 +168,43 @@ describe('Réponse et correction', () => {
     expect(correction).toHaveAttribute('data-fait', '1');
   });
 
-  it('graduation à revoir : encouragement, son doux, la grenouille attend sur le départ (indice sans l’arrivée), puis Solution → sauts vers la gauche', async () => {
+  it('graduation à revoir : encouragement, son doux ; pendant l’indice la grenouille saute déjà (arrivée « ? »), puis Solution → bonne arrivée à côté de la réponse', async () => {
     const u = userEvent.setup();
     rendreApp('/operation/soustraction/grenouille');
     const e = exerciceCourant('soustraction');
-    await u.click(graduation(autreQue(e)));
+    const choix = autreQue(e);
+    await u.click(graduation(choix));
     const zone = screen.getByRole('region', { name: 'Correction' });
     expect(MESSAGES_ENCOURAGEMENT.some((m) => within(zone).queryByText(m))).toBe(true);
     expect(zone.textContent).not.toMatch(MOTS_NEGATIFS);
     expect(zone.querySelector('.mascotte').dataset.expression).toBe('encourageante');
     expect(sonsJoues()).toContain('encourage');
+    // Indice : la grenouille fait ses sauts (vers la gauche), un son « saut » chacun.
     const correction = screen.getByTestId('correction-grenouille');
-    expect(correction).toHaveAttribute('data-fait', '0');
-    expect(within(correction).queryAllByTestId('arc')).toHaveLength(0);
-    expect(within(correction).getByTestId('grenouille')).toHaveAttribute('data-position', String(e.depart));
+    expect(correction).toHaveAttribute('data-solution', 'false');
+    expect(correction).toHaveAttribute('data-choisie', String(choix));
+    const etapes = etapesSauts(e);
+    const grenouille = () => within(correction).getByTestId('grenouille');
+    expect(correction).toHaveAttribute('data-fait', '1');
+    expect(grenouille().className).toMatch(/grenouille-arriere-/);
+    for (let i = 1; i <= etapes.length; i += 1) finSaut(grenouille());
+    expect(correction).toHaveAttribute('data-fini', 'true');
+    expect(grenouille()).toHaveAttribute('data-position', String(e.resultat));
+    expect(within(correction).getAllByTestId('arc')).toHaveLength(etapes.length);
+    expect(sonsJoues().filter((s) => s === 'saut')).toHaveLength(etapes.length);
+    // … mais l’arrivée n’est jamais écrite : « ? » sur elle, nombres seulement sur le départ et la réponse touchée.
+    const reperes = within(correction).getAllByTestId('graduation');
+    const texte = (v) => reperes.find((r) => Number(r.dataset.valeur) === v).textContent;
+    expect(texte(e.resultat)).toBe('?');
+    expect(texte(e.depart)).toBe(String(e.depart));
+    expect(texte(choix)).toBe(String(choix));
+    expect(reperes.filter((r) => r.textContent !== '').map((r) => Number(r.dataset.valeur)).sort((a, b) => a - b)).toEqual(
+      [...new Set([e.depart, choix, e.resultat])].sort((a, b) => a - b),
+    );
+    expect(within(correction).queryByText(String(e.resultat))).toBeNull();
+    // Réponse de l’enfant marquée ; la bonne arrivée pas encore.
+    expect(correction.querySelector('[data-marque="choisie"]').dataset.valeur).toBe(String(choix));
+    expect(correction.querySelector('[data-marque="juste"]')).toBeNull();
     expect(zone).toHaveTextContent('vers la gauche');
     expect(screen.getByTestId('solution').textContent).toBe(`${e.a} − ${e.b} = ?`);
     expect(screen.queryByTestId('illustration')).toBeNull();
@@ -189,11 +212,31 @@ describe('Réponse et correction', () => {
 
     await u.click(screen.getByRole('button', { name: 'Solution' }));
     const solution = screen.getByTestId('correction-grenouille');
-    const grenouille = within(solution).getByTestId('grenouille');
-    expect(grenouille.className).toMatch(/grenouille-arriere-/);
-    expect(Number(grenouille.dataset.position)).toBeLessThan(e.depart);
+    expect(solution).toHaveAttribute('data-solution', 'true');
+    expect(within(solution).getByTestId('grenouille').className).toMatch(/grenouille-arriere-/);
+    expect(Number(within(solution).getByTestId('grenouille').dataset.position)).toBeLessThan(e.depart);
+    // Toutes les graduations écrites ; la réponse touchée à côté de la bonne arrivée.
+    for (const r of within(solution).getAllByTestId('graduation')) expect(r.textContent).toBe(r.dataset.valeur);
+    expect(solution.querySelector('[data-marque="choisie"]').dataset.valeur).toBe(String(choix));
+    expect(solution.querySelector('[data-marque="juste"]').dataset.valeur).toBe(String(e.resultat));
     expect(screen.getByTestId('solution').textContent).toBe(`${e.a} − ${e.b} = ${e.resultat}`);
     expect(zone).toHaveTextContent(`arrive sur ${e.resultat}`);
+  });
+
+  it('bonne réponse : la graduation touchée est marquée « juste » ; un son « saut » par saut, jamais deux fois le même', async () => {
+    const u = userEvent.setup();
+    rendreApp('/operation/addition/grenouille');
+    const e = exerciceCourant();
+    await u.click(graduation(e.resultat));
+    const correction = screen.getByTestId('correction-grenouille');
+    expect(correction.querySelector('[data-marque="juste"]').dataset.valeur).toBe(String(e.resultat));
+    expect(correction.querySelector('[data-marque="choisie"]')).toBeNull();
+    const etapes = etapesSauts(e);
+    expect(sonsJoues().filter((s) => s === 'saut')).toHaveLength(1);
+    for (let i = 1; i <= etapes.length; i += 1) finSaut(within(correction).getByTestId('grenouille'));
+    expect(sonsJoues().filter((s) => s === 'saut')).toHaveLength(etapes.length);
+    await u.click(screen.getByRole('button', { name: /Revoir/ }));
+    expect(sonsJoues().filter((s) => s === 'saut')).toHaveLength(etapes.length + 1);
   });
 
   it('« Réessayer » rend la ligne ; aucune limite d’essais', async () => {
@@ -218,13 +261,31 @@ describe('Réponse et correction', () => {
     const grenouille = () => within(correction).getByTestId('grenouille');
     expect(grenouille()).toHaveAttribute('data-position', String(e.depart));
     expect(grenouille().className).toBe('grenouille');
-    for (const position of etapesSauts(e)) {
+    for (const [i, position] of etapesSauts(e).entries()) {
       await u.click(screen.getByRole('button', { name: /Un saut/ }));
+      expect(sonsJoues().filter((s) => s === 'saut')).toHaveLength(i + 1);
       expect(grenouille()).toHaveAttribute('data-position', String(position));
       expect(grenouille().className).toBe('grenouille');
     }
     expect(screen.queryByRole('button', { name: /Un saut/ })).toBeNull();
     expect(correction).toHaveAttribute('data-fini', 'true');
+  });
+
+  it('mouvement réduit, réponse à revoir : « Un saut » dès l’indice, arrivée toujours « ? »', async () => {
+    mouvementReduit(true);
+    const u = userEvent.setup();
+    rendreApp('/operation/addition/grenouille');
+    const e = exerciceCourant();
+    await u.click(graduation(autreQue(e)));
+    const correction = screen.getByTestId('correction-grenouille');
+    for (const position of etapesSauts(e)) {
+      await u.click(screen.getByRole('button', { name: /Un saut/ }));
+      expect(within(correction).getByTestId('grenouille')).toHaveAttribute('data-position', String(position));
+    }
+    expect(correction).toHaveAttribute('data-fini', 'true');
+    expect(within(correction).queryByText(String(e.resultat))).toBeNull();
+    expect(correction.querySelector(`[data-valeur="${e.resultat}"]`).textContent).toBe('?');
+    expect(screen.getByRole('button', { name: 'Réessayer' })).toBeInTheDocument();
   });
 });
 
