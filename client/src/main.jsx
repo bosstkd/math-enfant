@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App.jsx';
+import { enregistrerServiceWorker } from './services/applicationInstallable.js';
 import './theme.css';
 import './styles.css';
 
@@ -15,3 +16,6 @@ createRoot(document.getElementById('root')).render(
     </BrowserRouter>
   </StrictMode>,
 );
+
+// Application installable (story #244) : service worker du build de production seulement.
+enregistrerServiceWorker({ production: import.meta.env.PROD, base: import.meta.env.BASE_URL });

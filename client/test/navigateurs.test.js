@@ -38,6 +38,28 @@ describe('playwright.config.js : aucune reprise (WebKit local compris)', () => {
   });
 });
 
+describe('application installable : suite séparée (story #244)', () => {
+  it('suite e2e : service workers bloqués (API simulée par page.route) ; suite application : Chromium seul, autorisés', async () => {
+    expect(config.use.serviceWorkers).toBe('block');
+    const { default: application } = await import('../playwright.application.config.js');
+    expect(application.use.serviceWorkers).toBe('allow');
+    expect(application.projects.map((p) => [p.name, p.use.channel])).toEqual([['chromium', 'chromium']]);
+    expect(application.testMatch).toBe('**/*.pwa.js');
+    expect(config.testMatch).toBe('**/*.e2e.js');
+    expect(application.retries).toBe(0);
+  });
+
+  it('branchée dans le script de test unique (tests/lancer-tests.sh) et dans devpilot-verify.sh', () => {
+    expect(JSON.parse(readFileSync(join(client, 'package.json'), 'utf8')).scripts['test:application'])
+      .toBe('playwright test --config playwright.application.config.js');
+    expect(readFileSync(join(racine, 'tests/lancer-tests.sh'), 'utf8')).toContain('(cd client && npm run test:application) || code=1');
+    expect(readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8')).toContain('(cd client && E2E_BUILD_FAIT=1 npm run test:application)');
+    const dockerfile = readFileSync(join(racine, 'tests/Dockerfile'), 'utf8');
+    expect(dockerfile).toContain('RUN cd client && npm exec -- playwright install-deps chromium');
+    expect(dockerfile).toContain('RUN cd client && npm exec -- playwright install chromium');
+  });
+});
+
 describe('playwright.config.js : trois moteurs', () => {
   it('Chromium, Firefox et WebKit (Safari iOS/iPadOS) par défaut', () => {
     expect(navigateursChoisis(undefined)).toEqual(['chromium', 'firefox', 'webkit']);
@@ -80,7 +102,9 @@ describe('playwright.config.js : trois moteurs', () => {
 
   it('durée : build déjà fait (E2E_BUILD_FAIT=1) → simple « vite preview », sinon build puis preview', () => {
     expect(commandeServeur('1')).toMatch(/^npx vite preview /);
-    expect(commandeServeur(undefined)).toMatch(/^npx vite build && npx vite preview /);
+    expect(commandeServeur(undefined)).toMatch(/^npm run build && npx vite preview /);
+    // build de production même avec NODE_ENV=development dans l'environnement (service worker, story #244)
+    expect(JSON.parse(readFileSync(join(client, 'package.json'), 'utf8')).scripts.build).toBe('NODE_ENV=production vite build');
     const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
     // devpilot-verify.sh vient de construire client/dist avec le préfixe de test : il le réutilise.
     expect(verif).toMatch(/BASE_HREF=\/test\/les-maths-en-jouant\/ npm run build/);

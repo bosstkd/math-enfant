@@ -84,6 +84,21 @@ declare -A empreintes=()
   fi
 )
 
+echo "=== client : application installable (Playwright, Chromium : manifeste, icônes, service worker, installabilité, standalone) ==="
+# Même suite que tests/lancer-tests.sh (script de test unique du conteneur « tests », job CI « tests »), sur client/dist
+# déjà construit. Chromium préparé dans ce shell : ses bibliothèques (LD_LIBRARY_PATH) servent aussi à la répétition
+# sans Docker de l'image tests (scripts/repeter-deploiement.mjs), qui relance cette suite. Chromium impossible ici :
+# avertissement (exécuté par la CI) ; E2E_OBLIGATOIRE=1 → échec.
+if exports=$(./scripts/preparer-navigateur.sh chromium); then
+  eval "$exports"
+  (cd client && E2E_BUILD_FAIT=1 npm run test:application)
+elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
+  echo "ÉCHEC : chromium indisponible et E2E_OBLIGATOIRE=1" >&2
+  exit 1
+else
+  echo "AVERTISSEMENT : chromium indisponible ici, tests de l'application installable sautés (exécutés par la CI, job tests)." >&2
+fi
+
 echo "=== shellcheck des scripts de démarrage DevPilot ==="
 # Même contrôle que le job CI « compose-devpilot ». shellcheck du PATH, sinon ~/.cache/maths-en-jouant/shellcheck ;
 # absent : avertissement (vérifié par la CI) ; SHELLCHECK_OBLIGATOIRE=1 → échec.

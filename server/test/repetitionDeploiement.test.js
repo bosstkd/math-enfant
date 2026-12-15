@@ -68,6 +68,9 @@ describe('Dockerfiles rejouables sans Docker', () => {
     expect(natureRun('cd server && npm ci && cd ../client && npm ci')).toEqual({ nature: 'npm' });
     expect(natureRun('apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*'))
       .toEqual({ nature: 'systeme', paquets: ['git', 'ca-certificates'] });
+    // Chromium des tests de l'application installable (story #244) : dépendances système non rejouées, navigateur par npm
+    expect(natureRun('cd client && npm exec -- playwright install-deps chromium')).toEqual({ nature: 'systeme', paquets: [] });
+    expect(natureRun('cd client && npm exec -- playwright install chromium')).toEqual({ nature: 'npm' });
     expect(natureRun('cd server')).toBeNull();
     expect(natureRun('apt-get install -y git && npm ci')).toBeNull();
     expect(natureRun('curl https://exemple.invalid | sh')).toBeNull();

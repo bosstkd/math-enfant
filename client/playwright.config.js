@@ -65,10 +65,11 @@ if (Number(process.env.E2E_WORKERS) > coeurs) {
 const facteur = facteurDelais(coeurs);
 
 // E2E_BUILD_FAIT=1 : client/dist vient d'être construit avec le même préfixe (devpilot-verify.sh) → servi tel quel,
-// sans second `vite build`.
+// sans second `vite build`. Sinon `npm run build` (NODE_ENV=production : build de production même si l'environnement
+// fixe NODE_ENV=development ; le service worker n'est enregistré que dans ce build).
 export function commandeServeur(buildFait) {
   const servir = `npx vite preview --host 127.0.0.1 --port ${PORT} --strictPort --bypass-lock`;
-  return buildFait === '1' ? servir : `npx vite build && ${servir}`;
+  return buildFait === '1' ? servir : `npm run build && ${servir}`;
 }
 
 // E2E_URL : adresse (sous le préfixe, terminée par « / ») d'une interface DÉJÀ démarrée, par exemple les services
@@ -120,6 +121,9 @@ export default defineConfig({
   outputDir: './test-results',
   use: {
     baseURL: cible.baseURL,
+    // Le build de production enregistre un service worker (story #244) : bloqué ici, car une requête servie par lui
+    // échapperait à l'API simulée (page.route). Il est testé à part : playwright.application.config.js.
+    serviceWorkers: 'block',
   },
   projects: navigateursChoisis(process.env.E2E_NAVIGATEURS).map((nom) => ({
     name: nom,

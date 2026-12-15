@@ -9,7 +9,8 @@
 //    substitué comme le fait l'image (variables API_* seulement) ; tests (tests/Dockerfile, service « tests » de
 //    docker-compose.test.yml = job CI « tests ») : la CMD (toute la suite Vitest) est lancée dans la disposition
 //    de l'image, SANS .git (exclu par .dockerignore), comme en CI : un test qui suppose un dépôt Git y échoue ici.
-//    Ses paquets système (apt-get) ne sont pas rejoués : leurs commandes (git) doivent exister sur la machine.
+//    Ses paquets système (apt-get) ne sont pas rejoués : leurs commandes (git) doivent exister sur la machine ; ni les
+//    dépendances système de Chromium (playwright install-deps), préparées ici par scripts/preparer-navigateur.sh.
 // Ne remplace pas la construction réelle (images de base, nginx, MongoDB) : jobs CI compose-devpilot / DevPilot.
 // Usage : node scripts/repeter-deploiement.mjs [--images api,web,tests] [--base-href /test/les-maths-en-jouant/]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
@@ -31,6 +32,10 @@ export const COMMANDES_PAQUETS = { git: 'git' };
 export function natureRun(args) {
   const parties = args.split('&&').map((p) => p.trim());
   if (parties.some((p) => /[;|&$`<>(){}\n]/.test(p.replace('/var/lib/apt/lists/*', '')))) return null; // aucun autre opérateur shell
+  // Dépendances système d'un navigateur Playwright (apt-get lancé par Playwright) : non rejouées, comme apt-get ; les
+  // bibliothèques viennent ici de scripts/preparer-navigateur.sh (LD_LIBRARY_PATH transmis au conteneur rejoué).
+  const sansCd = parties.filter((p) => !/^cd\s+\S+$/.test(p));
+  if (sansCd.length && sansCd.every((p) => /^npm exec -- playwright install-deps\s/.test(p))) return { nature: 'systeme', paquets: [] };
   if (parties.every((p) => /^npm\s/.test(p) || /^cd\s+\S+$/.test(p)) && parties.some((p) => /^npm\s/.test(p))) return { nature: 'npm' };
   if (parties.every((p) => /^apt-get\s/.test(p) || p === 'rm -rf /var/lib/apt/lists/*')) {
     const paquets = parties.filter((p) => /^apt-get\s+install\s/.test(p))
@@ -166,7 +171,7 @@ export function rejouerDockerfile(texte, { contexte, travail, argumentsBuild = {
               throw new Error(`paquet système ${p} non rejouable sans Docker : commande « ${COMMANDES_PAQUETS[p]} » absente de cette machine`);
             }
           }
-          journal(`  [${etape.nom}] RUN apt-get non rejoué (paquets système : ${run.paquets.join(' ') || 'aucun'} ; présents ici : ${verifies.join(' ') || 'aucun à vérifier'})`);
+          journal(`  [${etape.nom}] RUN système non rejoué (paquets système : ${run.paquets.join(' ') || 'aucun'} ; présents ici : ${verifies.join(' ') || 'aucun à vérifier'})`);
           continue;
         }
         journal(`  [${etape.nom}] RUN ${args}`);

@@ -28,3 +28,6 @@ __pycache__/
 test-results/
 playwright-report/
 blob-report/
+
+# Service worker de développement de vite-plugin-pwa (jamais versionné)
+dev-dist/

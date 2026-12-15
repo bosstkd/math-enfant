@@ -146,7 +146,7 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #225 : trois dettes fermées (retirées du tableau), deux restent ouvertes avec leur garde-fou / réduction.
-  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223, la recette des sons (#231) et le job preuve-mongodb-44 restent ouverts, avec les recettes des illustrations et des confettis (#242)', () => {
+  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223, la recette des sons (#231) et le job preuve-mongodb-44 restent ouverts, avec les recettes des illustrations et des confettis (#242) et l’installation sur appareil réel (#244)', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const ouvertes = registre.split('\n').filter((l) => l.startsWith('| Ouverte |')).map((l) => l.split(' | ')[1]);
     expect(ouvertes).toEqual([
@@ -162,6 +162,7 @@ describe('Registre de la dette technique', () => {
       'Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton',
       'Rendu des illustrations non contrôlé sur appareil réel',
       'Recette des expressions et confettis sur appareils',
+      "Installation de l'application non constatée sur appareil réel (iOS, Android)",
     ]);
     // Story #227 : deux dettes fermées (constat CI, exception auto-contrôlée), la preuve WSL2 réduite mais ouverte.
     const fermees227 = registre.slice(registre.indexOf('## Dettes fermées par la story #227'), registre.indexOf('## Dettes fermées par la story #220'));

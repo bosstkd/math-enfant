@@ -50,4 +50,20 @@ describe.skipIf(!FRONT)('Front démarré (conteneur front, nginx)', () => {
     expect(reponse.status).toBe(200);
     expect(await reponse.json()).toMatchObject({ statut: 'ok', base: 'connectee' });
   });
+
+  // Application installable (story #244) : manifeste, icônes et service worker servis par le vrai nginx.
+  it('manifeste à la racine (application/manifest+json), chaque icône en 200, sw.js en Cache-Control: no-cache', async () => {
+    const manifeste = await obtenir(`${FRONT}/manifest.webmanifest`);
+    expect(manifeste.status).toBe(200);
+    expect(manifeste.headers.get('content-type')).toMatch(/^application\/manifest\+json/);
+    const { icons } = await manifeste.json();
+    for (const icone of [...icons.map((i) => i.src), 'icons/apple-touch-icon-180.png']) {
+      const reponse = await obtenir(`${FRONT}/${icone}`);
+      expect(reponse.status, icone).toBe(200);
+      expect(reponse.headers.get('content-type'), icone).toBe('image/png');
+    }
+    const sw = await obtenir(`${FRONT}/sw.js`);
+    expect(sw.status).toBe(200);
+    expect(sw.headers.get('cache-control')).toBe('no-cache');
+  });
 });

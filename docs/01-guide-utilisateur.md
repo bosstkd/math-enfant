@@ -16,6 +16,20 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
 2. La page d'accueil s'affiche directement : aucun compte, aucun nom ni aucune information personnelle n'est demandé.
 
+## Installer l'application sur l'écran d'accueil (parent)
+
+L'application peut être installée comme une application ordinaire : son icône (Pilou, la mascotte) apparaît alors sur l'écran d'accueil, et l'enfant l'ouvre d'un geste, en plein écran, sans navigateur ni barre d'adresse.
+
+1. Ouvrez l'adresse de l'application dans le navigateur de l'appareil.
+2. Selon l'appareil :
+   - **Android (Chrome)** : menu « ⋮ », puis « Installer l'application » (ou « Ajouter à l'écran d'accueil ») ;
+   - **iPhone ou iPad (Safari)** : bouton « Partager », puis « Sur l'écran d'accueil » ;
+   - **ordinateur (Chrome ou Edge)** : icône d'installation à droite de la barre d'adresse.
+3. Confirmez : l'icône « Maths en Jouant » apparaît sur l'écran d'accueil.
+4. Touchez l'icône : l'application s'ouvre en plein écran, aux couleurs de la charte.
+
+Après une première ouverture, les écrans de l'application (images, sons, police) sont gardés sur l'appareil ; les progrès sont envoyés au serveur dès que le réseau revient. Une nouvelle version de l'application est prise en compte quand toutes ses fenêtres ont été fermées puis rouvertes.
+
 ## La page d'accueil : la carte d'aventure
 
 La page d'accueil est une **carte d'aventure** dessinée (mer, terre et chemin en pointillés). Elle présente :

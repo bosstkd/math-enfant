@@ -16,6 +16,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton | Constat de la story #227 | Avant de clore #225 |
 | Ouverte | Rendu des illustrations non contrôlé sur appareil réel | Story #237 | Avant toute publication |
 | Ouverte | Recette des expressions et confettis sur appareils | Story #238 | Avant de clore #238 |
+| Ouverte | Installation de l'application non constatée sur appareil réel (iOS, Android) | Story #244 | Avant de clore #244 |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -110,6 +111,14 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Réduit (story #235)** : `scripts/preuve-demarrer-app.sh` publie désormais son statut et ses critères non conformes en annotations : la cause du job `demarrer-app` sera lisible sans jeton au prochain run.
 - **Réduit (story #241)** : `scripts/preuve-mongodb-44.sh` publie à son tour, avec `GITHUB_ACTIONS=true`, son statut (`::notice title=preuve-mongodb-44::`, commit compris), chaque critère non conforme avec son détail **et un extrait de la sortie concernée** (lignes d'étape, `ÉCHEC`, `FAIL`, annotations des scripts imbriqués qui restaient enfermées dans le journal, codes de sortie ; 15 lignes au plus), Docker inutilisable et clone impossible (`::error title=preuve-mongodb-44::`). La cause des deux jobs rouges est donc lisible sans jeton dès leur prochain run. Testé par `server/test/preuveMongo44.test.js`.
 - **Fermeture** : relever les annotations du prochain run (API anonyme `check-runs/<id>/annotations`), corriger la cause, puis constater les deux jobs au vert.
+
+## Installation de l'application non constatée sur appareil réel
+
+**Installation de l'application non constatée sur appareil réel (iOS, Android).**
+
+- **Constat** : installabilité, service worker et mode standalone sont vérifiés automatiquement dans Chromium (bureau, sans écran : protocole DevTools et fenêtre `--app`). Ni l'ajout à l'écran d'accueil de Safari iOS (qui ne lit pas le manifeste de la même façon : `apple-touch-icon`, `apple-mobile-web-app-capable`), ni l'installation par Chrome Android, ni le rendu de l'icône « maskable » dans les formes de lanceur Android n'ont été essayés sur un vrai appareil.
+- **Risque** : icône rognée ou écran de lancement différent sur un appareil ; comportement hors ligne propre à Safari.
+- **Fermeture** : installer l'application sur un iPhone ou iPad et sur un téléphone Android, l'ouvrir depuis l'icône (plein écran, sans barre d'adresse) et consigner le résultat.
 
 ## Dettes fermées par la story #242
 

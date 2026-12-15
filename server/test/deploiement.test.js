@@ -65,6 +65,30 @@ describe('nginx.conf (modèle)', () => {
   });
 });
 
+describe('nginx.conf : application installable (story #244)', () => {
+  const actif = lire('client/nginx.conf').replace(/#.*$/gm, '');
+  // Contenu d'un bloc « location = <chemin> { … } » (jusqu'à l'accolade fermante en début de ligne indentée).
+  const bloc = (chemin) => {
+    const debut = actif.indexOf(`location = ${chemin} {`);
+    return debut < 0 ? undefined : actif.slice(debut, actif.indexOf('\n  }', debut));
+  };
+
+  it('manifeste servi à la racine avec le type application/manifest+json', () => {
+    const manifeste = bloc('/manifest.webmanifest');
+    expect(manifeste).toBeDefined();
+    expect(manifeste).toMatch(/types \{\s*\}/);
+    expect(manifeste).toMatch(/default_type application\/manifest\+json;/);
+    expect(manifeste).toMatch(/try_files \$uri =404;/);
+  });
+
+  it('service worker (sw.js) servi avec Cache-Control: no-cache', () => {
+    const sw = bloc('/sw.js');
+    expect(sw).toBeDefined();
+    expect(sw).toMatch(/add_header Cache-Control "no-cache";/);
+    expect(sw).toMatch(/try_files \$uri =404;/);
+  });
+});
+
 describe.each(COMPOSE)('%s', (fichier) => {
   const contenu = lire(fichier);
 
