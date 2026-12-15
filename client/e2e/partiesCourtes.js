@@ -95,6 +95,19 @@ export function partiePlateauCharge(operation, niveau = 1, aleatoire = Math.rand
   return { ...partieDernierCalcul('boutique', operation, niveau, aleatoire), brouillon: [...PLATEAU_CHARGE] };
 }
 
+/** Plateau des dizaines rempli au maximum (9 barres + 9 cubes = 99) : brouillon du mode « Composer ». */
+export const PLATEAU_DIZAINES_PLEIN = { dizaines: 9, unites: 9 };
+
+/** Partie « Composer » des dizaines ouverte au premier calcul, plateau déjà plein (`PLATEAU_DIZAINES_PLEIN`) : la
+ *  mise en page la plus chargée puis une réponse à revoir en un toucher (« Valider » : au niveau 1, aucun nombre
+ *  à composer n'atteint 99). Story #242 : remplace 18 touchers « Poser une barre/un cube » qui, sous WebKit avec
+ *  tous les cœurs occupés, menaient « dizaines et unités » au bord de son délai (dépassé pendant l'attente du
+ *  bouton « Décomposer », simple étape suivante du test). */
+export function partieDizainesPleine(niveau = 1, aleatoire = Math.random) {
+  const partie = partieAuCalcul(serieDuJeu('dizaines', 'composer', niveau, aleatoire), niveau, 0);
+  return { ...partie, brouillon: { ...PLATEAU_DIZAINES_PLEIN } };
+}
+
 /** Partie de la balance reprise au dernier calcul, plateau de droite le plus chargé possible (brouillon : addition
  *  → borne haute, 20 objets ; soustraction → départ) et JAMAIS en équilibre : le dernier calcul est un vrai énoncé
  *  (graine reproductible) dont l'équilibre n'est pas cette quantité. Story #243 : tiré au hasard, l'énoncé pouvait
@@ -112,16 +125,20 @@ export function partieBalanceChargee(operation, niveau = 3, aleatoire = Math.ran
   throw new Error(`Balance ${operation} : aucun énoncé hors équilibre au plateau chargé`);
 }
 
-/** Écrit la partie dans le stockage local avant le premier chargement de la page (une seule fois par onglet). */
-export async function injecterPartie(page, cle, partie) {
+/** Écrit les parties `{ clé: partie }` dans le stockage local avant le premier chargement de la page, en une seule
+ *  fois par onglet (un second appel serait ignoré : réunir toutes les parties d'un test dans un seul appel). */
+export async function injecterParties(page, parties) {
   await page.addInitScript(
-    ([stockage, c, p]) => {
+    ([stockage, nouvelles]) => {
       // une seule fois par page : un rechargement voulu par le test relit la partie telle que l'application l'a laissée
       if (sessionStorage.getItem('e2e.partie-injectee')) return;
       sessionStorage.setItem('e2e.partie-injectee', '1');
-      const parties = JSON.parse(localStorage.getItem(stockage) ?? '{}');
-      localStorage.setItem(stockage, JSON.stringify({ ...parties, [c]: p }));
+      const actuelles = JSON.parse(localStorage.getItem(stockage) ?? '{}');
+      localStorage.setItem(stockage, JSON.stringify({ ...actuelles, ...nouvelles }));
     },
-    [CLE_PARTIES, cle, partie],
+    [CLE_PARTIES, parties],
   );
 }
+
+/** Écrit une partie (voir `injecterParties`). */
+export const injecterPartie = (page, cle, partie) => injecterParties(page, { [cle]: partie });

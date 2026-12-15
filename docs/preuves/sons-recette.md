@@ -4,6 +4,10 @@ Statut : EN ATTENTE
 
 Vérification manuelle des stories #231 (effets sonores de l'espace enfant) et #232 (bouton son de l'enfant, réglage « Sons » du parent). Aucun résultat n'est inscrit tant que la recette n'a pas été faite sur de vrais appareils : ce document ne contient aucune observation inventée.
 
+## Contrôles automatiques (ne remplacent pas cette recette)
+
+Les tests Playwright `client/e2e/appareils.e2e.js` rejouent les contrôles visuels de cette fiche aux gabarits d'un iPhone 13, d'un iPad, d'un Pixel 7 et d'une Galaxy Tab S4 (taille d'écran, densité de pixels, écran tactile), dans les moteurs Chromium, Firefox et WebKit : expressions de Pilou, confettis tenus dans la scène de Pilou et finis en moins de 2 s, « Suivant » touché aussitôt à travers eux, aucun confetti ni animation avec « Réduire les animations ». `client/test/sons.test.jsx` et `client/e2e/sons.e2e.js` vérifient qu'un événement fêté ne joue qu'un seul son. Ce sont des émulations : seul un vrai appareil dit si le son est agréable et si l'animation est fluide. Aucune case ci-dessous n'est remplie par ces tests.
+
 ## Préparation
 
 1. Démarrer l'application (`./demarrer-app.sh`) et l'ouvrir depuis l'appareil sur le réseau local, ou utiliser l'environnement de test sous `/test/les-maths-en-jouant/`.
@@ -18,12 +22,14 @@ Pour chaque appareil, noter OK ou le problème observé.
 | --- | --- | --- | --- | --- |
 | Aucun son à l'ouverture, avant le premier toucher | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Premier toucher : sons ensuite audibles, aucune erreur dans la console (inspecteur distant) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Bonne réponse : son joyeux + clochettes + Pilou content sous les confettis (< 2 s, « Suivant » touchable tout de suite) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Bonne réponse : un seul son joyeux qui finit par des clochettes (jamais deux sons à la fois) + Pilou content sous les confettis (< 2 s, « Suivant » touchable tout de suite) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Réponse à revoir : son doux + encouragement | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Toucher d'un bouton : petit « toc » | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Boutique : pièce posée (tintement + pièce qui tombe) | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Boutique ou marché : paiement juste (tiroir-caisse + « Payé ! ») | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
-| Fin de série : fanfare + clochettes + autocollant + confettis | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Boutique ou marché : paiement juste (un seul son : tiroir-caisse puis clochettes + « Payé ! ») | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Fin de série : un seul son (fanfare qui finit par des clochettes) + autocollant + confettis | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Pilou : expression curieuse au début d'un calcul, encourageante après une réponse à revoir, contente après une bonne réponse ; jamais triste | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
+| Confettis tenus sur Pilou, fluides, finis en moins de 2 s, sans cacher ni bloquer aucun bouton | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Réduire les animations activé : Pilou change d'expression sans bouger, aucun confetti | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Grenouille : un « boing » à chaque saut (pendant l'indice comme avec la solution), jamais deux à la fois pour un même saut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |
 | Toucher Pilou : « hou-hou » + salut | EN ATTENTE | EN ATTENTE | EN ATTENTE | EN ATTENTE |

@@ -146,7 +146,7 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #225 : trois dettes fermées (retirées du tableau), deux restent ouvertes avec leur garde-fou / réduction.
-  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223, la recette des sons (#231) et le job preuve-mongodb-44 restent ouverts', () => {
+  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223, la recette des sons (#231) et le job preuve-mongodb-44 restent ouverts, avec les recettes des illustrations et des confettis (#242)', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const ouvertes = registre.split('\n').filter((l) => l.startsWith('| Ouverte |')).map((l) => l.split(' | ')[1]);
     expect(ouvertes).toEqual([
@@ -160,6 +160,8 @@ describe('Registre de la dette technique', () => {
       'Mise en service réelle non constatée sur le poste WSL2',
       'Recette des sons et du bouton son sur téléphone et tablette non faite',
       'Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton',
+      'Rendu des illustrations non contrôlé sur appareil réel',
+      'Recette des expressions et confettis sur appareils',
     ]);
     // Story #227 : deux dettes fermées (constat CI, exception auto-contrôlée), la preuve WSL2 réduite mais ouverte.
     const fermees227 = registre.slice(registre.indexOf('## Dettes fermées par la story #227'), registre.indexOf('## Dettes fermées par la story #220'));
@@ -215,6 +217,37 @@ describe('Registre de la dette technique', () => {
     }
     expect(registre).toContain('MISE_EN_PRODUCTION=1');
     expect(readFileSync(join(racine, 'docs/preuves/mongodb-44-wsl2.md'), 'utf8')).toMatch(/EN ATTENTE/);
+  });
+
+  // Story #242 : test WebKit instable et sons superposés fermés ; les deux recettes sur appareils réels restent
+  // ouvertes, réduites par les gabarits d'appareils, sans aucun résultat inventé.
+  it('story #242 : deux dettes fermées, recettes des illustrations et des confettis réduites et EN ATTENTE', () => {
+    const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
+    const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #242'), registre.indexOf('## Dettes fermées par la story #241'));
+    for (const titre of ['Test WebKit instable sous charge', 'Sons de célébration superposés']) {
+      expect(fermees, titre).toContain(`**${titre}**`);
+      expect(registre, titre).not.toContain(`| Ouverte | ${titre}`);
+    }
+    for (const titre of ['Rendu des illustrations non contrôlé sur appareil réel', 'Recette des expressions et confettis sur appareils']) {
+      expect(registre, titre).toContain(`| Ouverte | ${titre} |`);
+      expect(registre.split(`## ${titre}`)[1].split('\n## ')[0], titre).toContain('**Réduit (story #242)**');
+    }
+    const illustrations = readFileSync(join(racine, 'docs/preuves/illustrations-recette.md'), 'utf8');
+    const sons = readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8');
+    for (const [nom, fiche] of [['illustrations', illustrations], ['sons', sons]]) {
+      expect(fiche, nom).toMatch(/^Statut : EN ATTENTE$/m);
+      expect(fiche.match(/^# /gm), nom).toHaveLength(1);
+      expect(fiche, nom).toContain('client/e2e/appareils.e2e.js');
+      // Statut EN ATTENTE : aucune case de résultat remplie (jamais de recette inventée).
+      const lignes = fiche.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| ---'));
+      expect(lignes.length, nom).toBeGreaterThanOrEqual(8);
+      for (const l of lignes) expect(l.split('|').slice(2, 6).map((c) => c.trim()), l).toEqual(Array(4).fill('EN ATTENTE'));
+    }
+    expect(illustrations).toMatch(/Relecture graphique/);
+    expect(sons).toMatch(/Pilou : expression curieuse/);
+    expect(sons).toMatch(/Confettis tenus sur Pilou/);
+    expect(sons).toMatch(/Réduire les animations activé/);
+    expect(sons).toMatch(/jamais deux sons à la fois/);
   });
 
   // Story #241 : deux dettes fermées (contraste des illustrations, police) ; la preuve CI preuve-mongodb-44 réduite

@@ -1,5 +1,6 @@
 // Pilou, la mascotte (stories #187 et #238) : trois expressions selon le moment, jamais triste ; petite fête
-// (confettis + son « celebration ») pour une bonne réponse ou un autocollant ; mouvement réduit ; bouton son.
+// (confettis ; leur son = celui de l'événement, clochettes fusionnées, story #242) pour une bonne réponse ou un
+// autocollant ; mouvement réduit ; bouton son.
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -20,14 +21,14 @@ import {
   expressionDe,
   expressionValide,
 } from '../src/logique/mascotte.js';
-import { SONS } from '../src/logique/sons.js';
+import { SONS, SONS_FETE } from '../src/logique/sons.js';
 
 vi.mock('../src/services/sons.js', async (original) => {
   const vrai = await original();
   return { ...vrai, jouerSon: vi.fn(), demarrerSons: vi.fn(() => () => {}) };
 });
 
-const { SON_CELEBRATION, creerServiceSon, jouerSon } = await import('../src/services/sons.js');
+const { creerServiceSon, jouerSon } = await import('../src/services/sons.js');
 const { default: Feedback } = await import('../src/components/Feedback.jsx');
 const { default: Exercice, MESSAGE_AUTOCOLLANT } = await import('../src/components/Exercice.jsx');
 const { default: Mascotte } = await import('../src/components/Mascotte.jsx');
@@ -151,7 +152,7 @@ describe('Expression affichée selon le moment de jeu', () => {
     expect(screen.queryByTestId('celebration')).toBeNull();
   });
 
-  it('bonne réponse : contente + confettis + son de célébration, l’enfant continue tout de suite', async () => {
+  it('bonne réponse : contente + confettis + un seul son (bravo, clochettes comprises), l’enfant continue tout de suite', async () => {
     const utilisateur = userEvent.setup();
     render(<Exercice operation={trouverOperation('addition')} generer={serieFixe} gagner={() => null} />);
     await utilisateur.click(screen.getByRole('button', { name: '5' }));
@@ -160,7 +161,7 @@ describe('Expression affichée selon le moment de jeu', () => {
     expect(fete).toHaveAttribute('aria-hidden', 'true');
     expect(within(fete).queryAllByRole('button')).toHaveLength(0);
     expect(fete.querySelectorAll('.celebration__confetti')).toHaveLength(CONFETTIS.length);
-    expect(sonsJoues()).toEqual(['bravo', 'celebration']);
+    expect(sonsJoues()).toEqual(['bravo']); // story #242 : plus de second son superposé
     // Rien à attendre : « Suivant » est disponible et mène au calcul suivant, où Pilou redevient curieux.
     await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     expect(pilou().dataset.expression).toBe('curieuse');
@@ -200,14 +201,13 @@ describe('Expression affichée selon le moment de jeu', () => {
     }
   });
 
-  it('son de célébration joué une seule fois par événement (pas à chaque rendu)', () => {
+  // Story #242 : les confettis n'ont plus de son propre (il se superposait à bravo, caisse ou fanfare).
+  it('confettis sans son propre : aucun son joué par Mascotte pour une fête, quel que soit le nombre de rendus', () => {
     const { rerender } = render(<Mascotte message="Bravo" expression="contente" celebration="a" />);
     rerender(<Mascotte message="Bravo !" expression="contente" celebration="a" />);
-    expect(sonsJoues()).toEqual(['celebration']);
     rerender(<Mascotte message="Bravo" expression="contente" celebration="b" />);
-    expect(sonsJoues()).toEqual(['celebration', 'celebration']);
     rerender(<Mascotte message="Bravo" expression="encourageante" celebration={null} />);
-    expect(sonsJoues()).toHaveLength(2);
+    expect(sonsJoues()).toEqual([]);
   });
 
   it.each([
@@ -350,24 +350,25 @@ describe('Son de célébration : service centralisé, muet selon le bouton son',
     return { service, joues, arreter };
   }
 
-  it('« celebration » fait partie des sons du service centralisé', () => {
-    expect(SONS).toContain('celebration');
+  it('confettis : plus de son « celebration » à part ; les sons fêtés passent par le service centralisé', () => {
+    expect(SONS).not.toContain('celebration');
+    expect(SONS_FETE.every((nom) => SONS.includes(nom))).toBe(true);
     const code = readFileSync(join(src, 'components', 'Mascotte.jsx'), 'utf8');
-    expect(code).toMatch(/import \{ SON_CELEBRATION, jouerSon \} from '\.\.\/services\/sons\.js'/);
-    expect(SON_CELEBRATION).toBe('celebration');
+    expect(code).toMatch(/import \{ jouerSon \} from '\.\.\/services\/sons\.js'/);
+    expect([...code.matchAll(/jouerSon\(([^)]*)\)/g)].map((m) => m[1])).toEqual(["'mascotte'"]); // toucher de Pilou seulement
     expect(code).not.toMatch(/AudioContext|new Audio/);
   });
 
   it('son actif : joué ; bouton son coupé par l’enfant : muet ; sons coupés par le parent : muet', async () => {
     const { service, joues, arreter } = await serviceDebloque();
-    expect(service.jouer('celebration')).toBe(true);
+    expect(service.jouer('fanfare')).toBe(true);
     choisirSonEnfant(false);
-    expect(service.jouer('celebration')).toBe(false);
+    expect(service.jouer('fanfare')).toBe(false);
     choisirSonEnfant(true);
-    expect(service.jouer('celebration')).toBe(true);
+    expect(service.jouer('fanfare')).toBe(true);
     await act(() => enregistrerSons(false));
-    expect(service.jouer('celebration')).toBe(false);
-    expect(joues).toEqual(['celebration', 'celebration']);
+    expect(service.jouer('fanfare')).toBe(false);
+    expect(joues).toEqual(['fanfare', 'fanfare']);
     arreter();
   });
 });

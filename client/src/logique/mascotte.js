@@ -24,7 +24,7 @@ export const CONTEXTES_MASCOTTE = {
 export const expressionDe = (contexte) => CONTEXTES_MASCOTTE[contexte] ?? REPOS;
 export const expressionValide = (expression) => (EXPRESSIONS_PILOU.includes(expression) ? expression : REPOS);
 
-// Moments fêtés par des confettis (et le son « celebration ») : jamais une réponse à revoir.
+// Moments fêtés par des confettis (leur son est celui de l'événement, clochettes comprises : SONS_FETE) : jamais une réponse à revoir.
 export const CONTEXTES_CELEBRES = ['bonneReponse', 'autocollantGagne'];
 export const estCelebre = (contexte) => CONTEXTES_CELEBRES.includes(contexte);
 

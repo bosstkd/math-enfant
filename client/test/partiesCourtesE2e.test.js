@@ -16,7 +16,10 @@ import {
   partiePartageCourt,
   partiePartageLongDistribue,
   partiePlateauCharge,
+  PLATEAU_DIZAINES_PLEIN,
+  partieDizainesPleine,
 } from '../e2e/partiesCourtes.js';
+import { MAX_PAR_SORTE, plateauDizainesValide, valeurAssemblage } from '../src/logique/dizaines.js';
 import { destinatairesValides, genererEnonceBoutique, plateauValide } from '../src/logique/boutique.js';
 import { partieValide } from '../src/logique/parties.js';
 import { OBJETS_MAX, enEquilibre, genererEnonceBalance, quantiteValide } from '../src/logique/balance.js';
@@ -24,6 +27,25 @@ import { TAILLE_SERIE } from '../../partage/niveaux.js';
 
 const DOSSIER_E2E = join(import.meta.dirname, '..', 'e2e');
 const relue = (partie, operation, niveau = 1) => partieValide(JSON.parse(JSON.stringify(partie)), { operation, niveau });
+
+// Boucles `for (let i = 0; i < N; …)` du code : N tours et nombre de `.click(` du corps (instruction seule ou bloc).
+function touchersEnBoucle(code) {
+  const boucles = [];
+  for (const m of code.matchAll(/for \(let \w+ = 0; \w+ < (\d+);[^)]*\)\s*/g)) {
+    const debut = m.index + m[0].length;
+    let fin = code.indexOf(';', debut);
+    if (code[debut] === '{') {
+      let profondeur = 0;
+      for (fin = debut; fin < code.length; fin += 1) {
+        if (code[fin] === '{') profondeur += 1;
+        if (code[fin] === '}' && --profondeur === 0) break;
+      }
+    }
+    const touchers = (code.slice(debut, fin + 1).match(/\.click\(/g) ?? []).length;
+    if (touchers > 0) boucles.push({ tours: Number(m[1]), touchers });
+  }
+  return boucles;
+}
 
 describe('Parties courtes des tests navigateur', () => {
   it('hasard reproductible dans [0, 1[', () => {
@@ -119,8 +141,32 @@ describe('Parties courtes des tests navigateur', () => {
 
   it('aucune boucle de touchers répétés (plus de 3) dans la mise en page : brouillon injecté à la place', () => {
     const code = readFileSync(join(DOSSIER_E2E, 'miseEnPage.e2e.js'), 'utf8');
-    for (const [, n] of code.matchAll(/for \(let \w+ = 0; \w+ < (\d+);[^)]*\)\s*await [^;]*\.click\(/g)) expect(Number(n)).toBeLessThanOrEqual(3);
+    const boucles = touchersEnBoucle(code);
+    for (const { tours, touchers } of boucles) expect(tours * touchers, `${tours} tours × ${touchers} touchers`).toBeLessThanOrEqual(3);
     expect(code).toMatch(/partiePlateauCharge\(operation\)/);
+    expect(code).toMatch(/partieDizainesPleine\(\)/);
+  });
+
+  // Story #242 : l'ancien contrôle ne voyait que les boucles sans accolades ; « dizaines et unités » touchait 18 fois
+  // « Poser » dans une boucle entre accolades (9 tours × 2) et dépassait son délai sous WebKit chargé.
+  it('détecteur de boucles : avec ou sans accolades, touchers multipliés par les tours', () => {
+    const ancien = `for (let i = 0; i < 9; i++) {\n  await a.click();\n  await b.click();\n}`;
+    expect(touchersEnBoucle(ancien)).toEqual([{ tours: 9, touchers: 2 }]);
+    expect(touchersEnBoucle('for (let k = 0; k < 3; k++) await page.getByRole(x).click();')).toEqual([{ tours: 3, touchers: 1 }]);
+    expect(touchersEnBoucle('for (const x of liste) { await x.click(); }')).toEqual([]);
+  });
+
+  it('dizaines « Composer » : plateau plein (9 + 9) accepté, jamais la bonne réponse au niveau 1', () => {
+    expect(PLATEAU_DIZAINES_PLEIN).toEqual({ dizaines: MAX_PAR_SORTE, unites: MAX_PAR_SORTE });
+    for (let graine = 1; graine <= 200; graine += 1) {
+      const partie = partieDizainesPleine(1, hasardGraine(graine));
+      const r = relue(partie, 'dizaines');
+      expect(r).not.toBeNull();
+      expect(r.index).toBe(0);
+      expect(r.serie.every((e) => e.mode === 'composer')).toBe(true);
+      expect(plateauDizainesValide(r.brouillon)).toEqual(PLATEAU_DIZAINES_PLEIN);
+      expect(r.serie[0].resultat).not.toBe(valeurAssemblage(PLATEAU_DIZAINES_PLEIN));
+    }
   });
 
   // Story #243 : la balance niveau 3 tirée au hasard pouvait avoir son équilibre à 20 objets, la quantité même du

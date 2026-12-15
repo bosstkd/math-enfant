@@ -7,8 +7,8 @@ import { resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
 
 test.use({ viewport: { width: 360, height: 640 } });
 
-// Durées des 9 sons (scripts/generer-sons.mjs).
-const DUREES = { bravo: 0.75, encourage: 0.5, clic: 0.06, piece: 0.45, caisse: 0.9, fanfare: 1.3, mascotte: 0.7, celebration: 0.6, saut: 0.35 };
+// Durées des 8 sons (scripts/generer-sons.mjs ; bravo, caisse et fanfare portent les clochettes des confettis).
+const DUREES = { bravo: 0.85, encourage: 0.5, clic: 0.06, piece: 0.45, caisse: 1.0, fanfare: 1.3, mascotte: 0.7, saut: 0.35 };
 const nomDuree = (d) => Object.keys(DUREES).find((n) => Math.abs(DUREES[n] - d) < 0.02) ?? (d < 0.01 ? 'vide' : `?${d}`);
 
 function espionAudio() {
@@ -62,7 +62,7 @@ test('aucun son avant le premier toucher, puis sons de la correction, sans erreu
 
   await page.getByRole('button', { name: /Addition/ }).click();
   await expect.poll(() => page.evaluate(() => window.__sons.contextes)).toBe(1);
-  // Les 9 sons sont décodés après ce premier toucher. Seul le WebKit local contourné (sans GStreamer) ne décode
+  // Les 8 sons sont décodés après ce premier toucher. Seul le WebKit local contourné (sans GStreamer) ne décode
   // jamais : la lecture n'y est pas vérifiable (annotation), le reste du test s'applique.
   let decodes = true;
   try {
@@ -81,12 +81,16 @@ test('aucun son avant le premier toucher, puis sons de la correction, sans erreu
   expect(joueApres[0]).toBe('vide'); // tampon de déverrouillage (Safari iOS)
   await page.getByRole('button', { name: 'Suivant' }).click();
   const enonce = await resultatAffiche(page);
+  const avantReponse = (await lectures()).length;
   await page.getByRole('button', { name: String(enonce), exact: true }).click();
-  // Célébration de Pilou (story #238) : confettis sur un calque sans pointeur, son de fête par le même service.
+  // Célébration de Pilou (story #238) : confettis sur un calque sans pointeur. Story #242 : un seul son pour la
+  // bonne réponse (bravo, clochettes de la fête comprises), plus aucun second son superposé.
   await expect(page.getByTestId('celebration')).toBeAttached();
   expect(await page.getByTestId('celebration').evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('none');
-  if (decodes) await expect.poll(lectures).toContain('bravo');
-  if (decodes) await expect.poll(lectures).toContain('celebration');
+  if (decodes) {
+    await expect.poll(async () => (await lectures()).slice(avantReponse)).toEqual(['bravo']);
+    expect((await lectures()).filter((n) => !['vide', 'clic', 'bravo'].includes(n))).toEqual([]);
+  }
   expect((await lectures()).every((n) => n in DUREES || n === 'vide')).toBe(true);
 
   // Pilou touché : son de la mascotte et salut animé.

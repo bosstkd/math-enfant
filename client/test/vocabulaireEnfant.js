@@ -13,7 +13,7 @@ export const MOTS_RELUS = [
   'autocollant', 'autocollants', 'avant', 'avec', 'avoir', 'b', 'baguette', 'balance', 'ballon', 'banane', 'barre',
   'barres', 'bien', 'bienvenue', 'bille', 'billet', 'biscuit', 'biscuits', 'bonbon', 'bonne', 'boucle', 'boulangerie',
   'bout', 'boutique', 'boutons', 'bravo', 'brioche', 'briques', 'c', 'ça', 'cadenas', 'cahier', 'caisse', 'calcul',
-  'carotte', 'ce', 'celebration', 'ceux', 'chacun', 'champion', 'chaque', 'chat', 'château', 'chercher', 'chien',
+  'carotte', 'ce', 'ceux', 'chacun', 'champion', 'chaque', 'chat', 'château', 'chercher', 'chien',
   'chiffre', 'choisie', 'choisir', 'choisis', 'ciel', 'ciseaux', 'citrouille', 'clic', 'client', 'coccinelle', 'coche',
   'combien', 'compose', 'composer', 'compte', 'compter', 'construis', 'contente', 'contenu', 'continue', 'continuer',
   'contre', 'cookie', 'correction', 'coucou', 'couleur', 'coupe', 'coupé', 'courage', 'couronne', 'coûte', 'crayon',

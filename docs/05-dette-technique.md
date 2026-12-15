@@ -14,6 +14,8 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Mise en service réelle non constatée sur le poste WSL2 | Story #223 | Avant de clore #223, #218 et #222 |
 | Ouverte | Recette des sons et du bouton son sur téléphone et tablette non faite | Stories #231 et #232 | Avant de clore #231 et #232 |
 | Ouverte | Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton | Constat de la story #227 | Avant de clore #225 |
+| Ouverte | Rendu des illustrations non contrôlé sur appareil réel | Story #237 | Avant toute publication |
+| Ouverte | Recette des expressions et confettis sur appareils | Story #238 | Avant de clore #238 |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -87,6 +89,20 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Reportée (story #241)** : aucun téléphone ni tablette dans l'environnement de développement, et l'écoute du son « à revoir » revient à l'équipe : la fiche reste EN ATTENTE, aucun résultat n'est inventé.
 - **Fermeture** : remplir `docs/preuves/sons-recette.md` (statut CONFORME) après la recette sur un téléphone et une tablette de chaque système ; si un son est refusé, modifier sa recette dans `scripts/generer-sons.mjs`, relancer `node scripts/generer-sons.mjs` et les tests.
 
+## Rendu des illustrations non contrôlé sur appareil réel
+
+- **Constat (story #237)** : les SVG (carte d'aventure et mondes, Pilou, autocollants, objets, argent, barres et cubes, icônes) ont été dessinés à la main, sans essai sur un vrai téléphone ou une vraie tablette ni relecture graphique.
+- **Risque** : dessin flou, coupé, illisible au soleil ou jugé peu adapté aux enfants sur un écran réel.
+- **Réduit (story #242)** : `client/e2e/appareils.e2e.js` ouvre la carte, l'album, les dizaines, un exercice et la boutique aux gabarits d'un iPhone 13, d'un iPad, d'un Pixel 7 et d'une Galaxy Tab S4 (taille, densité de pixels, toucher ; `client/e2e/gabarits.js`), dans Chromium, Firefox et WebKit ; chaque illustration différente doit être chargée, capturée à la densité de l'écran, réellement dessinée (au moins 2 % de points détachés du fond, `client/e2e/png.js`) et sans débordement. Testé aussi par `client/test/appareilsE2e.test.js` (gabarits, décodage des captures). La fiche `docs/preuves/illustrations-recette.md` liste les contrôles sur appareils et la relecture graphique, au statut EN ATTENTE : aucun téléphone ni tablette dans l'environnement de développement, aucun résultat inventé.
+- **Fermeture** : remplir `docs/preuves/illustrations-recette.md` (statut CONFORME) sur un téléphone et une tablette de chaque système, relecture de l'équipe comprise.
+
+## Recette des expressions et confettis sur appareils
+
+- **Constat (story #238)** : `docs/preuves/sons-recette.md` a reçu des lignes (confettis, mouvement réduit) restées EN ATTENTE, faute d'iPhone, d'iPad et d'appareil Android.
+- **Risque** : animation saccadée ou confettis gênants sur un appareil lent ; réglage « Réduire les animations » du système non suivi.
+- **Réduit (story #242)** : la fiche détaille désormais les expressions de Pilou et les confettis (tenus sur Pilou, < 2 s, jamais bloquants), et `client/e2e/appareils.e2e.js` les vérifie aux quatre gabarits d'appareils dans les trois moteurs (expressions curieuse/encourageante/contente, confettis dans la scène de Pilou finis avant 2 s, « Suivant » touché aussitôt à travers eux, salut de Pilou au toucher, aucun confetti ni animation en cours avec « Réduire les animations »). Les cases de la fiche restent EN ATTENTE : une émulation n'est pas une recette.
+- **Fermeture** : remplir les lignes « Pilou », « Confettis » et « Réduire les animations » de `docs/preuves/sons-recette.md` sur iPhone, iPad et Android (statut CONFORME avec le reste de la fiche).
+
 ## Job CI preuve-mongodb-44 rouge sur le runner
 
 - **Constat (story #227, API GitHub en lecture anonyme, 15/12/2026)** : sur les runs 59 (`ec7afb3`), 63 (`08d21c4`) et 64 (`61e70bf`), le job `preuve-mongodb-44` échoue à l'étape « Preuve MongoDB 4.4 sur le runner » ; sa seule annotation est « Process completed with exit code 1 ». Le critère non conforme figure dans l'artefact `preuve-mongodb-44` et dans le journal du job, tous deux lisibles seulement avec un jeton GitHub. Même constat pour le job `demarrer-app` (story #233) sur son premier run (65, `206b459`) : rouge, « Process completed with exit code 1 » pour seule annotation ; `sonde-volume` et `compose-devpilot` y sont de nouveau au vert.
@@ -94,6 +110,11 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Réduit (story #235)** : `scripts/preuve-demarrer-app.sh` publie désormais son statut et ses critères non conformes en annotations : la cause du job `demarrer-app` sera lisible sans jeton au prochain run.
 - **Réduit (story #241)** : `scripts/preuve-mongodb-44.sh` publie à son tour, avec `GITHUB_ACTIONS=true`, son statut (`::notice title=preuve-mongodb-44::`, commit compris), chaque critère non conforme avec son détail **et un extrait de la sortie concernée** (lignes d'étape, `ÉCHEC`, `FAIL`, annotations des scripts imbriqués qui restaient enfermées dans le journal, codes de sortie ; 15 lignes au plus), Docker inutilisable et clone impossible (`::error title=preuve-mongodb-44::`). La cause des deux jobs rouges est donc lisible sans jeton dès leur prochain run. Testé par `server/test/preuveMongo44.test.js`.
 - **Fermeture** : relever les annotations du prochain run (API anonyme `check-runs/<id>/annotations`), corriger la cause, puis constater les deux jobs au vert.
+
+## Dettes fermées par la story #242
+
+- **Test WebKit instable sous charge** : cause relevée dans la durée du test, comme pour la boutique (story #243) : « dizaines et unités » touchait 18 fois « Poser une barre/un cube » (9 tours × 2 touchers dans une boucle entre accolades) avant d'attendre le bouton « Décomposer » ; sous WebKit avec tous les cœurs occupés, le délai du test expirait pendant cette attente, qui n'était que l'étape suivante (aucune animation ni transition ne déplace ce bouton, vérifié dans `styles.css`). Le contrôle « aucune boucle de plus de 3 touchers » de la story #243 ne voyait que les boucles sans accolades : il compte désormais tours × touchers de toute boucle (`touchersEnBoucle`, testé sur l'ancienne forme). Le mode « Composer » s'ouvre plateau déjà plein (`partieDizainesPleine`, brouillon `PLATEAU_DIZAINES_PLEIN` 9 + 9 = 99, jamais la réponse au niveau 1 ; `injecterParties` écrit plusieurs parties en une fois) : même mise en page mesurée, zéro toucher répété. Testé par `client/test/partiesCourtesE2e.test.js` ; test joué au vert dans Chromium et WebKit.
+- **Sons de célébration superposés** : le son `celebration` (clochettes des confettis) était joué par Pilou au même instant que `bravo`, `caisse` ou `fanfare`. Les clochettes sont désormais **fusionnées** dans ces trois sons (`ajouterClochettes` de `scripts/generer-sons.mjs`, placées après le motif de chaque son, partiels sous la fréquence de Nyquist) ; le fichier `celebration.wav` et son appel par `Mascotte` sont retirés : un seul son par événement fêté (`SONS_FETE`). Testé par `client/test/sons.test.jsx` (clochettes détectées à leur place dans chaque son fêté et absentes des autres, un seul son à la bonne réponse, au paiement et à l'autocollant), `client/test/mascotte.test.jsx` (Pilou ne joue aucun son de fête) et `client/e2e/sons.e2e.js` (une seule lecture, `bravo`, à la bonne réponse). L'écoute sur appareils réels reste dans la recette des sons (lignes mises à jour, EN ATTENTE).
 
 ## Dettes fermées par la story #241
 

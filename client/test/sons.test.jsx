@@ -6,8 +6,20 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { DUREE_MAX, NOMS_SONS, genererWav, lireWav } from '../../scripts/generer-sons.mjs';
-import { SONS, estPaiement, messagePaiement, sonReponse } from '../src/logique/sons.js';
+import {
+  DUREE_CLOCHETTES,
+  DUREE_MAX,
+  FREQUENCE,
+  FREQUENCES_CLOCHETTES,
+  NOMS_SONS,
+  RECETTES,
+  SONS_AVEC_CLOCHETTES,
+  echantillons,
+  genererWav,
+  lireWav,
+  partielsSousNyquist,
+} from '../../scripts/generer-sons.mjs';
+import { SONS, SONS_FETE, estPaiement, messagePaiement, sonReponse } from '../src/logique/sons.js';
 
 vi.mock('../src/services/sons.js', async (original) => {
   const vrai = await original();
@@ -31,10 +43,10 @@ beforeEach(() => {
 
 const sonsJoues = () => jouerSon.mock.calls.map(([nom]) => nom);
 
-describe('Les 9 sons : ressources de l’application', () => {
-  it('neuf sons, un fichier chacun, tous fabriqués par scripts/generer-sons.mjs (identiques à l’octet)', () => {
+describe('Les 8 sons : ressources de l’application', () => {
+  it('huit sons, un fichier chacun, tous fabriqués par scripts/generer-sons.mjs (identiques à l’octet)', () => {
     expect([...SONS].sort()).toEqual([...NOMS_SONS].sort());
-    expect(SONS).toHaveLength(9);
+    expect(SONS).toHaveLength(8);
     expect(readdirSync(dossierSons).sort()).toEqual(SONS.map((s) => `${s}.wav`).sort());
     for (const nom of SONS) expect(readFileSync(join(dossierSons, `${nom}.wav`)).equals(genererWav(nom)), nom).toBe(true);
   });
@@ -229,6 +241,61 @@ describe('Service sonore : préchargement, premier toucher, lecture', () => {
   });
 });
 
+// Part de l'énergie d'un extrait à la fréquence `f` (Goertzel) : ≈ 0,5 pour une sinusoïde pure, ≈ 0 sans elle.
+function partFrequence(t, f, debut, duree) {
+  const d = Math.floor(debut * FREQUENCE);
+  const extrait = t.slice(d, d + Math.floor(duree * FREQUENCE));
+  const w = (2 * Math.PI * f) / FREQUENCE;
+  let [s1, s2] = [0, 0];
+  for (const x of extrait) [s1, s2] = [x + 2 * Math.cos(w) * s1 - s2, s1];
+  const puissance = s1 * s1 + s2 * s2 - 2 * Math.cos(w) * s1 * s2;
+  const energie = extrait.reduce((e, x) => e + x * x, 0) || 1;
+  return (2 * puissance) / (extrait.length * energie);
+}
+
+// Story #242 : les clochettes des confettis étaient un son à part (« celebration »), joué en même temps que bravo,
+// caisse ou fanfare. Elles sont fusionnées dans ces trois sons : un seul son par événement fêté.
+describe('Clochettes de la célébration fusionnées dans le son de l’événement (story #242)', () => {
+  it('les sons fêtés sont exactement ceux qui portent les clochettes ; plus de fichier « celebration »', () => {
+    expect([...SONS_AVEC_CLOCHETTES].sort()).toEqual([...SONS_FETE].sort());
+    expect(NOMS_SONS).not.toContain('celebration');
+    expect(readdirSync(dossierSons)).not.toContain('celebration.wav');
+  });
+
+  it('chaque événement fêté joue un son à clochettes, une réponse à revoir jamais', () => {
+    const calcul = { operation: 'addition', a: 2, b: 3, resultat: 5 };
+    const paiement = { ...calcul, articles: [{ prix: 2 }, { prix: 3 }] };
+    expect(SONS_FETE).toContain(sonReponse(calcul, true));
+    expect(SONS_FETE).toContain(sonReponse(paiement, true));
+    expect(SONS_FETE).not.toContain(sonReponse(calcul, false));
+    expect(SONS_FETE).toContain('fanfare'); // autocollant gagné (Exercice)
+  });
+
+  it.each(SONS_FETE)('%s : clochettes audibles à leur place, entières dans la durée du son', (nom) => {
+    const { duree, clochettes } = RECETTES[nom];
+    expect(clochettes + DUREE_CLOCHETTES).toBeLessThanOrEqual(duree + 1e-9);
+    const t = echantillons(nom);
+    // 4e clochette (do aigu) : présente dans sa fenêtre, absente avant les clochettes.
+    const aigu = FREQUENCES_CLOCHETTES[3];
+    const fenetre = clochettes + 3 * 0.07;
+    expect(partFrequence(t, aigu, fenetre, 0.08), `${nom} : clochette`).toBeGreaterThan(0.05);
+    expect(partFrequence(t, aigu, Math.max(0, clochettes - 0.1), 0.08), `${nom} : avant`).toBeLessThan(0.01);
+  });
+
+  it.each(SONS.filter((n) => !SONS_FETE.includes(n) && RECETTES[n].duree >= 0.3))('%s : sans clochettes', (nom) => {
+    const t = echantillons(nom);
+    expect(partFrequence(t, FREQUENCES_CLOCHETTES[3], 0.1, 0.08)).toBeLessThan(0.01);
+  });
+
+  it('partiels des clochettes sous la fréquence de Nyquist (aucun repli parasite)', () => {
+    for (const f of FREQUENCES_CLOCHETTES) {
+      const gardes = partielsSousNyquist([{ rapport: 1 }, { rapport: 2.76 }, { rapport: 5.4 }], f);
+      expect(gardes.length).toBeGreaterThan(0);
+      for (const p of gardes) expect(p.rapport * f).toBeLessThan(FREQUENCE / 2);
+    }
+  });
+});
+
 // Série d'additions fixe : 2 + 3 = 5.
 const serieFixe = () =>
   Array.from({ length: 5 }, () => ({ operation: 'addition', a: 2, b: 3, resultat: 5, enonce: '2 + 3 = ?', propositions: [4, 5, 6] }));
@@ -244,7 +311,7 @@ describe('Composants partagés : bon son et son équivalent visuel', () => {
     expect(screen.getByRole('button', { name: 'Réessayer' })).toBeInTheDocument();
     await utilisateur.click(screen.getByRole('button', { name: 'Réessayer' }));
     await utilisateur.click(screen.getByRole('button', { name: '5' }));
-    expect(sonsJoues()).toEqual(['encourage', 'bravo', 'celebration']);
+    expect(sonsJoues()).toEqual(['encourage', 'bravo']); // un seul son par réponse (story #242)
     expect(screen.getByTestId('mascotte').dataset.expression).toBe('contente');
     expect(screen.getByTestId('celebration')).toBeInTheDocument();
     expect(screen.queryByTestId('paiement-valide')).toBeNull();
@@ -265,7 +332,7 @@ describe('Composants partagés : bon son et son équivalent visuel', () => {
       }
       expect(sonsJoues().includes('fanfare')).toBe(attendu);
       if (attendu) {
-        expect(sonsJoues().slice(-2)).toEqual(['fanfare', 'celebration']);
+        expect(sonsJoues().slice(-2)).toEqual(['bravo', 'fanfare']); // dernière réponse, puis fin de série : jamais au même toucher
         expect(screen.getByTestId('celebration')).toBeInTheDocument();
         expect(within(screen.getByTestId('autocollant-gagne')).getByText(MESSAGE_AUTOCOLLANT)).toBeInTheDocument();
       } else expect(screen.queryByTestId('autocollant-gagne')).toBeNull();
@@ -290,7 +357,7 @@ describe('Composants partagés : bon son et son équivalent visuel', () => {
     // équivalent visuel : l'argent posé est sur le plateau (animation CSS argent-tomber)
     expect(within(screen.getByTestId('plateau')).getAllByRole('button').length).toBe(sonsJoues().length);
     await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
-    expect(sonsJoues().slice(-2)).toEqual(['caisse', 'celebration']);
+    expect(sonsJoues().slice(-2)).toEqual(['piece', 'caisse']);
     expect(screen.getByTestId('paiement-valide')).toHaveTextContent('Payé !');
   });
 
