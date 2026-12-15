@@ -111,19 +111,37 @@ body {
   box-shadow: 0 4px 0 rgba(0, 0, 0, 0.1);
 }
 
-/* Mise en page commune de l'espace enfant : gros bouton son toujours visible (coin haut droit). */
+/* Espace enfant (story #235) : une bande de 72 px en haut, hors du défilement, porte le bouton son ; seul le
+   contenu en dessous défile. Le bouton reste donc toujours à portée (jeu long compris) sans jamais être posé sur un
+   élément de la page, et sans position fixe ni collante. */
 .espace-enfant {
-  position: relative;
-  padding-top: 72px;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
 }
 
-/* Bouton son : posé dans la bande réservée en haut de l'espace enfant (padding-top), jamais fixe à l'écran :
-   il défile avec la page et ne peut donc masquer aucun élément. */
+.espace-enfant__bande {
+  flex: 0 0 72px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 8px;
+}
+
+/* relative : les éléments en position absolue (ex. .visuellement-cache) restent dans le cadre qui défile. */
+.espace-enfant__contenu {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* Bouton son : dans la bande du haut (relative : repère du cadenas). */
 .bouton-son {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  z-index: 20;
+  position: relative;
+  flex: none;
   width: 64px;
   height: 64px;
   min-width: 64px;

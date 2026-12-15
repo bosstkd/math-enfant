@@ -129,24 +129,32 @@ test('bouton son : coupé par l’enfant (gardé au rechargement, aucun son), bl
   await expect(bloque.locator('[data-dessin="cadenas"]')).toBeAttached();
 });
 
-// Bouton son (story #234) : jamais fixe à l'écran ; il défile avec la page, donc ne masque rien une fois la page défilée.
-test('bouton son : défile avec la page, aucun élément masqué après défilement', async ({ page }) => {
+// Bouton son (story #235) : la bande du haut ne défile pas ; seul le contenu défile, dans son cadre. Le bouton reste à
+// portée en bas d'une page longue (jeu long compris) sans être posé sur un élément, ni fixe ni collant.
+test('bouton son : toujours à portée après défilement, aucun élément masqué', async ({ page }) => {
   await simulerApi(page);
   await page.setViewportSize({ width: 360, height: 640 });
   await page.goto('./album');
   const bouton = page.getByTestId('bouton-son');
   const avant = await bouton.boundingBox();
   const defilement = await page.evaluate(() => {
-    window.scrollTo(0, document.documentElement.scrollHeight);
-    return window.scrollY;
+    const cadre = document.querySelector('.espace-enfant__contenu');
+    cadre.scrollTo(0, cadre.scrollHeight);
+    return { cadre: cadre.scrollTop, fenetre: window.scrollY };
   });
-  expect(defilement, 'la page de l’album doit défiler à 360 px').toBeGreaterThan(0);
-  await expect.poll(async () => (await bouton.boundingBox()).y).toBeCloseTo(avant.y - defilement, 0);
-  // Au coin haut droit de la fenêtre défilée : un élément de la page, jamais le bouton son posé dessus.
-  const auCoin = await page.evaluate(() => {
-    const e = document.elementFromPoint(window.innerWidth - 40, 40);
-    return e?.closest('.bouton-son') !== null;
-  });
-  expect(auCoin).toBe(false);
+  expect(defilement.cadre, 'l’album doit défiler à 360 px').toBeGreaterThan(0);
+  expect(defilement.fenetre, 'la fenêtre elle-même ne défile pas').toBe(0);
+  // Le bouton n'a pas bougé et reste touchable : il coupe le son depuis le bas de l'album.
+  expect(await bouton.boundingBox()).toEqual(avant);
+  await bouton.click();
+  await expect(bouton).toHaveAttribute('data-etat', 'coupe');
+  // Sous le bouton : le bouton lui-même, jamais un élément de la page remonté sous lui.
+  const sousLeBouton = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.bouton-son') !== null,
+    { x: avant.x + avant.width / 2, y: avant.y + avant.height / 2 });
+  expect(sousLeBouton).toBe(true);
+  // Un autocollant du bas de l'album est visible au-dessous de la bande, jamais sous elle.
+  const dernier = page.locator('[data-testid^="autocollant-"]').last();
+  await expect(dernier).toBeInViewport();
+  expect((await dernier.boundingBox()).y).toBeGreaterThanOrEqual(avant.y + avant.height);
   await verifierMiseEnPage(page, 'album défilé');
 });

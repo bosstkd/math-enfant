@@ -22,6 +22,7 @@
 # CONFORME|NON CONFORME »), criteres.txt, 1-releve/ et 2-apres-wsl/ (sorties brutes, $HOME remplacé par ~).
 # Variables : DOSSIER_CLONE, DOSSIER_PREUVE, DELAI_SANTE (300), DELAI_ECRITURE (120) ; pour les tests : FICHIER_VERSION_NOYAU,
 #   FICHIER_STAT (/proc/stat), FICHIER_CPUINFO, FICHIER_WSL_CONF (seule adaptation des blocs : chemin de /etc/wsl.conf).
+# CI : GITHUB_ACTIONS=true → annotations « ::notice|error title=demarrer-app:: » (statut, critères non conformes, refus).
 # Codes : 0 conforme (ou en cours, sans écart) ; 1 critère non conforme ; 2 usage ou README sans les 5 blocs ;
 #         3 Docker inutilisable ; 4 prérequis non remplis.
 set -uo pipefail
@@ -85,9 +86,18 @@ adapter() { printf '%s' "${1//\/etc\/wsl.conf/$FICHIER_WSL_CONF}"; }
 
 # ------------------------------------------------------------------ outils
 masquer() { sed "s#$HOME#~#g"; }
+# En CI (GITHUB_ACTIONS=true) : annotation lisible sans jeton (story #235), comme preuve-sonde-volume.sh. Le statut,
+# chaque critère non conforme et les refus (Docker, prérequis) sont publiés ; « % » et fins de ligne encodés.
+annoter() { # niveau (notice|error), texte
+  [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+  local t=${2//%/%25}
+  t=${t//$'\r'/%0D}
+  echo "::$1 title=demarrer-app::${t//$'\n'/%0A}"
+}
 critere() { # phase|critère|résultat (« | » du texte remplacé : séparateur et tableau Markdown)
   printf '%s|%s|%s\n' "$1" "${2//|//}" "${3//|//}" >>"$CRITERES"
   echo "[$3] $2"
+  [ "$3" = OK ] || [[ "$3" == SANS\ OBJET* ]] || annoter error "$1 — $2 : $3"
 }
 valeur() { sed -n "s/^$1=//p" "$2" 2>/dev/null | tail -n 1; }
 port_occupe() {
@@ -202,6 +212,7 @@ rediger() {
     fi
   } >"$DOSSIER_PREUVE/README.md"
   echo "Statut : $statut — $DOSSIER_PREUVE/README.md"
+  annoter notice "Statut : $statut (commit ${commit:-aucun}, Docker : ${systeme:-non relevé})"
   [ "$statut" != "NON CONFORME" ]
 }
 
@@ -210,6 +221,7 @@ if [ "$phase" = rediger ]; then rediger; exit; fi
 etat=$(etat_docker) || true
 if [ "$phase" = releve ] && [ "$etat" != pret ]; then
   echo "Docker inutilisable (${etat:-inconnu}) : relevé impossible ici, rien n'est écrit." >&2
+  annoter error "Docker inutilisable (${etat:-inconnu}) : relevé impossible, rien n'est écrit."
   exit 3
 fi
 trap a_la_sortie EXIT
@@ -226,7 +238,7 @@ if [ "$phase" = releve ]; then
   for p in "$PORT_DEFAUT" "$PORT_BLOC2"; do port_occupe "$p" && prerequis+=("port $p déjà occupé"); done
   [ -n "$IMAGE_MONGO_RECENTE" ] || prerequis+=("image de la version 8 de MongoDB introuvable dans scripts/preuve-sonde-volume.sh")
   if [ "${#prerequis[@]}" -gt 0 ]; then
-    for p in "${prerequis[@]}"; do echo "PRÉREQUIS : $p" >&2; done
+    for p in "${prerequis[@]}"; do echo "PRÉREQUIS : $p" >&2; annoter error "PRÉREQUIS : $p"; done
     echo "Rien n'a été lancé ni effacé." >&2
     exit 4
   fi

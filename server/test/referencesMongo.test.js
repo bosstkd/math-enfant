@@ -189,6 +189,26 @@ describe('Registre de la dette technique', () => {
     ]) {
       expect(fermees234, titre).toContain(`**${titre}**`);
     }
+    // Story #235 : trois dettes fermées ; les trois qui exigent le poste WSL2 ou de vrais appareils restent ouvertes,
+    // réduites, et leurs preuves restent EN ATTENTE (jamais inventées).
+    const fermees235 = registre.slice(registre.indexOf('## Dettes fermées par la story #235'), registre.indexOf('## Dettes fermées par la story #234'));
+    for (const titre of [
+      'Détection JavaScript partielle par rapport à gitleaks',
+      'Traduction Go → JavaScript limitée aux constructions utilisées par gitleaks 8.30.1',
+      'Bouton son hors de vue après défilement',
+    ]) {
+      expect(fermees235, titre).toContain(`**${titre}**`);
+    }
+    for (const titre of [
+      'Démarrage avec contrôles préalables non constaté sur le poste WSL2',
+      'Commandes du README « Lancer l\'application » non constatées avec le vrai Docker',
+      'Recette des sons et du bouton son sur téléphone et tablette non faite',
+    ]) {
+      expect(registre, titre).toContain(`| Ouverte | ${titre} |`);
+    }
+    expect(registre.match(/\*\*Réduit \(story #235\)\*\*/g).length).toBeGreaterThanOrEqual(3);
+    expect(recette).toMatch(/Jeu long défilé jusqu'en bas : le son se coupe sans remonter/);
+    expect(readFileSync(join(racine, 'docs/preuves/demarrer-app/README.md'), 'utf8')).toMatch(/^Statut : EN ATTENTE$/m);
     const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #225'));
     for (const titre of ['Service `mongo-compat` redondant', 'Liste tenue à la main des opérateurs des versions 5.0+ de MongoDB', 'Contrôle de santé espacé dans le cas `attente-mongo`']) {
       expect(fermees, titre).toContain(`**${titre}**`);

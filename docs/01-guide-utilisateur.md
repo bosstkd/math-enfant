@@ -296,7 +296,7 @@ L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musi
 | Toucher Pilou | « hou-hou » du hibou | Pilou salue de l'aile et saute |
 
 1. Les sons commencent seulement après le premier toucher de l'enfant sur l'écran : rien ne sonne à l'ouverture de l'application.
-2. **Bouton son** : sur chaque écran de l'enfant, un gros bouton rond en haut à droite de l'écran montre un haut-parleur (il reste en haut de la page : quand l'enfant fait défiler l'écran, il remonte avec elle et ne cache jamais un autre bouton). Le toucher coupe le son (haut-parleur barré) ; le toucher de nouveau le remet. Les sons sont actifs au premier lancement. Ce choix est gardé sur l'appareil (rien d'autre n'est enregistré, aucune information personnelle) et retrouvé à la prochaine ouverture.
+2. **Bouton son** : sur chaque écran de l'enfant, un gros bouton rond en haut à droite de l'écran montre un haut-parleur (il reste toujours à sa place, dans une bande en haut de l'écran : quand l'enfant fait défiler un jeu long, seul le jeu défile en dessous ; le bouton reste à portée du doigt et ne cache jamais un autre bouton). Le toucher coupe le son (haut-parleur barré) ; le toucher de nouveau le remet. Les sons sont actifs au premier lancement. Ce choix est gardé sur l'appareil (rien d'autre n'est enregistré, aucune information personnelle) et retrouvé à la prochaine ouverture.
 3. Si le parent a coupé les sons (espace parent, case « Sons »), le bouton reste sur « son coupé » avec un cadenas et ne réagit pas : aucun son n'est joué.
 4. On peut aussi baisser le volume de l'appareil ; sur iPhone et iPad, le mode silencieux coupe aussi les sons de l'application.
 5. Toutes les informations restent visibles à l'écran : un enfant qui joue sans le son ne manque rien.

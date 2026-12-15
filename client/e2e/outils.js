@@ -17,7 +17,9 @@ export async function simulerApi(page) {
 
 /** Mesure : aucun défilement horizontal, et chaque bouton visible atteint sa taille minimale. Visible = a une boîte
  *  (getClientRects), éléments fixes compris : aucun bouton n'échappe à la mesure. Dans l'espace enfant, le bouton son
- *  est mesuré comme les autres, n'est jamais fixe ni collant, et ne chevauche aucun élément de la page. */
+ *  est mesuré comme les autres, n'est jamais fixe ni collant, reste dans la bande du haut (hors du cadre qui défile,
+ *  la fenêtre elle-même ne défilant pas) et ne chevauche aucun élément visible de la page (story #235 : un élément
+ *  remonté par le défilement est rogné par son cadre, seule sa partie visible compte). */
 export async function verifierMiseEnPage(page, nomEcran) {
   const mesures = await page.evaluate(() => {
     const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
@@ -26,21 +28,34 @@ export async function verifierMiseEnPage(page, nomEcran) {
       return { gauche: r.left + scrollX, haut: r.top + scrollY, droite: r.right + scrollX, bas: r.bottom + scrollY };
     };
     const son = document.querySelector('.bouton-son');
+    const contenu = document.querySelector('.espace-enfant__contenu');
+    const cadre = contenu && boite(contenu);
     const chevauches = [];
     if (son) {
       const b = boite(son);
       for (const e of document.querySelectorAll('button, a, input, img, svg, h1, h2, p, li, [data-testid]')) {
         if (e === son || e.contains(son) || son.contains(e) || !visible(e)) continue;
-        const r = boite(e);
+        let r = boite(e);
+        if (cadre && contenu.contains(e)) {
+          r = { gauche: Math.max(r.gauche, cadre.gauche), droite: Math.min(r.droite, cadre.droite),
+            haut: Math.max(r.haut, cadre.haut), bas: Math.min(r.bas, cadre.bas) };
+        }
         if (r.gauche < b.droite && r.droite > b.gauche && r.haut < b.bas && r.bas > b.haut)
           chevauches.push(`${e.tagName.toLowerCase()} « ${e.textContent.trim().slice(0, 30)} »`);
       }
     }
     return {
-      largeurPage: document.documentElement.scrollWidth,
+      largeurPage: Math.max(document.documentElement.scrollWidth, contenu ? contenu.scrollWidth : 0),
       largeurFenetre: window.innerWidth,
       espaceEnfant: document.querySelector('.espace-enfant') !== null,
-      son: son && { position: getComputedStyle(son).position, chevauches },
+      hauteurPage: document.documentElement.scrollHeight,
+      hauteurFenetre: window.innerHeight,
+      son: son && {
+        position: getComputedStyle(son).position,
+        chevauches,
+        dansBande: son.closest('.espace-enfant__bande') !== null,
+        dansCadre: contenu !== null && contenu.contains(son),
+      },
       boutons: [...document.querySelectorAll('button')].filter(visible).map((b) => {
         const r = b.getBoundingClientRect();
         return { texte: b.textContent.trim() || b.getAttribute('aria-label') || '', classe: b.className, largeur: r.width, hauteur: r.height, droite: r.right };
@@ -54,6 +69,9 @@ export async function verifierMiseEnPage(page, nomEcran) {
     expect(mesures.boutons.some((b) => b.classe.includes('bouton-son')), `${nomEcran} : bouton son non mesuré`).toBe(true);
     expect(['fixed', 'sticky'], `${nomEcran} : bouton son superposé au défilement`).not.toContain(mesures.son.position);
     expect(mesures.son.chevauches, `${nomEcran} : bouton son posé sur un élément`).toEqual([]);
+    expect(mesures.son.dansBande && !mesures.son.dansCadre, `${nomEcran} : bouton son hors de la bande du haut`).toBe(true);
+    expect(mesures.hauteurPage, `${nomEcran} : la fenêtre défile (le bouton son sortirait de la vue)`)
+      .toBeLessThanOrEqual(mesures.hauteurFenetre);
   }
   for (const b of mesures.boutons) {
     // Bouton discret « Parents » : touchable (≥ 48 px) mais volontairement moins visible.

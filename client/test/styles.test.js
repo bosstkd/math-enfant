@@ -220,13 +220,26 @@ describe('Album, présentation et mascotte animée', () => {
 });
 
 describe('Bouton son', () => {
-  it('jamais fixe ni collant : posé dans la bande réservée en haut de l’espace enfant, il défile avec la page', () => {
+  it('toujours à portée : dans la bande du haut, hors du défilement ; seul le contenu défile (story #235)', () => {
     const son = regle('.bouton-son');
     const espace = regle('.espace-enfant');
-    expect(son.position).toBe('absolute');
-    expect(espace.position).toBe('relative');
-    // la bande réservée (padding-top) contient tout le bouton : rien de la page ne peut se trouver dessous
-    expect(px(son.top) + px(son.height)).toBeLessThanOrEqual(px(espace['padding-top']));
+    const bande = regle('.espace-enfant__bande');
+    const contenu = regle('.espace-enfant__contenu');
+    // l'espace enfant occupe exactement la fenêtre : la page elle-même ne défile pas
+    expect(espace.display).toBe('flex');
+    expect(espace['flex-direction']).toBe('column');
+    expect(espace.height).toBe('100dvh');
+    expect(espace.overflow).toBeUndefined();
+    // bande de hauteur fixe, sans défilement, qui contient tout le bouton : rien de la page ne passe dessous
+    expect(bande.flex).toBe('0 0 72px');
+    expect(bande.overflow).toBeUndefined();
+    expect(px(son.height)).toBeLessThanOrEqual(72);
+    expect(son.position).toBe('relative');
+    // le contenu, seul, défile dans son cadre (il ne peut pas remonter sous la bande)
+    expect(contenu['overflow-y']).toBe('auto');
+    expect(contenu['min-height']).toBe('0');
+    // repère des éléments en position absolue : sans lui, ils échappent au cadre et font défiler la fenêtre
+    expect(contenu.position).toBe('relative');
     expect(px(son['min-width'])).toBeGreaterThanOrEqual(64);
     expect(px(son['min-height'])).toBeGreaterThanOrEqual(64);
     // aucun élément fixe ou collant dans l'application (il pourrait masquer un élément une fois la page défilée)
