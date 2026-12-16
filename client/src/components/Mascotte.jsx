@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import useMouvementReduit from '../hooks/useMouvementReduit.js';
 import { CONFETTIS, celebrationAnimee, expressionValide } from '../logique/mascotte.js';
-import { SON_CELEBRATION, jouerSon } from '../services/sons.js';
+import { jouerSon } from '../services/sons.js';
 
 // Mascotte « Pilou » (story #238) : un seul composant pour tous les écrans, exercices et jeux.
 // `expression` (logique/mascotte.js) : `neutre` (repos), `curieuse`, `contente`, `encourageante` — un dessin
 // différent chacun (yeux, sourcils, ailes, tête) et un petit geste CSS (coupé si mouvement réduit : l'image change seule).
 // Aucune expression triste, fâchée ou moqueuse : il n'en existe pas de dessin ; chaque bouche est un sourire.
-// `celebration` : événement de fête (bonne réponse, autocollant gagné) ; chaque nouvelle valeur vraie joue le son
-// « celebration » (service de sons centralisé : muet si son coupé) et des confettis < 2 s, sur un calque sans
-// pointeur (jamais bloquant). Mouvement réduit : aucun confetti.
+// `celebration` : événement de fête (bonne réponse, autocollant gagné) : des confettis < 2 s, sur un calque sans
+// pointeur (jamais bloquant). Mouvement réduit : aucun confetti. Aucun son ici (story #242) : les clochettes de la
+// fête sont fusionnées dans le son de l'événement (`bravo`, `caisse`, `fanfare`, joué par Exercice) ; un second son
+// superposé au même instant n'est plus joué.
 // Toucher Pilou : il répond par son « hou-hou » et un salut animé (`mascotte--coucou`, rejoué à chaque toucher).
 export { EXPRESSIONS, EXPRESSIONS_PILOU } from '../logique/mascotte.js';
 
@@ -91,14 +92,6 @@ export default function Mascotte({ message, expression = 'neutre', celebration =
   const etat = expressionValide(expression);
   const [coucou, setCoucou] = useState(0);
   const reduit = useMouvementReduit();
-  // Son de fête joué une fois par événement (référence gardée : pas de doublon en double montage StrictMode).
-  const celebree = useRef(null);
-  useEffect(() => {
-    if (!celebration || celebree.current === celebration) return;
-    celebree.current = celebration;
-    jouerSon(SON_CELEBRATION);
-  }, [celebration]);
-
   const toucher = () => {
     jouerSon('mascotte');
     setCoucou(coucou + 1);

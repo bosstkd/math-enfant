@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (f) => readFileSync(join(racine, f), 'utf8');
@@ -74,7 +75,7 @@ exit "\${CODE_NEUF:-0}"`,
   const sortie = join(bin, 'preuve.md');
   const r = spawnSync('bash', [join(racine, SCRIPT)], {
     encoding: 'utf8',
-    timeout: 30_000,
+    timeout: DELAI_SCRIPTS_MS,
     env: { PATH: `${bin}:${process.env.PATH}`, HOME: process.env.HOME, PROJET_SONDE: PROJET, DEMARRER_DEV: demarrer, SORTIE_PREUVE: sortie, ...env },
   });
   const appels = readFileSync(journal, 'utf8').trim().split('\n');

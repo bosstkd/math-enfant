@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (f) => readFileSync(join(racine, f), 'utf8');
@@ -148,7 +149,9 @@ function troisPhases(d, env = {}) {
   return { initial, docker, wsl };
 }
 
-describe('scripts/preuve-mise-en-service.sh (docker simulé, dépôt factice)', () => {
+// Chaque test lance jusqu'à trois relevés bash simulés : plusieurs secondes sur une machine chargée (répétition de
+// l'image tests en parallèle) ; le délai de 5 s par défaut y était dépassé.
+describe('scripts/preuve-mise-en-service.sh (docker simulé, dépôt factice)', { timeout: 60_000 }, () => {
   it('relevé initial : sorties demandées, hash du commit, README « EN COURS », code 0', () => {
     const d = depot();
     const { r, readme, fichier, npx, gitleaks, preuve } = lancer(d, 'initial');
@@ -210,7 +213,7 @@ describe('scripts/preuve-mise-en-service.sh (docker simulé, dépôt factice)', 
     const wsl = lancer(d, 'apres-wsl', { DEMARRE: iso(ENCORE + 100), BTIME: String(ENCORE + 50), ...e3 });
     expect(wsl.readme).toMatch(/^Statut : NON CONFORME$/m);
     expect(wsl.readme).toMatch(attendu);
-  });
+  }, DELAI_SCRIPTS_MS);
 
   it('application relancée à la main entre deux relevés : NON CONFORME, code 1', () => {
     const d = depot();

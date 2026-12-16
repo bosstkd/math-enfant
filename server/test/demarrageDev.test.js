@@ -11,6 +11,7 @@ import { parse } from 'yaml';
 import { afterEach, describe, expect, it } from 'vitest';
 import { fichiersDuDepot, rechercherDansDepot } from './referencesMongo.js';
 import { imageMongoFigee, versionMongoProduction } from './versionMongo.js';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (f) => readFileSync(join(racine, f), 'utf8');
@@ -58,7 +59,7 @@ esac`,
     ecrireExecutable(join(bin, 'sleep'), '/bin/sleep 0.05');
     const r = spawnSync('bash', [join(racine, 'mongo/sonder-volume.sh'), donnees], {
       encoding: 'utf8',
-      timeout: 20_000,
+      timeout: DELAI_SCRIPTS_MS,
       env: { PATH: `${bin}:${process.env.PATH}`, MONGOD: mode, DELAI_SONDE: '10' },
     });
     const appels = existsSync(journal) ? readFileSync(journal, 'utf8') : '';
@@ -178,7 +179,7 @@ describe('scripts/demarrer-dev.sh (une commande, docker simulé)', () => {
     const sim = simulerDocker(bin, volumes);
     const r = spawnSync('bash', [join(racine, 'scripts/demarrer-dev.sh')], {
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: DELAI_SCRIPTS_MS,
       env: { PATH: `${bin}:${process.env.PATH}`, HOME: bin, PROJET_DEV: PROJET, PAUSE_SANTE: '1', ...env },
     });
     return { r, sim, sortie: r.stdout + r.stderr };

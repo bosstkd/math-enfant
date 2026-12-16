@@ -49,6 +49,8 @@ test.describe('charte graphique de l’espace enfant', () => {
     }
     expect(exterieures, 'requêtes vers un site extérieur').toEqual([]);
     expect(polices.length, 'fichier de police servi par l’application').toBeGreaterThan(0);
+    // unicode-range : seul le jeu latin est téléchargé pour des écrans en français (les autres jeux d'Andika restent
+    // fournis, chargés seulement si un de leurs caractères s'affiche).
     for (const url of polices) expect(url).toMatch(/andika-latin-(400|700)-normal[^/]*\.woff2$/);
   });
 

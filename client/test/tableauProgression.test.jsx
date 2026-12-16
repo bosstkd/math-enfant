@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import TableauProgression from '../src/components/TableauProgression.jsx';
 import { NOTIONS } from '../src/data/operations.js';
+import { MESSAGE_HORS_CONNEXION } from '../src/logique/mascotte.js';
 import { LIBELLES_NOTION } from '../src/logique/progression.js';
 import { MESSAGE_PROGRES } from '../src/pages/Progression.jsx';
 import { CLE_NIVEAUX, CLE_SERIES, obtenirProfil } from '../src/services/progression.js';
@@ -75,7 +76,8 @@ describe('Page « Mes progrès »', () => {
     rendreApp('/');
     await utilisateur.click(screen.getByRole('button', { name: 'Mes progrès' }));
     expect(screen.getByRole('heading', { level: 1, name: 'Mes progrès' })).toBeInTheDocument();
-    expect(screen.getByText(MESSAGE_PROGRES)).toBeInTheDocument();
+    // fetch hors ligne par défaut (setup.js) : Pilou rassure (story #246)
+    expect(await screen.findByText(MESSAGE_HORS_CONNEXION)).toBeInTheDocument();
     await utilisateur.click(screen.getByRole('button', { name: /accueil/i }));
     expect(screen.getByRole('navigation', { name: 'Choisir une opération' })).toBeInTheDocument();
   });

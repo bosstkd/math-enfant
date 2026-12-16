@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { VitePWA } from 'vite-plugin-pwa';
+import { htmlApplication, optionsPwa } from './pwa.js';
 
 // BASE_HREF : préfixe d'URL sous lequel l'interface est servie (ex. /test/les-maths-en-jouant/).
 function normaliserBase(valeur) {
@@ -25,7 +27,8 @@ const relais = relaisApi(base, Number(process.env.PORT) || 3000);
 
 export default defineConfig({
   base,
-  plugins: [react()],
+  // Application installable (story #244) : manifeste, icônes et service worker (pwa.js).
+  plugins: [react(), htmlApplication(), VitePWA(optionsPwa(base))],
   server: {
     // Référentiel commun client/serveur (../partage) : lisible par le serveur de développement.
     fs: { allow: ['.', '../partage'] },

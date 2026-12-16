@@ -312,3 +312,33 @@ describe('docs/ : limites connues', () => {
     }
   });
 });
+
+// Story #245 : installer l'application depuis Windows (mode parent seulement), mobile en attente du HTTPS.
+describe('README.md : « Installer l’application depuis Windows »', () => {
+  const section = readme.split(/^## Installer l'application depuis Windows$/m)[1]?.split('\n## ')[0] ?? '';
+
+  it('pas à pas : Chrome ou Edge, adresse locale, mode parent, bouton Installer', () => {
+    expect(section).not.toBe('');
+    expect(section).toMatch(/\*\*Chrome\*\* ou \*\*Edge\*\*/);
+    expect(section).toContain('<http://localhost:8080>');
+    expect(section).toMatch(/mode parent/);
+    expect(section).toMatch(/« Parents »/);
+    expect(section).toMatch(/« Installer l'application »/);
+    expect(section).toMatch(/^1\. [\s\S]*^2\. [\s\S]*^3\. /m);
+  });
+
+  it('précise que l’installation sur un vrai mobile attend la mise en ligne en HTTPS', () => {
+    expect(section).toMatch(/vrai mobile attend[\s\S]*HTTPS/);
+  });
+
+  it('cite les textes réels du mode parent (phrase Firefox, étapes iPhone/iPad, libellé du bouton)', () => {
+    const composant = lire('client/src/components/InstallerApplication.jsx').replaceAll('’', "'");
+    expect(composant).toContain("Pour installer l'application, ouvrez-la avec Chrome ou Edge.");
+    expect(section).toContain("« Pour installer l'application, ouvrez-la\navec Chrome ou Edge. »");
+    expect(composant).toContain("'Installer l'application'");
+    for (const etape of ['Partager', "Sur l'écran d'accueil"]) {
+      expect(composant).toContain(etape);
+      expect(section).toContain(`« ${etape} »`);
+    }
+  });
+});

@@ -1,13 +1,18 @@
 // Sons de l'espace enfant (story #231) : quel son pour quel événement, et son équivalent visuel.
 // Logique pure ; la lecture est faite par le service unique `services/sons.js`.
 
-// Les 9 sons (un fichier `src/assets/sons/<nom>.wav` chacun, fabriqué par scripts/generer-sons.mjs) :
+// Les 8 sons (un fichier `src/assets/sons/<nom>.wav` chacun, fabriqué par scripts/generer-sons.mjs) :
 // bonne réponse joyeuse, réponse à revoir (son doux, jamais un buzzer), toucher d'un bouton, pièce qui tombe,
-// tiroir-caisse au paiement juste, fanfare de l'autocollant, réaction de Pilou, célébration (confettis, story #238),
-// saut de la grenouille (story #243).
+// tiroir-caisse au paiement juste, fanfare de l'autocollant, réaction de Pilou, saut de la grenouille (story #243).
+// Story #242 : les clochettes de la célébration (confettis de Pilou, story #238) ne sont plus un son à part, joué en
+// même temps que celui de la réponse : elles sont fusionnées dans les sons des événements fêtés (`SONS_FETE`).
 // Chacun a son équivalent visuel (test/sons.test.jsx) : message et humeur de Pilou, bouton enfoncé, argent qui
 // tombe sur le plateau, confirmation du paiement, autocollant qui apparaît, Pilou animé, confettis, grenouille qui saute.
-export const SONS = ['bravo', 'encourage', 'clic', 'piece', 'caisse', 'fanfare', 'mascotte', 'celebration', 'saut'];
+export const SONS = ['bravo', 'encourage', 'clic', 'piece', 'caisse', 'fanfare', 'mascotte', 'saut'];
+
+// Sons des événements fêtés par les confettis (bonne réponse, paiement juste, autocollant gagné) : chacun porte les
+// clochettes de la célébration. Un seul son par événement, jamais deux superposés.
+export const SONS_FETE = ['bravo', 'caisse', 'fanfare'];
 
 // Son de chaque saut de la grenouille (correction de « La grenouille », un par saut).
 export const SON_SAUT = 'saut';

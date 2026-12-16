@@ -608,8 +608,8 @@ export const DESSINS = {
   ciseaux: () => (
     <>
       <path d="M22 44 L52 8 M42 44 L12 8" fill="none" stroke="#8d99ae" strokeWidth="5" strokeLinecap="round" />
-      <circle cx="18" cy="50" r="8" fill="#fff" stroke="#ef476f" strokeWidth="4" />
-      <circle cx="46" cy="50" r="8" fill="#fff" stroke="#ef476f" strokeWidth="4" />
+      <circle cx="18" cy="50" r="8" fill="#fff" stroke="#d81b4f" strokeWidth="4" />
+      <circle cx="46" cy="50" r="8" fill="#fff" stroke="#d81b4f" strokeWidth="4" />
     </>
   ),
   coche: () => (
@@ -664,6 +664,21 @@ export const DESSINS = {
     <>
       <path d="M8 24 L20 24 L34 10 L34 54 L20 40 L8 40 Z" fill="#c9bba8" {...trait} />
       <path d="M42 22 L58 42 M58 22 L42 42" fill="none" stroke="#8d99ae" strokeWidth="6" strokeLinecap="round" />
+    </>
+  ),
+  // Mode d'emploi d'installation sur iPhone/iPad (story #245) : bouton « Partager » (boîte + flèche vers le haut)
+  // puis « Sur l'écran d'accueil » (carré + signe plus).
+  partager: () => (
+    <>
+      <path d="M22 24 L14 24 L14 58 L50 58 L50 24 L42 24" fill="#fff" {...trait} />
+      <path d="M32 40 L32 6" fill="none" stroke="#118ab2" strokeWidth="5" strokeLinecap="round" />
+      <path d="M22 16 L32 6 L42 16" fill="none" stroke="#118ab2" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+    </>
+  ),
+  'ecran-accueil': () => (
+    <>
+      <rect x="8" y="8" width="48" height="48" rx="10" fill="#fff" {...trait} />
+      <path d="M32 20 L32 44 M20 32 L44 32" fill="none" stroke={CONTOUR} strokeWidth="5" strokeLinecap="round" />
     </>
   ),
   hibou: () => (

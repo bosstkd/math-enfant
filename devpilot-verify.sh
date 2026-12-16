@@ -36,6 +36,10 @@ for module in server client; do
   (cd "$module" && npm test)
 done
 
+echo "=== Recettes sur appareils réels : cohérence et cases restantes (aucune observation faite ici) ==="
+node scripts/consigner-recette.mjs verifier
+node scripts/consigner-recette.mjs bilan
+
 echo "=== client : build (BASE_HREF=/test/les-maths-en-jouant/) ==="
 (cd client && BASE_HREF=/test/les-maths-en-jouant/ npm run build)
 grep -q '/test/les-maths-en-jouant/assets/' client/dist/index.html
@@ -84,10 +88,34 @@ declare -A empreintes=()
   fi
 )
 
+echo "=== client : application installable (Chromium) et hors connexion (Chromium, Firefox, WebKit) — Playwright ==="
+# Même suite que tests/lancer-tests.sh (script de test unique du conteneur « tests », job CI « tests »), sur client/dist
+# déjà construit. Moteurs préparés dans ce shell : leurs bibliothèques (LD_LIBRARY_PATH, EGL de WebKit…) et
+# E2E_NAVIGATEURS (moteurs retenus) servent aussi à la répétition sans Docker de l'image tests
+# (scripts/repeter-deploiement.mjs), qui relance cette suite. Moteur impossible ici : sauté avec avertissement
+# (exécuté par la CI) ; E2E_OBLIGATOIRE=1 → échec.
+moteurs_application=()
+for navigateur in $(tr ',' ' ' <<<"${E2E_NAVIGATEURS:-chromium,firefox,webkit}"); do
+  if exports=$(./scripts/preparer-navigateur.sh "$navigateur"); then
+    eval "$exports"
+    moteurs_application+=("$navigateur")
+  elif [ "${E2E_OBLIGATOIRE:-0}" = 1 ]; then
+    echo "ÉCHEC : $navigateur indisponible et E2E_OBLIGATOIRE=1" >&2
+    exit 1
+  else
+    echo "AVERTISSEMENT : $navigateur indisponible ici, ses tests application/hors connexion sont sautés (exécutés par la CI, job tests)." >&2
+  fi
+done
+if [ ${#moteurs_application[@]} -gt 0 ]; then
+  E2E_NAVIGATEURS=$(IFS=,; echo "${moteurs_application[*]}")
+  export E2E_NAVIGATEURS
+  (cd client && E2E_BUILD_FAIT=1 npm run test:application)
+fi
+
 echo "=== shellcheck des scripts de démarrage DevPilot ==="
 # Même contrôle que le job CI « compose-devpilot ». shellcheck du PATH, sinon ~/.cache/maths-en-jouant/shellcheck ;
 # absent : avertissement (vérifié par la CI) ; SHELLCHECK_OBLIGATOIRE=1 → échec.
-scripts_shellcheck=(scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/attente-services.sh demarrer-app.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh scripts/preuve-sonde-volume.sh scripts/preuve-mise-en-service.sh scripts/preuve-demarrer-app.sh)
+scripts_shellcheck=(scripts/verifier-compose-devpilot.sh scripts/forcer-panne-mongo-devpilot.sh scripts/preuve-wsl2-redeploiement.sh scripts/constater-bouton-devpilot.sh scripts/mongo-e2e.sh scripts/preuve-mongodb-44.sh scripts/demarrer-dev.sh scripts/attente-services.sh demarrer-app.sh scripts/preuve-demarrage-wsl2.sh mongo/sonder-volume.sh scripts/preuve-sonde-volume.sh scripts/preuve-mise-en-service.sh scripts/preuve-demarrer-app.sh tests/lancer-tests.sh)
 shellcheck_bin=$(command -v shellcheck || true)
 [ -n "$shellcheck_bin" ] || [ ! -x "$HOME/.cache/maths-en-jouant/shellcheck" ] || shellcheck_bin=$HOME/.cache/maths-en-jouant/shellcheck
 if [ -n "$shellcheck_bin" ]; then

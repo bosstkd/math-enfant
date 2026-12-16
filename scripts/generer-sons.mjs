@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fabrique les 9 sons de l'espace enfant (story #231) par synthèse, sans aucune ressource externe :
+// Fabrique les 8 sons de l'espace enfant (story #231) par synthèse, sans aucune ressource externe :
 // sons originaux, donc libres de droits, et reproductibles à l'octet près (hasard à graine fixe).
 // Format « compressé » au plus simple lisible partout (Safari iOS, Chrome Android, Firefox) : WAV PCM mono
 // 16 bits à 16 kHz, durées courtes (< 1,5 s), fondu d'entrée et de sortie, crête à 60 % pour rester doux.
@@ -71,6 +71,29 @@ const CLOCHE = [
   { rapport: 2.76, gain: 0.35 },
   { rapport: 5.4, gain: 0.12 },
 ];
+
+// Clochettes de la célébration de Pilou (story #238 : confettis d'une bonne réponse ou d'un autocollant gagné) :
+// pluie de petites clochettes aiguës do-mi-sol-do-sol, 0,6 s. Story #242 : jouées seules, elles se superposaient
+// au son de la réponse (deux sons au même instant) ; elles sont désormais FUSIONNÉES dans `bravo`, `caisse` et
+// `fanfare` (champ `clochettes` = début en secondes), un seul son par événement. Partiels sous la fréquence de
+// Nyquist (8 kHz) : aucun repli aigu parasite.
+export const DUREE_CLOCHETTES = 0.6;
+export const FREQUENCES_CLOCHETTES = [note(27), note(31), note(34), note(39), note(34)];
+export const partielsSousNyquist = (partiels, frequence) => partiels.filter((p) => p.rapport * frequence < FREQUENCE / 2);
+export function ajouterClochettes(t, debut, gain = 0.45) {
+  FREQUENCES_CLOCHETTES.forEach((frequence, i) =>
+    ajouterNote(t, {
+      debut: debut + i * 0.07,
+      duree: DUREE_CLOCHETTES - i * 0.07,
+      frequence,
+      partiels: partielsSousNyquist(CLOCHE, frequence),
+      attaque: 0.002,
+      decroissance: 0.09,
+      gain,
+    }),
+  );
+}
+
 const CUIVRE = [
   { rapport: 1, gain: 1 },
   { rapport: 2, gain: 0.5 },
@@ -81,9 +104,10 @@ const CUIVRE = [
 // Recettes : durée totale (s) + dessin du son. Aucune forme carrée ni dent de scie, aucune note grave
 // tenue : rien qui rappelle un buzzer.
 export const RECETTES = {
-  // Bonne réponse : arpège montant joyeux do-mi-sol-do.
+  // Bonne réponse : arpège montant joyeux do-mi-sol-do, puis les clochettes des confettis (fusionnées).
   bravo: {
-    duree: 0.75,
+    duree: 0.85,
+    clochettes: 0.25,
     dessiner: (t) => {
       [DO5, MI5, SOL5, DO6].forEach((frequence, i) =>
         ajouterNote(t, { debut: i * 0.09, duree: 0.75 - i * 0.09, frequence, partiels: DOUX, decroissance: 0.22, gain: i === 3 ? 0.9 : 0.6 }),
@@ -115,18 +139,20 @@ export const RECETTES = {
       ajouterNote(t, { debut: 0.22, duree: 0.2, frequence: 2200, partiels: CLOCHE, attaque: 0.001, decroissance: 0.03, gain: 0.25 });
     },
   },
-  // Tiroir-caisse : tiroir qui glisse puis « ding » clair à deux cloches.
+  // Tiroir-caisse : tiroir qui glisse puis « ding » clair à deux cloches, puis les clochettes des confettis.
   caisse: {
-    duree: 0.9,
+    duree: 1.0,
+    clochettes: 0.4,
     dessiner: (t) => {
       ajouterBruit(t, { debut: 0, duree: 0.12, gain: 0.5, lissage: 0.7, decroissance: 0.05, graine: 3 });
       ajouterNote(t, { debut: 0.1, duree: 0.8, frequence: note(14), partiels: CLOCHE, attaque: 0.002, decroissance: 0.25, gain: 0.6 });
       ajouterNote(t, { debut: 0.16, duree: 0.74, frequence: note(19), partiels: CLOCHE, attaque: 0.002, decroissance: 0.25, gain: 0.5 });
     },
   },
-  // Autocollant gagné : petite fanfare de cuivres sol-do-mi-sol, la dernière tenue.
+  // Autocollant gagné : petite fanfare de cuivres sol-do-mi-sol, la dernière tenue, sous les clochettes des confettis.
   fanfare: {
     duree: 1.3,
+    clochettes: 0.56,
     dessiner: (t) => {
       const notes = [SOL4, DO5, MI5, SOL5];
       notes.forEach((frequence, i) => {
@@ -142,16 +168,6 @@ export const RECETTES = {
           vibrato: derniere ? { frequence: 6, ampleur: 0.006 } : null,
         });
       });
-    },
-  },
-  // Célébration (story #238, confettis de Pilou) : pluie de petites clochettes aiguës do-mi-sol-do, légère.
-  celebration: {
-    duree: 0.6,
-    dessiner: (t) => {
-      [note(27), note(31), note(34), note(39), note(34)].forEach((frequence, i) =>
-        ajouterNote(t, { debut: i * 0.07, duree: 0.6 - i * 0.07, frequence, partiels: CLOCHE, attaque: 0.002, decroissance: 0.09, gain: 0.45 }),
-      );
-      ajouterBruit(t, { debut: 0, duree: 0.05, gain: 0.15, lissage: 0.2, decroissance: 0.01, graine: 11 });
     },
   },
   // Saut de la grenouille (story #243) : « boing » rond et bref qui monte puis retombe, sans note tenue.
@@ -174,12 +190,16 @@ export const RECETTES = {
 
 export const NOMS_SONS = Object.keys(RECETTES);
 
+// Sons qui portent les clochettes de la célébration (un seul son par événement fêté).
+export const SONS_AVEC_CLOCHETTES = NOMS_SONS.filter((nom) => RECETTES[nom].clochettes !== undefined);
+
 // Échantillons du son (Float64Array), normalisés à CRETE.
 export function echantillons(nom) {
   const recette = RECETTES[nom];
   if (!recette) throw new Error(`Son inconnu : ${nom}`);
   const t = new Float64Array(Math.round(recette.duree * FREQUENCE));
   recette.dessiner(t);
+  if (recette.clochettes !== undefined) ajouterClochettes(t, recette.clochettes);
   const max = t.reduce((m, v) => Math.max(m, Math.abs(v)), 0) || 1;
   return t.map((v) => (v / max) * CRETE);
 }

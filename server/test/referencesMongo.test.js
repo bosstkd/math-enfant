@@ -146,7 +146,7 @@ describe('Registre de la dette technique', () => {
   });
 
   // Story #225 : trois dettes fermées (retirées du tableau), deux restent ouvertes avec leur garde-fou / réduction.
-  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223, la recette des sons (#231) et le job preuve-mongodb-44 restent ouverts', () => {
+  it('tableau : seules « MongoDB 4.4 en fin de vie », les preuves du poste WSL2 (#218, #219, #221, #224), les dettes #222 et #223, la recette des sons (#231) et le job preuve-mongodb-44 restent ouverts, avec les recettes des illustrations et des confettis (#242) et l’installation sur appareil réel (#244), puis Docker réel de l’application installable (#247), recettes sur appareils réels et hors connexion (#260)', () => {
     const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
     const ouvertes = registre.split('\n').filter((l) => l.startsWith('| Ouverte |')).map((l) => l.split(' | ')[1]);
     expect(ouvertes).toEqual([
@@ -160,6 +160,14 @@ describe('Registre de la dette technique', () => {
       'Mise en service réelle non constatée sur le poste WSL2',
       'Recette des sons et du bouton son sur téléphone et tablette non faite',
       'Job CI `preuve-mongodb-44` rouge sur le runner, cause non lisible sans jeton',
+      'Rendu des illustrations non contrôlé sur appareil réel',
+      'Recette des expressions et confettis sur appareils',
+      "Installation de l'application non constatée sur appareil réel (iOS, Android)",
+      // Story #247 : Docker réel non exécuté pour l'application installable (à confirmer par les jobs CI).
+      "Docker réel non exécuté pour l'application installable",
+      // Story #260 : recettes sur appareils réels et hors connexion, reportées (aucun appareil ici).
+      'Recettes sur appareils réels en attente',
+      'Hors connexion non constaté sur vrais appareils',
     ]);
     // Story #227 : deux dettes fermées (constat CI, exception auto-contrôlée), la preuve WSL2 réduite mais ouverte.
     const fermees227 = registre.slice(registre.indexOf('## Dettes fermées par la story #227'), registre.indexOf('## Dettes fermées par la story #220'));
@@ -173,7 +181,7 @@ describe('Registre de la dette technique', () => {
     // Story #234 : contrôles du bouton son ajoutés à la recette (sans résultat inventé) ; six dettes fermées.
     const recette = readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8');
     const boutonSon = recette.slice(recette.indexOf('## Contrôles du bouton son'), recette.indexOf('## Écoute'));
-    const lignes = boutonSon.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| ---'));
+    const lignes = boutonSon.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| Information') && !l.startsWith('| ---'));
     expect(lignes.length).toBeGreaterThanOrEqual(6);
     if (/^Statut : EN ATTENTE$/m.test(recette)) for (const l of lignes) expect(l.split('|').slice(2, 6).map((c) => c.trim())).toEqual(Array(4).fill('EN ATTENTE'));
     expect(boutonSon).toMatch(/Safari/);
@@ -215,6 +223,58 @@ describe('Registre de la dette technique', () => {
     }
     expect(registre).toContain('MISE_EN_PRODUCTION=1');
     expect(readFileSync(join(racine, 'docs/preuves/mongodb-44-wsl2.md'), 'utf8')).toMatch(/EN ATTENTE/);
+  });
+
+  // Story #242 : test WebKit instable et sons superposés fermés ; les deux recettes sur appareils réels restent
+  // ouvertes, réduites par les gabarits d'appareils, sans aucun résultat inventé.
+  it('story #242 : deux dettes fermées, recettes des illustrations et des confettis réduites et EN ATTENTE', () => {
+    const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
+    const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #242'), registre.indexOf('## Dettes fermées par la story #241'));
+    for (const titre of ['Test WebKit instable sous charge', 'Sons de célébration superposés']) {
+      expect(fermees, titre).toContain(`**${titre}**`);
+      expect(registre, titre).not.toContain(`| Ouverte | ${titre}`);
+    }
+    for (const titre of ['Rendu des illustrations non contrôlé sur appareil réel', 'Recette des expressions et confettis sur appareils']) {
+      expect(registre, titre).toContain(`| Ouverte | ${titre} |`);
+      expect(registre.split(`## ${titre}`)[1].split('\n## ')[0], titre).toContain('**Réduit (story #242)**');
+    }
+    const illustrations = readFileSync(join(racine, 'docs/preuves/illustrations-recette.md'), 'utf8');
+    const sons = readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8');
+    for (const [nom, fiche] of [['illustrations', illustrations], ['sons', sons]]) {
+      expect(fiche, nom).toMatch(/^Statut : EN ATTENTE$/m);
+      expect(fiche.match(/^# /gm), nom).toHaveLength(1);
+      expect(fiche, nom).toContain('client/e2e/appareils.e2e.js');
+      // Statut EN ATTENTE : aucune case de résultat remplie (jamais de recette inventée).
+      const lignes = fiche.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| Information') && !l.startsWith('| ---'));
+      expect(lignes.length, nom).toBeGreaterThanOrEqual(8);
+      for (const l of lignes) expect(l.split('|').slice(2, 6).map((c) => c.trim()), l).toEqual(Array(4).fill('EN ATTENTE'));
+    }
+    expect(illustrations).toMatch(/Relecture graphique/);
+    expect(sons).toMatch(/Pilou : expression curieuse/);
+    expect(sons).toMatch(/Confettis tenus sur Pilou/);
+    expect(sons).toMatch(/Réduire les animations activé/);
+    expect(sons).toMatch(/jamais deux sons à la fois/);
+  });
+
+  // Story #241 : deux dettes fermées (contraste des illustrations, police) ; la preuve CI preuve-mongodb-44 réduite
+  // (annotations) ; les trois dettes qui exigent le poste WSL2 ou de vrais appareils restent ouvertes, reportées.
+  it('story #241 : deux dettes fermées, trois reportées sans preuve inventée, job preuve-mongodb-44 réduit', () => {
+    const registre = readFileSync(join(racine, 'docs/05-dette-technique.md'), 'utf8');
+    const fermees = registre.slice(registre.indexOf('## Dettes fermées par la story #241'), registre.indexOf('## Dettes fermées par la story #243'));
+    for (const titre of ['Contraste des illustrations SVG non contrôlé', 'Police latine seulement']) {
+      expect(fermees, titre).toContain(`**${titre}**`);
+      expect(registre, titre).not.toContain(`| Ouverte | ${titre}`);
+    }
+    for (const titre of [
+      'Démarrage avec contrôles préalables non constaté sur le poste WSL2',
+      'Commandes du README « Lancer l\'application » non constatées avec le vrai Docker',
+      'Recette des sons sur téléphone et tablette non faite',
+    ]) {
+      expect(registre.split(`## ${titre}`)[1].split('\n## ')[0], titre).toContain('**Reportée (story #241)**');
+    }
+    expect(registre.split('## Job CI preuve-mongodb-44 rouge sur le runner')[1].split('\n## ')[0]).toContain('**Réduit (story #241)**');
+    expect(readFileSync(join(racine, 'docs/preuves/demarrer-app/README.md'), 'utf8')).toMatch(/^Statut : EN ATTENTE$/m);
+    expect(readFileSync(join(racine, 'docs/preuves/sons-recette.md'), 'utf8')).toMatch(/^Statut : EN ATTENTE$/m);
   });
 
   // Story #226 : sonde du volume et SC2015 fermées ; la preuve du démarrage WSL2 reste EN ATTENTE (poste du décideur),

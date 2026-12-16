@@ -19,6 +19,8 @@
 #   7. fichier de preuve (statut + tableau des critères en tête), clone supprimé.
 # Usage : ./scripts/preuve-mongodb-44.sh [dépôt]   (défaut : ce dépôt ; la copie prend son dernier commit)
 # Variables : SORTIE_PREUVE (défaut <dépôt>/docs/preuves/mongodb-44-wsl2.md), DOSSIER_CLONE ($HOME).
+# CI : GITHUB_ACTIONS=true → annotations « ::notice|error title=preuve-mongodb-44:: » (statut, chaque critère non
+#      conforme avec un extrait de la sortie concernée, Docker inutilisable, clone impossible), lisibles sans jeton.
 # Codes : 0 tous critères conformes ; 1 au moins un critère non conforme ; 3 Docker inutilisable (rien d'écrit).
 set -uo pipefail
 outils=$(cd "$(dirname "$0")" && pwd)
@@ -42,15 +44,43 @@ nettoyer() {
 }
 trap nettoyer EXIT
 
+# En CI (GITHUB_ACTIONS=true) : annotation lisible par l'API anonyme des annotations (story #241), comme
+# preuve-demarrer-app.sh ; dossier personnel → « ~ », « % » et fins de ligne encodés.
+annoter() { # niveau (notice|error), texte
+  [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+  local t=${2//"$HOME"/\~}
+  t=${t//%/%25}
+  t=${t//$'\r'/%0D}
+  echo "::$1 title=preuve-mongodb-44::${t//$'\n'/%0A}"
+}
+# Extrait d'une sortie pour l'annotation : lignes utiles et échecs (Vitest « FAIL », annotations des scripts
+# imbriqués, enfermées sinon dans le journal), couleurs retirées, 15 dernières.
+extrait() {
+  [ -f "$1" ] || return 0
+  sed -E "s/"$'\033'"\\[[0-9;]*m//g" "$1" |
+    grep -E '^===|ÉCHEC|FAIL|::error|Test Files|^ *Tests |Serveur MongoDB|Tous les tests|code de sortie|already allocated|address already in use|Délai' |
+    tail -n 15 || true
+}
+
 etat=$(bash "$outils/etat-docker.sh" 2>"$travail/etat-docker.txt") || true
 if [ "$etat" != pret ]; then
   echo "Docker inutilisable ($etat) : $(cat "$travail/etat-docker.txt") Preuve impossible ici, rien n'est écrit." >&2
+  annoter error "Docker inutilisable (${etat:-inconnu}) : preuve impossible, rien n'est écrit."
   exit 3
 fi
 
 # Critères : « libellé|OK » ou « libellé|NON CONFORME (détail) », dans l'ordre de la story.
+# 3e argument facultatif : sortie dont l'extrait accompagne l'annotation d'un critère non conforme.
 criteres=()
-critere() { criteres+=("$1|$2"); echo "[$2] $1"; }
+critere() {
+  criteres+=("$1|$2")
+  echo "[$2] $1"
+  if [ "$2" != OK ]; then
+    local texte="$1 : $2" f
+    for f in "${@:3}"; do [ -s "$f" ] && texte+=$'\n'"$(extrait "$f")"; done
+    annoter error "$texte"
+  fi
+}
 verdict() { if [ -z "$1" ]; then echo OK; else echo "NON CONFORME (${1%, })"; fi; }
 
 # ---------- Environnement ----------
@@ -88,6 +118,7 @@ critere "docker compose down -v préalable (lmej-test, lmej-e2e, les-maths-en-jo
 echo "=== Copie neuve : $clone (core.autocrlf=true, sans .env) ==="
 if ! git clone --quiet --config core.autocrlf=true "$source_depot" "$clone"; then
   echo "ÉCHEC : clone de $source_depot impossible" >&2
+  annoter error "ÉCHEC : clone de $source_depot impossible"
   exit 1
 fi
 {
@@ -158,14 +189,16 @@ code2=$(lancer 2 | tail -n 1)
 detail=
 [ "$code1" = 0 ] || detail+="code $code1, "
 grep -qxF "$IMAGE_MONGO healthy running" "$travail/mongo-1.txt" || detail+="mongo non relevé « $IMAGE_MONGO healthy running », "
-critere "Commande unique sur la copie neuve : mongo $IMAGE_MONGO healthy, code 0" "$(verdict "$detail")"
+critere "Commande unique sur la copie neuve : mongo $IMAGE_MONGO healthy, code 0" "$(verdict "$detail")" \
+  "$travail/mongo-1.txt" "$travail/lancement-1.log"
 
 # Critère 2a : version 4.4.x dans les journaux (db.version(), Build Info, sortie Vitest).
 detail=
 grep -qE '^4\.4\.[0-9]+$' "$travail/mongo-1.txt" || detail+="db.version() ≠ 4.4.x, "
 grep -q '"version":"4\.4\.' "$travail/mongo-1.txt" || detail+="Build Info 4.4.x absente des journaux, "
 grep -q "Serveur MongoDB des tests d'intégration : 4\.4\." "$travail/lancement-1.log" || detail+="version absente de la sortie Vitest, "
-critere "Journaux : version 4.4.x (db.version(), Build Info, tests d'intégration)" "$(verdict "$detail")"
+critere "Journaux : version 4.4.x (db.version(), Build Info, tests d'intégration)" "$(verdict "$detail")" \
+  "$travail/mongo-1.txt"
 
 # Critère 4 : 2e lancement enchaîné sans nettoyage manuel, sans conflit de port.
 detail=
@@ -173,7 +206,8 @@ detail=
 if grep -qiE 'port is already allocated|address already in use' "$travail/lancement-2.log"; then detail+="conflit de port, "; fi
 grep -qxF "$IMAGE_MONGO healthy running" "$travail/mongo-2.txt" || detail+="mongo non healthy, "
 for n in 1 2; do [ "$(restes "$n")" = 0 ] || detail+="$(restes "$n") reste(s) après le lancement $n, "; done
-critere "2e lancement enchaîné sans nettoyage manuel : code 0, aucun conflit de port, rien ne reste" "$(verdict "$detail")"
+critere "2e lancement enchaîné sans nettoyage manuel : code 0, aucun conflit de port, rien ne reste" "$(verdict "$detail")" \
+  "$travail/lancement-2.log"
 
 # ---------- 5. buildInfo avec MONGODB_URI_E2E vers le conteneur ----------
 echo "=== MONGODB_URI_E2E vers le conteneur mongo (scripts/mongo-e2e.sh) : test buildInfo ==="
@@ -199,7 +233,8 @@ grep -qE '^Version du serveur MongoDB \(db\.version\(\)\) : 4\.4\.' "$travail/mo
 [ -n "$uri_e2e" ] || detail+="MONGODB_URI_E2E absente, "
 [ "$code_buildinfo" = 0 ] || detail+="test buildInfo code $code_buildinfo, "
 grep -q 'Serveur MongoDB des tests e2e : 4\.4\.' "$travail/buildinfo.log" || detail+="buildInfo 4.4.x absent, "
-critere "Test buildInfo « 4.4. » avec MONGODB_URI_E2E vers le conteneur mongo" "$(verdict "$detail")"
+critere "Test buildInfo « 4.4. » avec MONGODB_URI_E2E vers le conteneur mongo" "$(verdict "$detail")" \
+  "$travail/mongo-e2e.log" "$travail/buildinfo.log"
 
 # ---------- 6. mongod suspendu pendant l'attente ----------
 echo "=== mongod suspendu pendant l'attente (scripts/forcer-echecs-conteneurs.sh attente-mongo) ==="
@@ -225,12 +260,14 @@ grep -qF 'ÉCHEC : service mongo (état : running, santé : unhealthy)' "$cas" |
 grep -qE '^code de sortie : [1-9]' "$cas" || detail+="code ≠ 0 absent, "
 grep -q 'Aucun conteneur ni volume du projet lmej-test.' "$cas" || detail+="nettoyage non constaté, "
 [ "$(grep -vc '^\$ ' "$travail/restes-panne.txt")" = 0 ] || detail+="conteneur, volume ou processus Compose restant, "
-critere "mongo suspendu pendant l'attente : unhealthy, attente arrêtée proprement, mongo nommé" "$(verdict "$detail")"
+critere "mongo suspendu pendant l'attente : unhealthy, attente arrêtée proprement, mongo nommé" "$(verdict "$detail")" \
+  "$travail/panne.log"
 
 # ---------- Critère 5 : suite complète verte ----------
 detail=
 for n in 1 2; do grep -q 'Tous les tests Vitest passent.' "$travail/lancement-$n.log" || detail+="lancement $n non vert, "; done
-critere "Suite de tests complète verte sur le poste (deux lancements)" "$(verdict "$detail")"
+critere "Suite de tests complète verte sur le poste (deux lancements)" "$(verdict "$detail")" \
+  "$travail/lancement-1.log" "$travail/lancement-2.log"
 
 # ---------- 7. Fichier de preuve ----------
 bloc() { echo '```text'; cat "$@"; echo '```'; }
@@ -317,4 +354,5 @@ cp "$travail/preuve.md" "$sortie_preuve"
 echo
 printf '%s\n' "${criteres[@]}" | sed 's/|/ : /'
 echo "Statut : $statut — preuve écrite dans $sortie_preuve"
+annoter notice "Statut : $statut (commit $(git -C "$source_depot" rev-parse --short HEAD 2>/dev/null || echo inconnu))"
 [ "$statut" = CONFORME ]

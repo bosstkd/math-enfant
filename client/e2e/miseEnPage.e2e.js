@@ -17,7 +17,9 @@ import {
   PLATEAU_CHARGE,
   clePartie,
   injecterPartie,
+  injecterParties,
   partieDernierCalcul,
+  partieDizainesPleine,
   partiePartageCourt,
   partieBalanceChargee,
   partiePartageLongDistribue,
@@ -386,18 +388,18 @@ for (const { nom, viewport } of ECRANS) {
       });
     }
 
-    test('dizaines et unités : carte, plateau plein (9 + 9), correction et fin de série', async ({ page }) => {
+    test('dizaines et unités : plateau plein (9 + 9), correction et fin de série', async ({ page }) => {
+      // « Composer » s'ouvre plateau déjà plein (brouillon 9 + 9 : aucun toucher « Poser », story #242) ;
       // « Lire » est le dernier mode ouvert : sa partie, reprise au dernier calcul, finit la série en un toucher.
-      await injecterPartie(page, clePartie('dizaines', 'lire'), partieDernierCalcul('dizaines', 'lire'));
+      await injecterParties(page, {
+        [clePartie('dizaines', 'composer')]: partieDizainesPleine(),
+        [clePartie('dizaines', 'lire')]: partieDernierCalcul('dizaines', 'lire'),
+      });
       await page.goto('./');
       await page.getByRole('button', { name: /Dizaines et unités/ }).click();
       await expect(page.getByTestId('nombre-cible')).toBeVisible();
-      await verifierMiseEnPage(page, 'dizaines (composer)');
-      for (let i = 0; i < 9; i++) {
-        await page.getByRole('button', { name: 'Poser une barre' }).click();
-        await page.getByRole('button', { name: 'Poser un cube' }).click();
-      }
       await expect(page.getByRole('button', { name: 'Poser une barre' })).toBeDisabled();
+      await expect(page.getByRole('button', { name: 'Poser un cube' })).toBeDisabled();
       await verifierMiseEnPage(page, 'dizaines (plateau plein)');
       await page.getByRole('button', { name: 'Valider' }).click();
       await expect(page.getByRole('button', { name: 'Réessayer' })).toBeVisible();

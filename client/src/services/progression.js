@@ -269,11 +269,13 @@ export function envoyerEnAttente() {
 // (niveau : le plus haut ; dernière série : `fusionnerSerie`, sans comparer d'horloges ; cumul : celui du serveur
 // + les séries en attente). Les comptes locaux sont lus avant d'écrire le cumul fusionné.
 // En cas d'échec réseau, renvoie la progression locale.
-export async function synchroniserProgression() {
+// Synchronise puis renvoie `{ progression, horsConnexion }` : `horsConnexion` vrai si la sauvegarde du serveur
+// n'a pas pu être lue (réseau absent ou échec transitoire) ; la progression locale est alors renvoyée telle quelle.
+export async function chargerProgression() {
   try {
     await envoyerEnAttente();
     const rep = await requeteProfil('progression', { headers: { Accept: 'application/json' } });
-    if (!rep.ok) return progressionLocale();
+    if (!rep.ok) return { progression: progressionLocale(), horsConnexion: echecTransitoire(rep.status) };
     const { niveaux = {}, series = {}, totaux = {} } = (await rep.json()) ?? {};
     const locaux = totauxLocaux();
     const seriesLoc = seriesLocales();
@@ -288,8 +290,13 @@ export async function synchroniserProgression() {
     }
   } catch {
     // hors ligne ou API indisponible : on continue avec la progression locale
+    return { progression: progressionLocale(), horsConnexion: true };
   }
-  return progressionLocale();
+  return { progression: progressionLocale(), horsConnexion: false };
+}
+
+export async function synchroniserProgression() {
+  return (await chargerProgression()).progression;
 }
 
 export async function synchroniserNiveaux() {

@@ -78,16 +78,23 @@ export function gagnerAutocollant(aleatoire = Math.random) {
   return trouverAutocollant(id);
 }
 
-// Vide la file puis lit l'album du serveur et le fusionne (`fusionnerAlbum`) ; hors ligne → album local.
-export async function synchroniserAlbum() {
+// Vide la file puis lit l'album du serveur et le fusionne (`fusionnerAlbum`).
+// Synchronise puis renvoie `{ album, horsConnexion }` (`horsConnexion` : album du serveur illisible — réseau absent
+// ou échec transitoire — ; l'album local est alors renvoyé tel quel).
+export async function chargerAlbum() {
   try {
     await envoyerAlbumEnAttente();
     const rep = await fetch(urlAlbum(obtenirProfil()), { headers: { Accept: 'application/json' } });
-    if (!rep.ok) return albumLocal();
+    if (!rep.ok) return { album: albumLocal(), horsConnexion: echecTransitoire(rep.status) };
     const { autocollants } = (await rep.json()) ?? {};
     ecrireAlbum(fusionnerAlbum(albumLocal(), autocollants, albumEnAttente()));
   } catch {
     // hors ligne : l'album local suffit
+    return { album: albumLocal(), horsConnexion: true };
   }
-  return albumLocal();
+  return { album: albumLocal(), horsConnexion: false };
+}
+
+export async function synchroniserAlbum() {
+  return (await chargerAlbum()).album;
 }

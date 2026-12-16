@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { imageMongoFigee, imageMongoProduction } from './versionMongo.js';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -201,6 +202,8 @@ describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Dock
   *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf "\${CONF:-${conf}}\\n" ;;
   *" logs api"*) [ "\${SANS_REESSAI:-0}" = 1 ] || printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
   *"exec -T mongo mongo --quiet --eval db.getSiblingDB"*) exit \${SANS_AUTH:-1} ;;
+  *"exec -T web wget -q -S"*manifest.webmanifest*) printf "\${ENTETES_MANIFESTE:-  HTTP/1.1 200 OK\\n  Content-Type: application/manifest+json\\n}" >&2 ;;
+  *"exec -T web wget -q -S"*sw.js*) printf "\${ENTETES_SW:-  HTTP/1.1 200 OK\\n  Cache-Control: no-cache\\n}" >&2 ;;
   *"exec -T web wget"*api/sante*) echo "\${SANTE:-{\\"statut\\":\\"ok\\",\\"base\\":\\"connectee\\"}}" ;;
   *"exec -T web wget"*assets*) exit 0 ;;
   *"exec -T web wget"*) echo '${html}' ;;
@@ -247,6 +250,9 @@ esac`;
     // Le script référencé sous le préfixe est demandé sans le préfixe (retiré par le proxy DevPilot).
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/assets/index-abc.js');
     expect(sans).toContain('exec -T web wget -q -O - http://127.0.0.1:8080/api/sante');
+    // Application installable : en-têtes du manifeste et du service worker lus sur le vrai nginx (story #247).
+    expect(sans).toContain('exec -T web wget -q -S -O /dev/null http://127.0.0.1:8080/manifest.webmanifest');
+    expect(sans).toContain('exec -T web wget -q -S -O /dev/null http://127.0.0.1:8080/sw.js');
     const derivation = sans.find((a) => a.includes('profilDepuisCle'));
     expect(derivation).toMatch(/^exec -T -e CLE=[0-9a-f]{64} api node .*\/app\/partage\/profil\.js/);
     const node = sans.find((a) => /^exec -T (-e \S+ )*api node/.test(a) && !a.includes('profilDepuisCle'));
@@ -325,7 +331,7 @@ esac`;
     expect(appels.filter((a) => a.endsWith('id-mongo')).length).toBeGreaterThan(1);
     expect(appels.filter((a) => /up -d --build$/.test(a))).toHaveLength(1);
     expect(appels.filter((a) => a === 'sleep 2').length).toBeGreaterThan(1);
-  }, 20000);
+  }, DELAI_SCRIPTS_MS);
 
   it.each([
     ['unhealthy', { ETAT_MONGO: 'unhealthy running', UP_DUREE: '30' }, 'mongo', /unhealthy running/],
@@ -375,7 +381,7 @@ esac`;
     expect(r.stderr).toMatch(/Le service mongo n'est pas en bonne santé \(toujours « starting running » après 2 s\)/);
     expect(r.stderr).toContain('journal du service mongo');
     expect(sansDc(composeSeul(appels)).at(-1)).toBe('down -v --remove-orphans');
-  }, 20000);
+  }, DELAI_SCRIPTS_MS);
 
   it.each(['0', 'abc', '-5'])('DELAI_SANTE=%s refusé avant tout démarrage', (delai) => {
     const { r, appels } = lancer({ DELAI_SANTE: delai });
@@ -467,6 +473,15 @@ esac`;
     expect(r.stderr).toMatch(/progression non enregistrée/);
   });
 
+  it('échoue si nginx sert le manifeste sans son type ou sw.js sans no-cache (story #247)', () => {
+    const manifeste = lancer({ ENTETES_MANIFESTE: '  HTTP/1.1 200 OK\\n  Content-Type: application/octet-stream\\n' }).r;
+    expect(manifeste.status).toBe(1);
+    expect(manifeste.stderr).toMatch(/manifeste servi sans le type application\/manifest\+json/);
+    const sw = lancer({ ENTETES_SW: '  HTTP/1.1 200 OK\\n  Cache-Control: max-age=3600\\n' }).r;
+    expect(sw.status).toBe(1);
+    expect(sw.stderr).toMatch(/sw\.js servi sans Cache-Control: no-cache/);
+  });
+
   it('est exécuté par la CI', () => {
     const ci = lire('.github/workflows/ci.yml');
     expect(ci).toMatch(/^  compose-devpilot:\n/m);
@@ -476,9 +491,12 @@ esac`;
 
 describe('scripts/forcer-panne-mongo-devpilot.sh (panne de mongo forcée, D543)', () => {
   // docker simulé : la santé de mongo dépend du fichier de surcharge reçu (FICHIER_SURCHARGE, copié pour relecture).
+  // Copié au « config » (synchrone, avec -f surcharge) : le « up » est lancé en arrière-plan et son groupe est tué dès
+  // mongo vu non sain ; sur une machine chargée, la copie faite par le « up » n'avait parfois pas encore eu lieu.
   const docker = `case "$*" in
   info) exit \${INFO_CODE:-0} ;;
-  *" up -d --build") cp "$FICHIER_SURCHARGE" "$(dirname "$0")/surcharge-vue.yml"; /bin/sleep 30 ;;
+  *" -f "*" config --quiet") cp "$FICHIER_SURCHARGE" "$(dirname "$0")/surcharge-vue.yml" ;;
+  *" up -d --build") /bin/sleep 30 ;;
   *" ps -a -q mongo"|*" ps -a -q api"|*" ps -a -q web") echo "id-\${a##* }" ;;
   *" id-mongo")
     if grep -q 'sleep 1; false' "$FICHIER_SURCHARGE"; then echo "starting running"
@@ -487,6 +505,8 @@ describe('scripts/forcer-panne-mongo-devpilot.sh (panne de mongo forcée, D543)'
   *" id-api"|*" id-web") echo "\${ETAT_AUTRES:-starting running}" ;;
   "ps -a -q --filter label=com.docker.compose.project=les-maths-en-jouant") echo "\${RESTES:-}" ;;
   *" logs --tail 50 "*) echo "journal du service \${a##* }" ;;
+  *"exec -T web wget -q -S"*manifest*) printf '  Content-Type: application/manifest+json\\n' >&2 ;;
+  *"exec -T web wget -q -S"*sw.js*) printf '  Cache-Control: no-cache\\n' >&2 ;;
   *"exec -T web wget"*api/sante*) echo '{"base":"connectee"}' ;;
   *"exec -T web wget"*) echo '<div id="root"></div><script src="/test/les-maths-en-jouant/assets/i.js"></script>' ;;
   *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf 'resolver 127.0.0.11 valid=10s;\\nset $relais_api http://api:3000;\\nproxy_set_header Host $host;\\n' ;;
@@ -525,7 +545,7 @@ esac`;
     expect(r.status, r.stderr + r.stdout).toBe(0);
     expect(r.stdout).toMatch(/toujours « starting running » après 2 s/);
     expect(readFileSync(join(sim.bin, 'surcharge-vue.yml'), 'utf8')).toContain('retries: 1000');
-  }, 20000);
+  }, DELAI_SCRIPTS_MS);
 
   it.each([
     ['panne ignorée (code 0)', { PANNE_IGNOREE: '1', ETAT_AUTRES: 'healthy running' }, /code de sortie 0/],
@@ -1358,6 +1378,35 @@ describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, même
     expect(ko.appels).toEqual([`${F} run --rm -T tests`, `${F} ps --all --format json`, `${F} ps --all`]);
   });
 
+  // Story #261 : tests navigateur de l'image de test (Playwright, rapporteur « list ») et suites nommées par
+  // : un échec propre au vrai Docker reste lisible dans les annotations, sans jeton.
+  it('tester : tests Playwright en échec et suites en échec nommés (annotés en CI, durée retirée, sans doublon)', () => {
+    const RUN_SORTIE = [
+      '  ✓  1 [chromium] › e2e/application.pwa.js:10:3 › manifeste (2.1s)',
+      '  ✘  2 [firefox] › e2e/horsConnexion.pwa.js:42:3 › carte servie hors connexion (31.4s)',
+      '\\033[31m  ✘  3 [webkit] › e2e/horsConnexion.pwa.js:80:3 › mise à jour (150ms)\\033[39m',
+      '  ✘  4 [chromium] › e2e/application.pwa.js:20:3 › installable',
+      '  ✘  2 [firefox] › e2e/horsConnexion.pwa.js:42:3 › carte servie hors connexion (31.4s)',
+      'SUITE EN ÉCHEC : client (Playwright : application installable et hors connexion)',
+      'SUITE EN ÉCHEC : client (Playwright : application installable et hors connexion)',
+    ].join('\\n');
+    const ko = lancer(['tester'], { RUN_CODE: '1', GITHUB_ACTIONS: 'true', RUN_SORTIE });
+    expect(ko.r.status).toBe(1);
+    expect(ko.r.stdout.split('\n').filter((l) => l.startsWith('::error title=Test en échec::'))).toEqual([
+      '::error title=Test en échec::[firefox] › e2e/horsConnexion.pwa.js:42:3 › carte servie hors connexion',
+      '::error title=Test en échec::[webkit] › e2e/horsConnexion.pwa.js:80:3 › mise à jour',
+      '::error title=Test en échec::[chromium] › e2e/application.pwa.js:20:3 › installable',
+    ]);
+    expect(ko.r.stdout.split('\n').filter((l) => l.startsWith('::error title=Suite en échec::'))).toEqual([
+      '::error title=Suite en échec::client (Playwright : application installable et hors connexion)',
+    ]);
+    expect(ko.r.stderr).toContain('Suite en échec : client (Playwright : application installable et hors connexion)\n');
+    // hors CI : nommés sur stderr, aucune annotation
+    const local = lancer(['tester'], { RUN_CODE: '1', RUN_SORTIE });
+    expect(local.r.stderr).toContain('Test en échec : [chromium] › e2e/application.pwa.js:20:3 › installable\n');
+    expect(local.r.stdout).not.toContain('::error');
+  });
+
   it('tester : tests en échec nommés d’après la sortie Vitest (annotés en CI, sans doublon ni couleurs)', () => {
     const RUN_SORTIE = ' FAIL  test/a.test.js > groupe > cas\\n FAIL  test/a.test.js > groupe > cas\\n\\033[31m FAIL \\033[39m test/b.test.js > autre\\n ✓ test/c.test.js';
     const ko = lancer(['tester'], { RUN_CODE: '1', GITHUB_ACTIONS: 'true', RUN_SORTIE });
@@ -1741,7 +1790,7 @@ describe('scripts/forcer-echecs-conteneurs.sh (échecs forcés rejoués sur une 
       for (const signal of ['SIGKILL', 'SIGCONT']) {
         try { process.kill(-sh.pid, signal); } catch { /* groupe déjà vide */ }
       }
-    }, 20_000);
+    }, DELAI_SCRIPTS_MS);
   });
 
   it('cas inconnu refusé', () => {

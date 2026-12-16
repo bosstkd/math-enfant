@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parse } from 'yaml';
 import { imageMongoFigee } from './versionMongo.js';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const service = parse(readFileSync(join(racine, 'docker-compose.test.yml'), 'utf8')).services.mongo;
@@ -90,7 +91,7 @@ describe.skipIf(!disponible)('contrôle de santé de mongo exécuté contre un v
       if (Date.now() > fin) throw new Error('mongod 4.4 injoignable après 30 s');
       await new Promise((r) => { setTimeout(r, 200); });
     }
-  }, 40_000);
+  }, DELAI_SCRIPTS_MS);
 
   afterAll(() => {
     mongod?.kill();
@@ -135,7 +136,7 @@ describe.skipIf(!disponible)('scripts du client mongo exécutés contre un vrai 
   const client = (base, js, env = {}) =>
     spawnSync(join(bin, 'mongo'), [base, '--port', String(port), '--quiet', '--eval', js], {
       encoding: 'utf8',
-      timeout: 20_000,
+      timeout: DELAI_SCRIPTS_MS,
       env: { ...process.env, MONGO_INITDB_ROOT_USERNAME: utilisateur, MONGO_INITDB_ROOT_PASSWORD: motDePasse, ...env },
     });
   const creation = disponible ? extraire('mongo/demarrer-mongo.sh', "mongo admin --quiet --eval '", "' || true") : '';
@@ -155,7 +156,7 @@ describe.skipIf(!disponible)('scripts du client mongo exécutés contre un vrai 
     dossier = mkdtempSync(join(tmpdir(), 'mongo-auth-'));
     port = await portLibre();
     await lancer();
-  }, 40_000);
+  }, DELAI_SCRIPTS_MS);
 
   afterAll(() => {
     mongod?.kill();
@@ -189,5 +190,5 @@ describe.skipIf(!disponible)('scripts du client mongo exécutés contre un vrai 
     await new Promise((r2) => { mongod.once('exit', r2); });
     await lancer();
     expect(client('admin', creation).stdout).toContain('compte administrateur créé');
-  }, 40_000);
+  }, DELAI_SCRIPTS_MS);
 });

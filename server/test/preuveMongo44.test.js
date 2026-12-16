@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { imageMongoFigee } from './versionMongo.js';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const IMAGE = imageMongoFigee();
 
@@ -205,6 +206,58 @@ describe('scripts/preuve-mongodb-44.sh (docker simulé)', () => {
     expect(r.status, r.stdout + r.stderr).toBe(1);
     expect(preuve).toMatch(/^Statut : NON CONFORME$/m);
     expect(preuve).toMatch(attendu);
+  }, DELAI_SCRIPTS_MS);
+});
+
+// Story #241 : en CI, la cause d'un job preuve-mongodb-44 rouge est publiée en annotations (lisibles sans jeton par
+// l'API anonyme check-runs/<id>/annotations), comme preuve-demarrer-app.sh.
+describe('scripts/preuve-mongodb-44.sh : annotations GitHub Actions', () => {
+  const annotations = (sortie) => sortie.split('\n').filter((l) => l.startsWith('::'));
+
+  it('tout conforme → une seule annotation « notice » portant le statut et le commit', () => {
+    const { r } = lancerPreuve({ GITHUB_ACTIONS: 'true' });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(annotations(r.stdout + r.stderr)).toEqual([
+      expect.stringMatching(/^::notice title=preuve-mongodb-44::Statut : CONFORME \(commit [0-9a-f]{7,}\)$/),
+    ]);
+  });
+
+  it('critère non conforme → « ::error » sur une ligne : critère, détail et extrait de la sortie concernée', () => {
+    const { r, home } = lancerPreuve({ GITHUB_ACTIONS: 'true', CONFLIT_2: '1' });
+    expect(r.status).toBe(1);
+    const erreurs = annotations(r.stdout).filter((l) => l.startsWith('::error'));
+    // Le 2e lancement rouge rend aussi la suite non verte : deux critères, deux annotations.
+    expect(erreurs.map((l) => l.split(' : ')[0])).toEqual([
+      expect.stringMatching(/^::error title=preuve-mongodb-44::2e lancement/),
+      expect.stringMatching(/^::error title=preuve-mongodb-44::Suite de tests complète/),
+    ]);
+    const erreur = erreurs[0];
+    expect(erreur).toMatch(/^::error title=preuve-mongodb-44::2e lancement enchaîné sans nettoyage manuel : .* : NON CONFORME \(code 1, conflit de port\)%0A/);
+    expect(erreur).toContain('port is already allocated');
+    expect(erreur).toContain('code de sortie : 1');
+    expect(erreur).not.toContain(home);
+    expect(annotations(r.stdout).at(-1)).toMatch(/^::notice title=preuve-mongodb-44::Statut : NON CONFORME/);
+  });
+
+  it('extrait : annotations et « FAIL » des scripts imbriqués (sinon enfermés dans le journal) ; « % » encodé', () => {
+    const { r } = lancerPreuve({ GITHUB_ACTIONS: 'true', BUILDINFO_CODE: '1' });
+    expect(r.status).toBe(1);
+    const [erreur] = annotations(r.stdout).filter((l) => l.startsWith('::error'));
+    expect(erreur).toMatch(/^::error title=preuve-mongodb-44::Test buildInfo .* : NON CONFORME \(test buildInfo code 1\)%0A/);
+    expect(erreur).toContain('code de sortie : 1');
+    expect(erreur).toContain(' Tests  1 passed (1)');
+  });
+
+  it('Docker inutilisable → « ::error » puis code 3', () => {
+    const { r } = lancerPreuve({ GITHUB_ACTIONS: 'true', DOCKER_KO: '1' });
+    expect(r.status).toBe(3);
+    expect(annotations(r.stdout)).toEqual(['::error title=preuve-mongodb-44::Docker inutilisable (permission) : preuve impossible, rien n\'est écrit.']);
+  });
+
+  it('hors GitHub Actions : aucune annotation', () => {
+    const { r } = lancerPreuve({ CONFLIT_2: '1' });
+    expect(r.status).toBe(1);
+    expect(annotations(r.stdout + r.stderr)).toEqual([]);
   });
 });
 

@@ -10,6 +10,7 @@ import {
   IMAGES, VARIABLES_TESTS_TRANSMISES, exclu, lireEtapes, natureRun, preparerContexte, reglesDockerignore, rejouerDockerfile,
   ressourcesManquantes, substituerModele, verifierImageApi, verifierImageTests, verifierImageWeb,
 } from '../../scripts/repeter-deploiement.mjs';
+import { DELAI_SCRIPTS_MS } from './delaisScripts.js';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const lire = (chemin) => readFileSync(join(racine, chemin), 'utf8');
@@ -68,6 +69,9 @@ describe('Dockerfiles rejouables sans Docker', () => {
     expect(natureRun('cd server && npm ci && cd ../client && npm ci')).toEqual({ nature: 'npm' });
     expect(natureRun('apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*'))
       .toEqual({ nature: 'systeme', paquets: ['git', 'ca-certificates'] });
+    // Chromium des tests de l'application installable (story #244) : dépendances système non rejouées, navigateur par npm
+    expect(natureRun('cd client && npm exec -- playwright install-deps chromium')).toEqual({ nature: 'systeme', paquets: [] });
+    expect(natureRun('cd client && npm exec -- playwright install chromium')).toEqual({ nature: 'npm' });
     expect(natureRun('cd server')).toBeNull();
     expect(natureRun('apt-get install -y git && npm ci')).toBeNull();
     expect(natureRun('curl https://exemple.invalid | sh')).toBeNull();
@@ -118,7 +122,7 @@ describe('image api : disposition rejouée puis API réellement démarrée', () 
     const finale = rejouerDockerfile(lire(IMAGES.api), { contexte: contexte(), travail: dossier(), env: npmSimule(), journal: muet });
     writeFileSync(join(finale.racineFinale, 'app/server/src/index.js'), 'console.error("panne simulée"); process.exit(3);\n');
     await expect(verifierImageApi(finale, { journal: muet, delaiMs: 10000 })).rejects.toThrow(/code 3[\s\S]*panne simulée/);
-  }, 30000);
+  }, DELAI_SCRIPTS_MS);
 });
 
 describe('image web : fichiers servis et configuration nginx', () => {
@@ -163,6 +167,11 @@ describe('image tests : suite Vitest lancée dans la disposition de l’image, s
     expect(lignes.join('\n')).toMatch(/suite Vitest au vert/);
     expect(VARIABLES_TESTS_TRANSMISES).toContain('MONGOMS_VERSION');
     expect(VARIABLES_TESTS_TRANSMISES).not.toContain('MONGO_OBLIGATOIRE');
+    // hors connexion dans les trois moteurs (story #253) : moteurs retenus et bibliothèques de WebKit transmis
+    for (const v of ['E2E_NAVIGATEURS', 'LD_LIBRARY_PATH', 'PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS', '__EGL_VENDOR_LIBRARY_DIRS', 'LIBGL_DRIVERS_PATH']) {
+      expect(VARIABLES_TESTS_TRANSMISES, v).toContain(v);
+    }
+    expect(natureRun('cd client && npm exec -- playwright install-deps chromium firefox webkit')).toEqual({ nature: 'systeme', paquets: [] });
   });
 
   it('suite en échec : erreur avec le code', () => {

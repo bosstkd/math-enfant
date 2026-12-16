@@ -65,6 +65,30 @@ describe('nginx.conf (modèle)', () => {
   });
 });
 
+describe('nginx.conf : application installable (story #244)', () => {
+  const actif = lire('client/nginx.conf').replace(/#.*$/gm, '');
+  // Contenu d'un bloc « location = <chemin> { … } » (jusqu'à l'accolade fermante en début de ligne indentée).
+  const bloc = (chemin) => {
+    const debut = actif.indexOf(`location = ${chemin} {`);
+    return debut < 0 ? undefined : actif.slice(debut, actif.indexOf('\n  }', debut));
+  };
+
+  it('manifeste servi à la racine avec le type application/manifest+json', () => {
+    const manifeste = bloc('/manifest.webmanifest');
+    expect(manifeste).toBeDefined();
+    expect(manifeste).toMatch(/types \{\s*\}/);
+    expect(manifeste).toMatch(/default_type application\/manifest\+json;/);
+    expect(manifeste).toMatch(/try_files \$uri =404;/);
+  });
+
+  it('service worker (sw.js) servi avec Cache-Control: no-cache', () => {
+    const sw = bloc('/sw.js');
+    expect(sw).toBeDefined();
+    expect(sw).toMatch(/add_header Cache-Control "no-cache";/);
+    expect(sw).toMatch(/try_files \$uri =404;/);
+  });
+});
+
 describe.each(COMPOSE)('%s', (fichier) => {
   const contenu = lire(fichier);
 
@@ -385,6 +409,12 @@ describe('docker-compose.test.yml (tests conteneurisés, une seule commande)', (
     expect(services.tests.build).toEqual({ context: '.', dockerfile: 'tests/Dockerfile' });
   });
 
+  // Story #261 : recommandation Playwright pour Docker (navigateurs dans l'image de test) : un vrai init en PID 1.
+  it('service tests : processus init (init: true) pour les navigateurs Playwright, seul service concerné', () => {
+    expect(services.tests.init).toBe(true);
+    for (const s of ['mongo', 'api', 'front']) expect(services[s].init, s).toBeUndefined();
+  });
+
   it('URI MongoDB alignées sur le nom du service « mongo » ; API sans authentification exigée (base jetable)', () => {
     expect(services.api.environment.MONGODB_URI).toBe('${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}');
     expect(services.api.environment.MONGO_AUTH_OBLIGATOIRE).toBe('0');
@@ -509,7 +539,8 @@ describe('Image des tests (tests/Dockerfile)', () => {
 
   it('le lanceur exécute toujours les deux suites et sort en échec si l’une échoue', () => {
     expect(lanceur).toContain('for module in server client; do');
-    expect(lanceur).toContain('(cd "$module" && npm test) || code=1');
+    expect(lanceur).toContain('suite "$module (Vitest)" vitest "$module"');
+    expect(lanceur).toContain('vitest() { (cd "$1" && npm test); }');
     expect(lanceur).toMatch(/exit "\$code"\s*$/);
   });
 

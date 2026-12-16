@@ -156,7 +156,8 @@ function lancer(ctx, phase, env = {}) {
   return { r, sortie: r.stdout + r.stderr, preuve, docker: () => readFileSync(join(ctx.sim, 'docker.log'), 'utf8') };
 }
 
-describe(`${SCRIPT} : relevé réel, rejoué ici avec Docker simulé`, () => {
+// Scripts bash simulés : plusieurs secondes sur une machine chargée (délai de 5 s par défaut dépassé).
+describe(`${SCRIPT} : relevé réel, rejoué ici avec Docker simulé`, { timeout: 60_000 }, () => {
   it.skipIf(!portsLibres)('hors WSL (runner de la CI) : les 5 blocs du README exécutés à la lettre, CONFORME', () => {
     const ctx = preparer();
     const { r, sortie, preuve } = lancer(ctx, 'releve');

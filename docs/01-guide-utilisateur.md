@@ -16,6 +16,35 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
 2. La page d'accueil s'affiche directement : aucun compte, aucun nom ni aucune information personnelle n'est demandé.
 
+## Jouer sans connexion
+
+Après une première ouverture avec Internet, l'application garde tout ce qu'il faut pour jouer (écrans, dessins, police, sons, Pilou, icônes) :
+
+1. Sans connexion (avion, voiture, zone sans réseau), ouvrez l'application comme d'habitude, ou l'icône installée : la carte d'aventure s'affiche, jamais une page d'erreur du navigateur.
+2. Tous les jeux se jouent normalement : réponses, indices, solutions, niveaux et autocollants.
+3. Dans « Mes progrès » et « Mon album », si les données sauvegardées ne peuvent pas être lues, Pilou dit : « Pas de connexion pour l'instant, tes jeux sont toujours là ! ». Les progrès et autocollants déjà connus de l'appareil restent affichés.
+4. Au retour de la connexion, les séries jouées entre-temps partent seules vers la sauvegarde et apparaissent dans « Mes progrès » et dans l'espace parent, sans rien faire.
+
+Quand une nouvelle version de l'application est publiée, elle se télécharge discrètement et ne s'applique qu'à la prochaine ouverture : aucune partie en cours n'est interrompue, aucune fenêtre ne s'ouvre dans l'espace enfant. Un parent peut l'appliquer tout de suite depuis l'espace parent (« Mettre à jour », voir plus bas).
+
+## Installer l'application sur l'écran d'accueil (parent)
+
+L'application peut être installée comme une application ordinaire : son icône (Pilou, la mascotte) apparaît alors sur l'écran d'accueil, et l'enfant l'ouvre d'un geste, en plein écran, sans navigateur ni barre d'adresse.
+
+L'installation se fait **uniquement depuis l'espace parent** : l'application retient l'invite d'installation du navigateur, si bien que l'enfant ne voit jamais de bandeau ni de bouton « Installer » dans ses écrans.
+
+1. Ouvrez l'adresse de l'application dans le navigateur de l'appareil, puis entrez dans l'espace parent (voir « Entrer dans l'espace parent » plus bas).
+2. En bas de l'espace parent, selon l'appareil :
+   - **Chrome ou Edge (ordinateur, Android)** : touchez le gros bouton **« Installer l'application »**, puis confirmez dans la fenêtre du navigateur. Si vous refusez, le bouton reste là pour plus tard ;
+   - **iPhone ou iPad** : un mode d'emploi illustré remplace le bouton : touchez **« Partager »**, puis **« Sur l'écran d'accueil »** ;
+   - **autre navigateur (Firefox par exemple)** : une phrase vous invite à ouvrir l'application avec Chrome ou Edge.
+3. L'icône « Maths en Jouant » apparaît sur l'écran d'accueil (ou dans le menu Démarrer sous Windows).
+4. Touchez l'icône : l'application s'ouvre en plein écran, aux couleurs de la charte. Une fois installée, le bouton et le mode d'emploi ne sont plus affichés.
+
+Sur un vrai téléphone ou une vraie tablette, l'installation exige une adresse sécurisée (HTTPS) : elle sera possible une fois l'application mise en ligne en HTTPS. Sur l'ordinateur, l'adresse locale `http://localhost:8080` suffit.
+
+Après une première ouverture, les écrans de l'application (images, sons, police) sont gardés sur l'appareil ; les progrès sont envoyés au serveur dès que le réseau revient. Une nouvelle version de l'application est prise en compte quand toutes ses fenêtres ont été fermées puis rouvertes, ou tout de suite par le bouton « Mettre à jour » de l'espace parent.
+
 ## La page d'accueil : la carte d'aventure
 
 La page d'accueil est une **carte d'aventure** dessinée (mer, terre et chemin en pointillés). Elle présente :
@@ -196,9 +225,9 @@ Pilou, le même hibou dans tous les exercices et tous les jeux, change d'express
 | Moment | Expression de Pilou | Petite fête |
 | --- | --- | --- |
 | Un calcul, un jeu ou un monde s'ouvre | **curieux** : tête penchée, regard en l'air, sourcil levé, il salue de l'aile | non |
-| Bonne réponse | **content** : yeux rieurs, joues roses, ailes levées, il sautille | oui : une pluie de confettis tombe sur Pilou, avec un petit son de clochettes |
+| Bonne réponse | **content** : yeux rieurs, joues roses, ailes levées, il sautille | oui : une pluie de confettis tombe sur Pilou ; le son joyeux de la réponse finit par des clochettes |
 | Réponse à revoir | **encourageant** : grands yeux doux, sourire, aile levée comme un pouce, il hoche la tête | non |
-| Autocollant gagné (fin de série) | **content** | oui : confettis et clochettes, avec la fanfare de l'autocollant |
+| Autocollant gagné (fin de série) | **content** | oui : confettis, et la fanfare de l'autocollant porte les clochettes |
 
 La fête dure moins de 2 secondes et ne bloque rien : l'enfant peut toucher « Suivant » tout de suite. Pilou n'a jamais l'air triste, fâché ni moqueur ; après une erreur, il accompagne la correction expliquée (indice, « Réessayer », « Solution ») sans la cacher. Le son de la fête suit le bouton son : muet si l'enfant a coupé le son ou si le parent a coupé les sons. (Si l'appareil demande de réduire les animations, Pilou ne bouge pas et aucun confetti ne tombe : seule son expression change.)
 
@@ -276,6 +305,8 @@ Les autocollants sont gardés dans le navigateur (ils restent après un recharge
 
 3. Touchez **« Accueil »** pour revenir à la page d'accueil et choisir une opération.
 
+Sans connexion, Pilou dit « Pas de connexion pour l'instant, tes jeux sont toujours là ! » et le tableau montre les progrès gardés sur l'appareil.
+
 Le tableau ne montre que les progrès de l'enfant : aucun score, aucun classement, aucune comparaison avec d'autres enfants. Il est retenu de la même façon que les niveaux (dans le navigateur et sur le serveur).
 
 ## L'espace parent
@@ -316,6 +347,19 @@ Le choix est enregistré automatiquement, dans le navigateur et sur le serveur. 
 
 Ce réglage est enregistré automatiquement avec les autres réglages, dans le navigateur et sur le serveur.
 
+### Mettre à jour l'application
+
+Quand une nouvelle version a été téléchargée, l'espace parent affiche « Une nouvelle version de l'application est prête. » et un bouton **« Mettre à jour »** (rien n'apparaît sinon, et jamais dans l'espace enfant).
+
+1. Touchez **« Mettre à jour »** : la page se recharge avec la nouvelle version.
+2. La question de contrôle est reposée ; la partie en cours de l'enfant est gardée et reprend au même calcul.
+
+Les autres fenêtres de l'application déjà ouvertes ne sont pas rechargées : elles prennent la nouvelle version à leur prochaine ouverture.
+
+### Installer l'application
+
+Tout en bas de l'espace parent : bouton « Installer l'application », mode d'emploi iPhone/iPad ou phrase pour les autres navigateurs (voir « Installer l'application sur l'écran d'accueil (parent) »).
+
 Touchez **« Accueil »** pour quitter l'espace parent.
 
 ## Revenir à l'accueil
@@ -331,12 +375,12 @@ L'application fait entendre de petits sons joyeux pendant le jeu, jamais de musi
 
 | Moment | Son | Ce que l'on voit en même temps |
 | --- | --- | --- |
-| Bonne réponse | petit air joyeux qui monte, puis des clochettes | Pilou, content, saute de joie sous les confettis et félicite l'enfant |
+| Bonne réponse | petit air joyeux qui monte, puis des clochettes (un seul son : jamais deux à la fois) | Pilou, content, saute de joie sous les confettis et félicite l'enfant |
 | Réponse à revoir | deux petites notes douces (jamais un buzzer) | Pilou encourage et montre un indice |
 | Toucher un bouton | petit « toc » | le bouton s'enfonce |
 | Poser une pièce ou un billet | tintement de pièce | l'argent tombe sur le plateau |
-| Payer juste ou rendre la bonne monnaie (boutique, marché) | tiroir-caisse | « Payé ! » ou « Monnaie rendue ! » avec une caisse dessinée |
-| Autocollant gagné | petite fanfare et clochettes | l'autocollant apparaît en grand, des confettis tombent sur Pilou |
+| Payer juste ou rendre la bonne monnaie (boutique, marché) | tiroir-caisse, puis des clochettes (un seul son) | « Payé ! » ou « Monnaie rendue ! » avec une caisse dessinée |
+| Autocollant gagné | petite fanfare qui finit par des clochettes (un seul son) | l'autocollant apparaît en grand, des confettis tombent sur Pilou |
 | Toucher Pilou | « hou-hou » du hibou | Pilou salue de l'aile et saute |
 
 1. Les sons commencent seulement après le premier toucher de l'enfant sur l'écran : rien ne sonne à l'ouverture de l'application.
