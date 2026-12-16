@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { profilDepuisCle } from '../../partage/profil.js';
+import { motDePasseTest, ouvrirSession } from './session.js';
 
 const API = process.env.URL_API_TEST;
 const FRONT = process.env.URL_FRONT_TEST;
@@ -19,7 +20,8 @@ describe.skipIf(!API)('API démarrée (conteneur api)', () => {
   it('enregistre puis relit une progression dans MongoDB 4.4.29', async () => {
     const cle = randomBytes(32).toString('hex');
     const profil = profilDepuisCle(cle);
-    const entetes = { 'Content-Type': 'application/json', 'X-Cle-Parent': cle };
+    const cookie = await ouvrirSession(API); // compte parent + session exigés (story #255)
+    const entetes = { 'Content-Type': 'application/json', 'X-Cle-Parent': cle, cookie };
     const corps = { niveau: 2, serie: { niveau: 1, bonnes: 5, id: randomUUID() } };
     const ecrit = await obtenir(`${API}/api/profils/${profil}/progression/addition`, {
       method: 'PUT',
@@ -31,6 +33,33 @@ describe.skipIf(!API)('API démarrée (conteneur api)', () => {
     expect(lu.niveaux.addition).toBe(2);
     expect(lu.series.addition).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(lu.totaux.addition).toEqual({ bonnes: 5, exercices: 5 });
+  });
+});
+
+// Story #255 : compte parent de bout en bout à travers nginx (relais /api/), avec l'API et MongoDB des conteneurs.
+describe.skipIf(!FRONT)('Compte parent à travers le front (nginx → api → mongo)', () => {
+  const poster = (chemin, corps) =>
+    obtenir(`${FRONT}${chemin}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+
+  it('inscription, connexion (cookie httpOnly SameSite=Strict), déconnexion puis 401 avec l’ancien cookie', async () => {
+    const email = `Parent-${randomUUID()}@Exemple.fr`;
+    const motDePasse = motDePasseTest();
+    const album = `${FRONT}/api/profils/${randomUUID()}/album`;
+    expect((await obtenir(album)).status).toBe(401);
+    expect((await poster('/api/compte', { email, motDePasse: 'abcdefg' })).status).toBe(400);
+    expect((await poster('/api/compte', { email, motDePasse })).status).toBe(200);
+    const inconnu = await poster('/api/session', { email: `x${email}`, motDePasse });
+    const mauvais = await poster('/api/session', { email, motDePasse: `${motDePasse}x` });
+    expect(inconnu.status).toBe(401);
+    expect(await mauvais.text()).toBe(await inconnu.text());
+    const connexion = await poster('/api/session', { email, motDePasse });
+    expect(connexion.status).toBe(200);
+    expect(await connexion.json()).toEqual({ email: email.toLowerCase() });
+    expect(connexion.headers.get('set-cookie')).toMatch(/; Max-Age=2592000; HttpOnly; SameSite=Strict/);
+    const cookie = connexion.headers.get('set-cookie').split(';')[0];
+    expect((await obtenir(album, { headers: { cookie } })).status).toBe(200);
+    expect((await obtenir(`${FRONT}/api/session`, { method: 'DELETE', headers: { cookie } })).status).toBe(204);
+    expect((await obtenir(album, { headers: { cookie } })).status).toBe(401);
   });
 });
 

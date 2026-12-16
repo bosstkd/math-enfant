@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
+import { demarrerApi } from './session.js';
 import * as regleCommune from '../../partage/niveaux.js';
 import { bilanSerie as clientBilan, compacterEnvois } from '../../client/src/logique/progression.js';
 import {
@@ -52,10 +53,12 @@ function evaluer(expr, doc, vars = {}) {
 }
 
 let serveur;
+// fetch du module : envoie le cookie de session ouverte par demarrer() (toutes les routes l'exigent, story #255).
+let fetch = globalThis.fetch;
+let base;
 async function demarrer(options) {
-  serveur = creerApp(options).listen(0);
-  await new Promise((r) => serveur.once('listening', r));
-  return `http://127.0.0.1:${serveur.address().port}`;
+  ({ serveur, base, fetch } = await demarrerApi(creerApp, options));
+  return base;
 }
 afterEach(() => serveur?.close());
 
@@ -208,14 +211,16 @@ describe('API de progression', () => {
   });
 
   it('base indisponible : 503', async () => {
-    const url = await demarrer();
+    let depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    depot = null; // session ouverte, puis base perdue
     expect((await lire(`${url}/api/profils/${PROFIL}/progression`)).status).toBe(503);
     expect((await put(`${url}/api/profils/${PROFIL}/progression/addition`, { niveau: 2 })).status).toBe(503);
   });
 
   it('erreur du dépôt : 500 sans détail technique', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const depot = { verifierCle: async () => true, lire: async () => { throw new Error('secret interne'); } };
+    const depot = { ...creerDepotMemoire(), verifierCle: async () => true, lire: async () => { throw new Error('secret interne'); } };
     const url = await demarrer({ obtenirDepot: () => depot });
     const rep = await lire(`${url}/api/profils/${PROFIL}/progression`);
     expect(rep.status).toBe(500);

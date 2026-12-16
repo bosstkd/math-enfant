@@ -465,5 +465,36 @@ for (const { nom, viewport } of ECRANS) {
       await expect(page.getByTestId('parent-dizaines').getByRole('checkbox')).toHaveCount(0);
       await verifierMiseEnPage(page, 'parent (tableau)');
     });
+
+    // Compte parent (story #255) : écrans de connexion et de création, puis compte connecté (API simulée).
+    test('espace parent : compte (connexion, création) puis compte connecté', async ({ page }) => {
+      let connecte = false;
+      const json = (status, corps) => ({ status, contentType: 'application/json', body: JSON.stringify(corps) });
+      await page.route('**/api/session', (route) => {
+        const methode = route.request().method();
+        if (methode === 'POST') connecte = true;
+        if (methode === 'DELETE') connecte = false;
+        if (methode === 'DELETE') return route.fulfill({ status: 204 });
+        return route.fulfill(connecte ? json(200, { email: 'parent@exemple.fr' }) : json(401, {}));
+      });
+      await page.route('**/api/compte', (route) => route.fulfill(json(200, { message: 'neutre' })));
+      await page.goto('./parent');
+      await deverrouillerParent(page);
+      await expect(page.getByTestId('compte-parent')).toHaveAttribute('data-mode', 'connexion');
+      await verifierMiseEnPage(page, 'parent (connexion)');
+      await page.getByRole('button', { name: 'Créer un compte' }).click();
+      await page.getByLabel('E-mail').fill('parent@exemple.fr');
+      await page.getByLabel('Mot de passe').fill('abcdefg');
+      await page.getByRole('button', { name: 'Créer le compte' }).click();
+      await expect(page.getByTestId('message-compte')).toBeVisible();
+      await verifierMiseEnPage(page, 'parent (création du compte)');
+      await page.getByLabel('Mot de passe').fill('abcdefgh');
+      await page.getByRole('button', { name: 'Créer le compte' }).click();
+      await page.getByRole('form', { name: 'Connexion' }).getByRole('button', { name: 'Se connecter' }).click();
+      await expect(page.getByTestId('barre-compte')).toBeVisible();
+      await expect(page.getByTestId('parent-addition')).toBeVisible();
+      await verifierMiseEnPage(page, 'parent (compte connecté)');
+      expect(await page.locator('a[href]').count()).toBe(0);
+    });
   });
 }

@@ -4,14 +4,17 @@ import { AUTOCOLLANTS as AUTOCOLLANTS_CLIENT } from '../../client/src/data/autoc
 import { IDS_AUTOCOLLANTS } from '../../partage/referentiel.js';
 import { AUTOCOLLANTS, albumDepuis, attributionValide, autocollantValide } from '../src/album.js';
 import { creerApp } from '../src/app.js';
+import { demarrerApi } from './session.js';
 import { creerDepotMemoire } from '../src/progression.js';
 
 const PROFIL = '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70';
 let serveur;
+// fetch du module : envoie le cookie de session ouverte par demarrer() (toutes les routes l'exigent, story #255).
+let fetch = globalThis.fetch;
+let base;
 async function demarrer(options) {
-  serveur = creerApp(options).listen(0);
-  await new Promise((r) => serveur.once('listening', r));
-  return `http://127.0.0.1:${serveur.address().port}/api/profils`;
+  ({ serveur, base, fetch } = await demarrerApi(creerApp, options));
+  return `${base}/api/profils`;
 }
 afterEach(() => serveur?.close());
 
@@ -58,7 +61,9 @@ describe('API album', () => {
     expect((await put(`${url}/${PROFIL}/album/soleil`, {})).status).toBe(400);
     expect((await put(`${url}/pas-un-uuid/album/soleil`, { id: randomUUID() })).status).toBe(400);
     serveur.close();
-    const sansBase = await demarrer();
+    let depot = creerDepotMemoire();
+    const sansBase = await demarrer({ obtenirDepot: () => depot });
+    depot = null; // session ouverte, puis base perdue
     expect((await fetch(`${sansBase}/${PROFIL}/album`)).status).toBe(503);
   });
 

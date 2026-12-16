@@ -1,4 +1,11 @@
+import bcrypt from 'bcryptjs';
 import express from 'express';
+import { randomBytes } from 'node:crypto';
+import { emailValide, normaliserEmail, verdictMotDePasse } from '../../partage/compte.js';
+import {
+  COUT_BCRYPT, DUREE_SESSION_MS, ECHECS_MAX, FENETRE_TENTATIVES_MS, MESSAGE_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_SESSION,
+  MESSAGE_TROP_DE_TENTATIVES, NOM_COOKIE, cleTentatives, empreinte, enteteCookie, idSession, lireCookie, nouvelleSession,
+} from './compte.js';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { attributionValide, autocollantValide } from './album.js';
 import { LIMITES, creerLimiteurPartage } from './limiteur.js';
@@ -10,7 +17,17 @@ import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesVali
 // - `obtenirDepot` renvoie le dépôt de progression (ou null si la base n'est pas encore connectée).
 // - `limites` / `horloge` : limites de requêtes (défaut LIMITES de limiteur.js), injectables pour les tests.
 // - `instances` : nombre d'instances de l'API (INSTANCES_API) ; divise la limite du comptage de secours (sans base).
-export function creerApp({ etatBase = async () => false, obtenirDepot = () => null, limites = LIMITES, horloge = Date.now, instances = 1 } = {}) {
+// - `secretSession` : secret de signature des cookies de session (SESSION_SECRET, exigé par index.js ; aléatoire par
+//   défaut pour les tests) ; `coutHachage` : coût bcrypt (COUT_BCRYPT = 12 ; abaissé seulement dans les tests).
+export function creerApp({
+  etatBase = async () => false,
+  obtenirDepot = () => null,
+  limites = LIMITES,
+  horloge = Date.now,
+  instances = 1,
+  secretSession = randomBytes(32).toString('hex'),
+  coutHachage = COUT_BCRYPT,
+} = {}) {
   const app = express();
   app.disable('x-powered-by');
   // Adresse du client : derrière nginx (réseau Compose) et d'éventuels relais du réseau privé, l'IP retenue est
@@ -24,7 +41,7 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
   const limiteurs = Object.fromEntries(
     Object.entries(limites).map(([nom, l]) => [nom, creerLimiteurPartage({ nom, ...l, horloge, obtenirCompteur: obtenirDepot, instances })]),
   );
-  app.use('/api/profils', async (req, res, next) => {
+  app.use(['/api/profils', '/api/compte', '/api/session'], async (req, res, next) => {
     const [, profilId, ressource] = req.path.split('/');
     const cles = [['ip', req.ip ?? '']];
     if (profilValide(profilId)) {
@@ -51,6 +68,105 @@ export function creerApp({ etatBase = async () => false, obtenirDepot = () => nu
       base = false;
     }
     res.json({ statut: 'ok', base: base ? 'connectee' : 'indisponible' });
+  });
+
+  // --- Compte parent (story #255) : seules routes ouvertes avec la santé ---
+  // Hachage factice (même coût) comparé quand l'e-mail est inconnu : même durée de réponse qu'un mauvais mot de passe.
+  let hachageFactice;
+  const factice = () => (hachageFactice ??= bcrypt.hash(randomBytes(16).toString('hex'), coutHachage));
+  const depotDisponible = (res) => {
+    const depot = obtenirDepot();
+    if (!depot) res.status(503).json({ erreur: 'Base de données indisponible' });
+    return depot;
+  };
+
+  // Création : réponse identique que l'e-mail soit nouveau ou déjà utilisé (aucune confirmation de son existence).
+  app.post('/api/compte', async (req, res, next) => {
+    const { email, motDePasse } = req.body ?? {};
+    if (!emailValide(email)) return res.status(400).json({ erreur: 'Adresse e-mail invalide' });
+    const verdict = verdictMotDePasse(motDePasse);
+    if (verdict === 'court') return res.status(400).json({ erreur: 'Mot de passe trop court : au moins 8 caractères' });
+    if (verdict === 'long') return res.status(400).json({ erreur: 'Mot de passe trop long : au plus 72 octets' });
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      // haché dans tous les cas (même durée de réponse) ; seul le hachage est enregistré, jamais le mot de passe
+      const hash = await bcrypt.hash(motDePasse, coutHachage);
+      await depot.creerCompte(normaliserEmail(email), hash);
+      res.status(200).json({ message: MESSAGE_COMPTE });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Connexion : cookie de session httpOnly, SameSite=Strict, 30 jours, Secure en HTTPS. Après ECHECS_MAX échecs en
+  // 15 minutes pour un même couple e-mail + adresse IP, toute tentative reçoit 429 (compteur dans MongoDB).
+  app.post('/api/session', async (req, res, next) => {
+    const { email, motDePasse } = req.body ?? {};
+    if (typeof email !== 'string' || typeof motDePasse !== 'string') {
+      return res.status(400).json({ erreur: 'E-mail et mot de passe requis' });
+    }
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      const adresse = normaliserEmail(email);
+      const cle = cleTentatives(adresse, req.ip ?? '');
+      const maintenant = horloge();
+      const tentatives = await depot.lireTentatives(cle);
+      if (tentatives && tentatives.expire > maintenant && tentatives.echecs >= ECHECS_MAX) {
+        res.set('Retry-After', String(Math.max(1, Math.ceil((tentatives.expire - maintenant) / 1000))));
+        return res.status(429).json({ erreur: MESSAGE_TROP_DE_TENTATIVES });
+      }
+      const compte = emailValide(adresse) ? await depot.lireCompte(adresse) : null;
+      const juste = await bcrypt.compare(motDePasse, compte?.hash ?? (await factice()));
+      if (!compte || !juste) {
+        await depot.noterEchec(cle, new Date(maintenant), new Date(maintenant + FENETRE_TENTATIVES_MS));
+        return res.status(401).json({ erreur: MESSAGE_IDENTIFIANTS });
+      }
+      await depot.effacerTentatives(cle);
+      const session = nouvelleSession(secretSession);
+      await depot.creerSession(empreinte(session.id), compte.id, compte.email, new Date(maintenant + DUREE_SESSION_MS));
+      res.set('Set-Cookie', enteteCookie(session.valeur, { secure: req.secure }));
+      res.json({ email: compte.email });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Toutes les autres routes de l'API exigent une session valide (cookie signé, session présente et non expirée).
+  app.use('/api', async (req, res, next) => {
+    const id = idSession(secretSession, lireCookie(req.get('cookie'), NOM_COOKIE));
+    if (!id) return res.status(401).json({ erreur: MESSAGE_SESSION });
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      const cle = empreinte(id);
+      const session = await depot.lireSession(cle);
+      if (!session) return res.status(401).json({ erreur: MESSAGE_SESSION });
+      if (!(session.expire > horloge())) {
+        await depot.supprimerSession(cle);
+        return res.status(401).json({ erreur: MESSAGE_SESSION });
+      }
+      req.session = { cle, compteId: session.compteId, email: session.email };
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.get('/api/session', (req, res) => res.json({ email: req.session.email }));
+
+  // Déconnexion : session supprimée côté serveur (l'ancien cookie reçoit ensuite 401) et cookie effacé.
+  app.delete('/api/session', async (req, res, next) => {
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      await depot.supprimerSession(req.session.cle);
+      res.set('Set-Cookie', enteteCookie('', { secure: req.secure, maxAgeS: 0 }));
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
   });
 
   // Vérifie l'identifiant de profil et la disponibilité du dépôt.

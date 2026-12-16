@@ -38,6 +38,9 @@ services:
       MONGODB_URI: ${MONGODB_URI:-mongodb://mongo:27017/maths-en-jouant}
       # Base de test sans compte (jetable, interne au réseau Compose).
       MONGO_AUTH_OBLIGATOIRE: "0"
+    # Secret de session du compte parent (story #255) : aléatoire, tiré à chaque démarrage du conteneur (base jetable,
+    # sessions perdues avec lui) ; aucun secret écrit dans le dépôt. Sans lui, l'API refuse de démarrer.
+    command: ["sh", "-c", "export SESSION_SECRET=$$(od -An -tx1 -N32 /dev/urandom | tr -d ' \\n') && exec node src/index.js"]
     depends_on:
       mongo:
         condition: service_healthy

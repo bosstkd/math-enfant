@@ -61,6 +61,8 @@ export function apiAvecEtat() {
       const { niveaux, series, totaux, lectures } = etat;
       return { statut: 200, corps: { profilId: 'simule', niveaux, series, totaux }, entetes: { 'x-lecture-serveur': String(lectures) } };
     }
+    // compte parent connecté (story #255) : session du parent ouverte sur cet appareil
+    if (methode === 'GET' && /\/api\/session$/.test(chemin)) return { statut: 200, corps: { email: 'parent@exemple.fr' } };
     return { statut: 404, corps: {} };
   };
   return { etat, repondre };

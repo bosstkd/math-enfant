@@ -702,6 +702,123 @@ body {
   color: var(--couleur-attention);
 }
 
+/* Compte parent (story #255) : connexion / création, puis barre du compte connecté. */
+.compte-parent {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--espace-m);
+}
+
+.compte-parent__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espace-s);
+}
+
+.bouton-compte-mode {
+  flex: 1 1 140px;
+  min-width: var(--touche);
+  min-height: var(--touche);
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-accent);
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-surface);
+  color: var(--couleur-accent-fonce);
+  font: inherit;
+  font-size: var(--texte-normal);
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-compte-mode[aria-pressed='true'] {
+  background: var(--couleur-accent);
+  color: var(--couleur-sur-couleur);
+}
+
+.compte-parent__formulaire {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-s);
+}
+
+.compte-parent__libelle {
+  font-weight: bold;
+  color: var(--couleur-texte);
+}
+
+.compte-parent__champ {
+  width: 100%;
+  min-height: var(--touche);
+  box-sizing: border-box;
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-bordure);
+  border-radius: var(--arrondi-l);
+  font: inherit;
+  font-size: var(--texte-moyen);
+}
+
+.compte-parent__aide {
+  margin: 0;
+  color: var(--couleur-texte-doux);
+}
+
+.compte-parent__message {
+  margin: 0;
+  color: var(--couleur-texte);
+}
+
+.compte-parent__message[data-nature='attention'] {
+  color: var(--couleur-attention);
+}
+
+.compte-parent__verification {
+  margin: 0;
+  color: var(--couleur-texte-doux);
+}
+
+.compte-parent__hors-connexion {
+  margin: 0 0 var(--espace-m);
+  padding: var(--espace-s) var(--espace-m);
+  border-radius: var(--arrondi-l);
+  background: var(--couleur-attention-pale);
+  color: var(--couleur-attention);
+}
+
+.barre-compte {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-s);
+  margin-bottom: var(--espace-m);
+}
+
+.barre-compte__email {
+  margin: 0;
+  color: var(--couleur-texte);
+  overflow-wrap: anywhere;
+}
+
+.bouton-deconnexion {
+  min-width: var(--touche);
+  min-height: var(--touche);
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-accent);
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-surface);
+  color: var(--couleur-accent-fonce);
+  font: inherit;
+  font-size: var(--texte-normal);
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
 .consultation-parent {
   width: 100%;
 }

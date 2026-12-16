@@ -138,6 +138,36 @@ avec Chrome ou Edge. ». Sur iPhone et iPad, l'espace parent montre à la place 
 `localhost` du poste en est dispensée. L'installation sur un vrai mobile attend donc la mise en ligne de
 l'application en HTTPS.
 
+## Compte parent
+
+L'espace parent (bouton « Parents » de l'accueil) est protégé deux fois : la question de contrôle (une addition
+écrite en lettres, contre les clics de l'enfant), puis le **compte parent**.
+
+Créer le compte, une seule fois :
+
+1. Accueil → « Parents » → répondre à la question de contrôle.
+2. Toucher « Créer un compte », saisir son e-mail et un mot de passe d'au moins 8 caractères, puis « Créer le compte ».
+3. Le message reste le même que l'adresse ait déjà un compte ou non ; toucher « Se connecter » (e-mail et mot de
+   passe déjà remplis).
+
+La connexion dure 30 jours sur l'appareil (cookie de session httpOnly). « Se déconnecter » ferme la session sur le
+serveur. Sans compte connecté sur l'appareil, l'enfant joue normalement : ses progrès sont gardés sur l'appareil et
+envoyés au serveur dès que le parent s'est connecté. Après 5 essais manqués en 15 minutes, la connexion est
+refusée un moment (« Trop de tentatives »). Aucun service tiers : l'e-mail et le mot de passe restent sur le
+serveur de l'application (mot de passe haché par bcrypt, jamais conservé en clair).
+
+Variable `SESSION_SECRET` : secret de signature des cookies de session, **obligatoire** (l'API refuse de démarrer
+sans lui). Avec Docker Compose, rien à faire : un secret aléatoire est généré au premier démarrage dans le volume
+`secrets-mongo` (il remplace aussi la valeur fictive de `.env.example`). Pour fournir le sien, remplacer la ligne
+`SESSION_SECRET=` de `.env` par une valeur aléatoire d'au moins 32 caractères, par exemple la sortie de :
+
+```bash
+openssl rand -hex 32
+```
+
+Limite connue : **pas de réinitialisation du mot de passe par e-mail**. Mot de passe oublié : créer un nouveau
+compte avec une autre adresse.
+
 ## Démarrer en développement
 
 Une seule commande construit les images, vérifie le volume de données MongoDB, démarre `mongo`, `api` et `web`,
@@ -293,7 +323,8 @@ produit le même dossier à chaque envoi (artefact `preuves-docker`).
 Ne jamais publier le fichier `.env` : il est ignoré par Git et peut contenir des mots de passe.
 Seul le modèle `.env.example`, sans valeur sensible, est versionné.
 MongoDB est protégé par mot de passe dès le premier lancement : il est généré automatiquement dans le volume
-Docker `secrets-mongo`, sans rien renseigner.
+Docker `secrets-mongo`, sans rien renseigner. Le secret de session (`SESSION_SECRET`) y est généré de la même façon.
+Toutes les routes de l'API, sauf la santé, la création de compte et la connexion, exigent la session du compte parent.
 
 ## Documentation
 

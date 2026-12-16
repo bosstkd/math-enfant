@@ -1,22 +1,28 @@
 // Modèle d'accès de l'API (décision assumée, testée par test/acces.test.js et documentée dans docs/04-api.md).
-// - `ouvert` : aucune authentification ; quiconque connaît l'UUID du profil peut lire ou ajouter des autocollants
-//   (album). Acceptable : aucune donnée personnelle ni score, UUID v4 aléatoire jamais affiché ni partagé.
-// - `cle-parent` : en-tête X-Cle-Parent exigé = clé du profil (secret aléatoire du navigateur, envoyé dès sa
-//   première requête : la première clé reçue protège le profil, toute autre est refusée en 403).
-//   Progression (lecture et envoi de séries) et réglages (lecture et modification).
+// - `ouvert` : aucune authentification ; seulement la santé du service, la création de compte et la connexion
+//   (story #255).
+// - `session` : cookie de session du compte parent exigé (401 sans session valide) : album, état de la session,
+//   déconnexion.
+// - `session+cle-parent` : session ET en-tête X-Cle-Parent = clé du profil (secret aléatoire du navigateur, la
+//   première clé reçue protège le profil, toute autre est refusée en 403) : progression et réglages.
 // Toute nouvelle route doit être classée ici (le test échoue sinon).
 
 export const OUVERT = 'ouvert';
-export const CLE_PARENT = 'cle-parent';
+export const SESSION = 'session';
+export const SESSION_CLE_PARENT = 'session+cle-parent';
 
 export const ACCES_ROUTES = Object.freeze({
   'GET /api/sante': OUVERT,
-  'GET /api/profils/:profilId/progression': CLE_PARENT,
-  'PUT /api/profils/:profilId/progression/:operation': CLE_PARENT,
-  'GET /api/profils/:profilId/reglages': CLE_PARENT,
-  'PUT /api/profils/:profilId/reglages': CLE_PARENT,
-  'GET /api/profils/:profilId/album': OUVERT,
-  'PUT /api/profils/:profilId/album/:autocollant': OUVERT,
+  'POST /api/compte': OUVERT,
+  'POST /api/session': OUVERT,
+  'GET /api/session': SESSION,
+  'DELETE /api/session': SESSION,
+  'GET /api/profils/:profilId/progression': SESSION_CLE_PARENT,
+  'PUT /api/profils/:profilId/progression/:operation': SESSION_CLE_PARENT,
+  'GET /api/profils/:profilId/reglages': SESSION_CLE_PARENT,
+  'PUT /api/profils/:profilId/reglages': SESSION_CLE_PARENT,
+  'GET /api/profils/:profilId/album': SESSION,
+  'PUT /api/profils/:profilId/album/:autocollant': SESSION,
 });
 
 /** Routes réellement déclarées par une application Express 5 (« MÉTHODE /chemin »). */

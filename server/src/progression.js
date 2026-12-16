@@ -10,6 +10,7 @@
 // `idsSeries` = ancien anti-doublon par `id` (clients antérieurs, sans `numero`) : 100 derniers identifiants.
 import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
+import { depotComptesMemoire, depotComptesMongo } from './compte.js';
 import { CALCUL_MONGO, NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauxReussis, regleNiveau } from '../../partage/niveaux.js';
 import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
@@ -137,7 +138,10 @@ export function creerDepotMongo(db) {
   const albums = db.collection(COLLECTION_ALBUMS);
   const limites = db.collection(COLLECTION_LIMITES);
   return {
+    // comptes parents, sessions et tentatives de connexion (compte.js, story #255)
+    ...depotComptesMongo(db),
     async initialiser() {
+      await this.initialiserComptes();
       await collection.createIndex({ profilId: 1, operation: 1 }, { unique: true });
       await reglages.createIndex({ profilId: 1 }, { unique: true });
       await albums.createIndex({ profilId: 1 }, { unique: true });
@@ -274,6 +278,7 @@ export function creerDepotMemoire() {
   const albums = new Map(); // profilId → { autocollants, idsAttributions }
   const limites = new Map(); // clé de compteur → { n, fin }
   return {
+    ...depotComptesMemoire(),
     async initialiser() {},
     async compterRequete(cle, fin) {
       if (limites.size >= COMPTEURS_MEMOIRE_MAX) for (const [c, l] of limites) if (l.fin <= Date.now()) limites.delete(c);

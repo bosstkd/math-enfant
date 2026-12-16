@@ -322,9 +322,30 @@ L'espace parent permet de suivre les progrès de l'enfant et de choisir les opé
 
 Cette question (lire des nombres écrits en lettres et additionner deux nombres à deux chiffres) est hors de portée d'un jeune enfant. Elle est reposée à chaque fois que l'on revient dans l'espace parent.
 
+### Créer son compte parent et se connecter
+
+Après la question de contrôle, l'espace parent demande le **compte parent** (e-mail et mot de passe), qui protège les données de l'enfant sur le serveur.
+
+**Créer le compte (une seule fois)** :
+
+1. Touchez **« Créer un compte »**.
+2. Écrivez votre adresse e-mail et choisissez un mot de passe d'**au moins 8 caractères**, puis touchez **« Créer le compte »**.
+3. Le message « Si cette adresse n’avait pas encore de compte, il vient d’être créé… » s'affiche (il est le même si l'adresse avait déjà un compte : il ne dit jamais si une adresse est inscrite). Le formulaire de connexion est déjà rempli : touchez **« Se connecter »**.
+
+**Se connecter** (sur chaque appareil) : écrivez l'e-mail et le mot de passe, puis touchez **« Se connecter »**. La connexion reste ouverte **30 jours** sur cet appareil. En cas d'erreur, le message est toujours « E-mail ou mot de passe incorrect » (il ne précise pas lequel des deux) ; après **5 essais manqués en 15 minutes**, la connexion est refusée un moment (« Trop de tentatives ») : patientez un quart d'heure.
+
+**Se déconnecter** : en haut de l'espace parent, sous votre adresse, touchez **« Se déconnecter »**. La connexion est fermée sur le serveur ; il faudra se reconnecter pour revenir.
+
+Bon à savoir :
+
+- Sans compte connecté sur l'appareil, l'enfant joue normalement : ses progrès et autocollants sont gardés sur l'appareil et envoyés au serveur dès que vous vous connectez.
+- Si le serveur est injoignable (pas de réseau), l'espace parent affiche les progrès enregistrés sur cet appareil, avec la mention « Serveur injoignable : compte non vérifié ».
+- **Mot de passe oublié** : il n'existe pas encore de réinitialisation par e-mail. Créez un nouveau compte avec une autre adresse.
+- Aucun service extérieur n'est utilisé et l'écran de connexion ne contient aucun lien.
+
 ### Consulter les progrès
 
-Une fois la question résolue, une carte par opération, puis une carte « Dizaines et unités », indiquent :
+Une fois la question résolue et le compte connecté, une carte par opération, puis une carte « Dizaines et unités », indiquent :
 
 - le **niveau atteint** : « Niveau 2 sur 3 » ;
 - le **taux de bonnes réponses** : la part des calculs réussis du premier coup, sur toutes les séries jouées dans cette opération, par exemple « Bonnes réponses : 72 % (18 sur 25) ». Une opération jamais jouée indique « Pas encore pratiquée ».

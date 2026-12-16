@@ -59,6 +59,9 @@ describe('nginx.conf (modèle)', () => {
     expect(conf).toContain('resolver 127.0.0.11 valid=10s ipv6=off;');
     expect(conf).toContain('proxy_pass $relais_api;');
     expect(conf).toContain('proxy_set_header Host $host;');
+    // story #255 : protocole d'un relais HTTPS amont transmis à l'API (cookie de session Secure en HTTPS)
+    expect(conf).toMatch(/^map \$http_x_forwarded_proto \$protocole_client \{\n  default \$http_x_forwarded_proto;\n  "" \$scheme;\n\}$/m);
+    expect(conf).toContain('proxy_set_header X-Forwarded-Proto $protocole_client;');
     expect(conf).toContain('$proxy_add_x_forwarded_for');
     expect(envsubstNginx(modele, ENV_DOCKERFILE, filtre)).toContain('set $relais_api http://api:3000;');
     expect(envsubstNginx(modele, ENV_DOCKERFILE, filtre)).not.toMatch(/\$\{API_/);

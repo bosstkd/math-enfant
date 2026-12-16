@@ -1,0 +1,149 @@
+// Compte parent (story #255) : connexion, création, déconnexion dans le mode parent, en plus du contrôle parental.
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import {
+  MESSAGE_COMPTE_CREE, MESSAGE_HORS_CONNEXION_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_MOT_DE_PASSE_COURT, MESSAGE_TROP_DE_TENTATIVES,
+} from '../src/components/CompteParent.jsx';
+import { nombreEnLettres } from '../src/logique/controleParental.js';
+import { echecTransitoire, enregistrerNiveau, envoisEnAttente } from '../src/services/progression.js';
+import { rendreApp } from './rendu.jsx';
+
+const EMAIL = 'parent@exemple.fr';
+// mot de passe fictif construit à l'exécution (aucun mot de passe en littéral)
+const MOT_DE_PASSE = ['essai', 'parent', 'fictif'].join('-');
+
+const reponse = (corps, status = 200) =>
+  Promise.resolve(new Response(status === 204 ? null : JSON.stringify(corps), { status, headers: { 'Content-Type': 'application/json' } }));
+
+// API simulée : session (GET/POST/DELETE /api/session), compte (POST /api/compte) ; le reste répond 401.
+function simulerApi({ connecte = false, connexion = 200, creation = 200 } = {}) {
+  const etat = { connecte, appels: [] };
+  fetch.mockImplementation((url, options = {}) => {
+    const methode = options.method ?? 'GET';
+    const chemin = String(url);
+    etat.appels.push({ methode, chemin, corps: options.body ? JSON.parse(options.body) : undefined });
+    if (chemin.endsWith('api/session') && methode === 'GET') return etat.connecte ? reponse({ email: EMAIL }) : reponse({}, 401);
+    if (chemin.endsWith('api/session') && methode === 'POST') {
+      if (connexion !== 200) return reponse({ erreur: 'x' }, connexion);
+      etat.connecte = true;
+      return reponse({ email: EMAIL });
+    }
+    if (chemin.endsWith('api/session') && methode === 'DELETE') {
+      etat.connecte = false;
+      return reponse(null, 204);
+    }
+    if (chemin.endsWith('api/compte')) return reponse({ message: 'neutre' }, creation);
+    return etat.connecte ? reponse({}) : reponse({}, 401);
+  });
+  return etat;
+}
+
+async function passerControle() {
+  const utilisateur = userEvent.setup();
+  rendreApp('/parent');
+  const enonce = screen.getByTestId('question-controle').textContent;
+  const m = enonce.match(/^Combien font (.+) plus (.+) \?$/);
+  const valeur = (texte) => Array.from({ length: 100 }, (_, n) => n).find((n) => nombreEnLettres(n) === texte);
+  await utilisateur.type(screen.getByLabelText('Réponse'), String(valeur(m[1]) + valeur(m[2])));
+  await utilisateur.click(screen.getByRole('button', { name: 'Valider' }));
+  return utilisateur;
+}
+
+async function remplir(utilisateur, email, motDePasse) {
+  await utilisateur.type(screen.getByLabelText('E-mail'), email);
+  await utilisateur.type(screen.getByLabelText('Mot de passe'), motDePasse);
+}
+
+describe('Mode parent : compte exigé en plus du contrôle parental', () => {
+  it('le contrôle parental reste demandé d’abord ; aucune requête de compte avant lui', async () => {
+    const etat = simulerApi();
+    rendreApp('/parent');
+    expect(screen.getByTestId('question-controle')).toBeInTheDocument();
+    expect(screen.queryByTestId('compte-parent')).toBeNull();
+    expect(etat.appels.filter((a) => a.chemin.includes('api/session'))).toEqual([]);
+  });
+
+  it('sans session : écran de connexion, aucun progrès affiché, aucun lien externe', async () => {
+    simulerApi();
+    await passerControle();
+    const ecran = await screen.findByTestId('compte-parent');
+    expect(ecran).toHaveAttribute('data-mode', 'connexion');
+    expect(screen.queryByRole('list', { name: 'Progrès par opération' })).toBeNull();
+    expect(document.querySelectorAll('a')).toHaveLength(0);
+    expect(within(ecran).getByLabelText('Mot de passe')).toHaveAttribute('type', 'password');
+  });
+
+  it('connexion réussie : progrès affichés avec l’adresse du compte ; déconnexion : retour à l’écran de connexion', async () => {
+    const etat = simulerApi();
+    const utilisateur = await passerControle();
+    await screen.findByTestId('compte-parent');
+    await remplir(utilisateur, EMAIL, MOT_DE_PASSE);
+    await utilisateur.click(within(screen.getByRole('form', { name: 'Connexion' })).getByRole('button', { name: 'Se connecter' }));
+    expect(await screen.findByRole('list', { name: 'Progrès par opération' })).toBeInTheDocument();
+    expect(screen.getByTestId('email-compte')).toHaveTextContent(EMAIL);
+    expect(etat.appels.find((a) => a.methode === 'POST' && a.chemin.endsWith('api/session')).corps).toEqual({ email: EMAIL, motDePasse: MOT_DE_PASSE });
+
+    await utilisateur.click(screen.getByRole('button', { name: 'Se déconnecter' }));
+    expect(await screen.findByTestId('compte-parent')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Progrès par opération' })).toBeNull();
+    expect(etat.appels.some((a) => a.methode === 'DELETE' && a.chemin.endsWith('api/session'))).toBe(true);
+  });
+
+  it('session déjà ouverte (cookie) : progrès affichés directement après le contrôle parental', async () => {
+    simulerApi({ connecte: true });
+    await passerControle();
+    expect(await screen.findByRole('list', { name: 'Progrès par opération' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Se déconnecter' })).toBeInTheDocument();
+  });
+
+  it('identifiants refusés : « E-mail ou mot de passe incorrect » ; 429 : message générique', async () => {
+    simulerApi({ connexion: 401 });
+    const utilisateur = await passerControle();
+    await screen.findByTestId('compte-parent');
+    await remplir(utilisateur, EMAIL, MOT_DE_PASSE);
+    const formulaire = screen.getByRole('form', { name: 'Connexion' });
+    await utilisateur.click(within(formulaire).getByRole('button', { name: 'Se connecter' }));
+    expect(await screen.findByTestId('message-compte')).toHaveTextContent(MESSAGE_IDENTIFIANTS);
+    expect(MESSAGE_IDENTIFIANTS).toBe('E-mail ou mot de passe incorrect');
+    simulerApi({ connexion: 429 });
+    await utilisateur.click(within(formulaire).getByRole('button', { name: 'Se connecter' }));
+    await waitFor(() => expect(screen.getByTestId('message-compte')).toHaveTextContent(MESSAGE_TROP_DE_TENTATIVES));
+  });
+
+  it('création : 7 caractères refusés sans requête ; sinon message neutre puis connexion préremplie', async () => {
+    const etat = simulerApi();
+    const utilisateur = await passerControle();
+    await screen.findByTestId('compte-parent');
+    await utilisateur.click(screen.getByRole('button', { name: 'Créer un compte' }));
+    expect(screen.getByTestId('compte-parent')).toHaveAttribute('data-mode', 'creation');
+    await remplir(utilisateur, EMAIL, 'abcdefg');
+    await utilisateur.click(screen.getByRole('button', { name: 'Créer le compte' }));
+    expect(screen.getByTestId('message-compte')).toHaveTextContent(MESSAGE_MOT_DE_PASSE_COURT);
+    expect(etat.appels.some((a) => a.chemin.endsWith('api/compte'))).toBe(false);
+
+    await utilisateur.type(screen.getByLabelText('Mot de passe'), 'h');
+    await utilisateur.click(screen.getByRole('button', { name: 'Créer le compte' }));
+    expect(await screen.findByText(MESSAGE_COMPTE_CREE)).toBeInTheDocument();
+    expect(screen.getByTestId('compte-parent')).toHaveAttribute('data-mode', 'connexion');
+    expect(screen.getByLabelText('E-mail')).toHaveValue(EMAIL);
+    expect(etat.appels.find((a) => a.chemin.endsWith('api/compte')).corps).toEqual({ email: EMAIL, motDePasse: 'abcdefgh' });
+  });
+
+  it('serveur injoignable : progrès de cet appareil, compte signalé non vérifié', async () => {
+    await passerControle(); // fetch hors ligne par défaut (test/setup.js)
+    expect(await screen.findByTestId('compte-hors-connexion')).toHaveTextContent(MESSAGE_HORS_CONNEXION_COMPTE);
+    expect(screen.getByRole('list', { name: 'Progrès par opération' })).toBeInTheDocument();
+  });
+});
+
+describe('Envois sans session : gardés en attente, jamais perdus', () => {
+  it('401 (compte pas encore connecté) = échec transitoire : la série reste en file', async () => {
+    expect(echecTransitoire(401)).toBe(true);
+    expect(echecTransitoire(400)).toBe(false);
+    fetch.mockImplementation(() => reponse({}, 401));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(envoisEnAttente()).toHaveLength(1);
+  });
+});

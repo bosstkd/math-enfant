@@ -36,6 +36,8 @@ cp .env.example .env
 | `MONGO_INITDB_ROOT_PASSWORD_FILE` | serveur (Compose : `/secrets/mongo-motdepasse`) | Fichier lu par l'API quand `MONGO_INITDB_ROOT_PASSWORD` est vide | fixé par Compose |
 | `MONGO_AUTH_OBLIGATOIRE` | serveur, Compose (`api`) | `1` = l'API refuse de démarrer si la base est configurée sans identifiants | Compose : `1` ; hors Compose : `0` |
 | `INSTANCES_API` | serveur, Compose (`api`) | Nombre d'instances de l'API derrière le même relais : tant que MongoDB est absent ou en panne, chaque instance compte les requêtes seule, avec la limite divisée par ce nombre (total inchangé) | `1` |
+| `SESSION_SECRET` | serveur, Compose (`api`) | Secret de signature des cookies de session du compte parent, **obligatoire** (au moins 32 caractères aléatoires, ex. `openssl rand -hex 32`) : sans lui (ni `SESSION_SECRET_FILE`), l'API refuse de démarrer. La valeur de `.env.example` est fictive : sous Compose le secret généré la remplace, hors Compose l'API l'accepte avec un avertissement | Compose : généré au premier démarrage (`/secrets/session-secret`) ; hors Compose : aucun (refus) |
+| `SESSION_SECRET_FILE` | serveur (Compose : `/secrets/session-secret`) | Fichier lu par l'API quand `SESSION_SECRET` est vide (ou fictif) ; généré par `mongo/demarrer-mongo.sh` dans le volume `secrets-mongo` | fixé par Compose |
 | `MISE_EN_PRODUCTION` | serveur | `1` sur un déploiement de production : l'API refuse de démarrer (code 1) si le serveur MongoDB est d'une branche en fin de vie (4.4.29 aujourd'hui, voir `05-dette-technique.md`) ; vide : simple avertissement à chaque connexion. Jamais fixée par les fichiers Compose du dépôt | vide |
 
 ### Authentification MongoDB
@@ -52,6 +54,10 @@ Choisir son propre mot de passe : renseignez `MONGO_INITDB_ROOT_PASSWORD` (et é
 **Données créées par une version plus récente** (par exemple la version 8 de MongoDB, utilisée auparavant) : MongoDB 4.4.29 refuse de les ouvrir et le service `mongo` ne démarre pas (journal : `docker compose logs mongo`). Purger le volume puis relancer : `docker compose down -v` puis `docker compose up --build` (environnement DevPilot : `docker compose -p les-maths-en-jouant -f docker-compose.devpilot.yml down -v`). Les progrès enregistrés côté serveur sont effacés, le navigateur garde sa copie locale.
 
 Les volumes `donnees-mongo` et `secrets-mongo` (noms complets `maths-en-jouant-app_donnees-mongo` et `maths-en-jouant-app_secrets-mongo`) vont ensemble : supprimer `secrets-mongo` seul (sans `.env` renseigné) génère un nouveau mot de passe que la base existante refuse. Dans ce cas, renseignez l'ancien mot de passe dans `.env`, ou supprimez les deux volumes (`docker compose down -v`, données perdues).
+
+### Secret de session du compte parent
+
+Le compte parent (e-mail + mot de passe haché par bcrypt, coût 12) ouvre une session enregistrée dans MongoDB (collection `sessions`, expiration automatique à 30 jours par index TTL) ; le cookie de session est signé avec `SESSION_SECRET`. Sous Compose, rien à configurer : au premier démarrage, `mongo/demarrer-mongo.sh` génère aussi un secret aléatoire (64 caractères hexadécimaux) dans `/secrets/session-secret` du volume `secrets-mongo`, lu par l'API (`SESSION_SECRET_FILE`). Pour fournir le sien, renseignez `SESSION_SECRET` dans `.env`. Changer de secret ferme toutes les sessions ouvertes (les parents se reconnectent). Hors Compose (`npm start`), `SESSION_SECRET` est obligatoire : `SESSION_SECRET=$(openssl rand -hex 32) MONGODB_URI=… npm start`. Aucune réinitialisation du mot de passe par e-mail n'est prévue (limite connue).
 
 Hors Compose (développement : `npm start`), l'API accepte une base sans authentification (`MONGO_AUTH_OBLIGATOIRE` vaut `0` par défaut) et l'indique par un avertissement.
 

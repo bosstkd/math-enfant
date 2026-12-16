@@ -71,7 +71,7 @@ describe('Authentification MongoDB : active par défaut sous Compose, exigée pa
   it('l’API refuse réellement de démarrer (code 1, message explicite) avec une base sans authentification', () => {
     const r = spawnSync(process.execPath, ['src/index.js'], {
       cwd: fileURLToPath(new URL('..', import.meta.url)),
-      env: { PATH: process.env.PATH, MONGODB_URI: BASE, MONGO_AUTH_OBLIGATOIRE: '1', PORT: '0' },
+      env: { PATH: process.env.PATH, MONGODB_URI: BASE, MONGO_AUTH_OBLIGATOIRE: '1', PORT: '0', SESSION_SECRET: 'valeur-fictive-'.padEnd(40, 'x') },
       encoding: 'utf8',
       timeout: 10000,
     });

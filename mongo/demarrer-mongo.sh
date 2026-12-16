@@ -4,6 +4,9 @@
 #     MONGO_INITDB_ROOT_PASSWORD_FILE (défaut /secrets/mongo-motdepasse, volume nommé « secrets-mongo » partagé
 #     en lecture seule avec « api »), généré aléatoirement au tout premier démarrage puis conservé.
 #  2. Base neuve : l'entrypoint officiel crée le compte administrateur et lance mongod --auth.
+#  2 bis. Secret de session du compte parent (SESSION_SECRET de l'API, story #255) : fichier SESSION_SECRET_FILE
+#     (défaut : session-secret à côté du mot de passe, /secrets/session-secret), généré au premier démarrage puis
+#     conservé ; l'API le lit si SESSION_SECRET est vide (sinon elle refuse de démarrer).
 #  3. Base existante créée sans authentification : mongod démarre avec --auth, puis le compte est créé via
 #     l'exception « localhost » (possible tant qu'aucun compte n'existe ; sinon refusée et sans effet).
 # Le mot de passe n'apparaît jamais en ligne de commande (lu par le client « mongo » 4.4 dans son environnement, _getEnv).
@@ -25,6 +28,16 @@ if [ -z "${MONGO_INITDB_ROOT_PASSWORD:-}" ]; then
   MONGO_INITDB_ROOT_PASSWORD=$(cat "$fichier")
 fi
 export MONGO_INITDB_ROOT_PASSWORD
+
+fichier_session=${SESSION_SECRET_FILE:-$(dirname "$fichier")/session-secret}
+unset SESSION_SECRET_FILE
+if [ ! -s "$fichier_session" ]; then
+  mkdir -p "$(dirname "$fichier_session")"
+  umask 022 # lisible par « api » (volume réservé aux deux services)
+  od -An -tx1 -N32 /dev/urandom | tr -d ' \n' >"$fichier_session.part"
+  mv "$fichier_session.part" "$fichier_session"
+  echo "Secret de session généré dans $fichier_session (volume secrets-mongo)."
+fi
 
 existante=0
 [ -e "$donnees/WiredTiger" ] && existante=1

@@ -1,6 +1,7 @@
 // API réelle des tests navigateur (server/e2e/apiE2e.js) : base choisie, repli en mémoire signalé, routes réelles.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ouvrirSession } from './session.js';
 import { describe, expect, it, vi } from 'vitest';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { PORT_API_E2E, demarrerApiE2e, preparerBase, verifierVersionServeur } from '../e2e/apiE2e.js';
@@ -97,9 +98,12 @@ describe('API e2e : application réelle', () => {
     try {
       const url = (chemin) => `http://127.0.0.1:${api.port}${chemin}`;
       expect(await (await fetch(url('/api/sante'))).json()).toMatchObject({ statut: 'ok' });
+      // compte parent + session exigés (story #255), en plus de la clé du profil
+      expect((await fetch(url(`/api/profils/${profilDepuisCle('b'.repeat(64))}/progression`))).status).toBe(401);
+      const cookie = await ouvrirSession(`http://127.0.0.1:${api.port}`);
       const cle = 'b'.repeat(64);
       const profil = profilDepuisCle(cle);
-      const entetes = { 'Content-Type': 'application/json', 'X-Cle-Parent': cle };
+      const entetes = { 'Content-Type': 'application/json', 'X-Cle-Parent': cle, cookie };
       const put = await fetch(url(`/api/profils/${profil}/progression/addition`), {
         method: 'PUT',
         headers: entetes,
@@ -108,7 +112,7 @@ describe('API e2e : application réelle', () => {
       expect(put.status).toBe(200);
       const lu = await (await fetch(url(`/api/profils/${profil}/progression`), { headers: entetes })).json();
       expect(lu.niveaux.addition).toBe(2);
-      expect((await fetch(url(`/api/profils/${profil}/progression`))).status).toBe(401);
+      expect((await fetch(url(`/api/profils/${profil}/progression`), { headers: { cookie } })).status).toBe(401);
     } finally {
       await api.arreter();
     }

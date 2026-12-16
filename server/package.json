@@ -10,6 +10,7 @@
     "prepare": "git config core.hooksPath >/dev/null 2>&1 || git config core.hooksPath .githooks >/dev/null 2>&1 || true"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "express": "^5.3.0",
     "mongodb": "^7.10.0"
   },

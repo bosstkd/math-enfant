@@ -74,7 +74,12 @@ describe('.env.example', () => {
   });
 
   it('ne contient aucune vraie valeur de mot de passe ou de jeton', () => {
-    for (const v of variables.filter((x) => /PASSWORD|SECRET|TOKEN|KEY/.test(x.nom))) expect(v.valeur, v.nom).toBe('');
+    // SESSION_SECRET (story #255) : valeur manifestement fictive exigée (« exemple-fictif-… », sans chiffre : hors de
+    // portée de la règle generic-api-key de gitleaks) ; toutes les autres valeurs sensibles restent vides.
+    for (const v of variables.filter((x) => /PASSWORD|SECRET|TOKEN|KEY/.test(x.nom))) {
+      if (v.nom === 'SESSION_SECRET') expect(v.valeur, v.nom).toMatch(/^exemple-fictif-[a-z-]+$/);
+      else expect(v.valeur, v.nom).toBe('');
+    }
     for (const v of variables) expect(v.valeur, v.nom).not.toMatch(/:\/\/[^/\s:@]+:[^/\s@]+@/);
   });
 

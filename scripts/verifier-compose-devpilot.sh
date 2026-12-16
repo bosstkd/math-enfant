@@ -168,6 +168,7 @@ export MONGO_INITDB_ROOT_USERNAME='' MONGO_INITDB_ROOT_PASSWORD=''
 # Clé du profil aléatoire ; le profil (UUID dérivé de la clé, partage/profil.js) est calculé à l'étape 6.
 CLE=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \n')
 PROFIL=
+COOKIE=
 export CLE
 
 # Attend que l'API annonce la base connectée (via nginx), jusqu'à $1 secondes.
@@ -242,10 +243,27 @@ import { profilDepuisCle } from "/app/partage/profil.js";
 console.log(profilDepuisCle(process.env.CLE));
 ' | tr -d '\r') || echec "profil dérivé de la clé non calculé"
 [[ "$PROFIL" =~ ^[0-9a-f-]{36}$ ]] || echec "profil dérivé de la clé illisible ($PROFIL)"
+# Compte parent (story #255) : toutes les routes de profil exigent une session ; compte de vérification créé puis
+# connecté (e-mail et mot de passe aléatoires, jamais affichés) ; seul le cookie de session est gardé.
 # shellcheck disable=SC2016 # code JavaScript : ${…} évalué par node, pas par bash.
-dc exec -T -e "PROFIL=$PROFIL" -e "CLE=$CLE" api node --input-type=module -e '
+COOKIE=$(dc exec -T api node --input-type=module -e '
+import { randomBytes, randomUUID } from "node:crypto";
+const json = (corps) => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corps) });
+const compte = { email: `verification-${randomUUID()}@exemple.invalid`, motDePasse: randomBytes(16).toString("hex") };
+const creation = await fetch("http://web:8080/api/compte", json(compte));
+if (!creation.ok) { console.error(`POST /api/compte ${creation.status}`); process.exit(1); }
+const connexion = await fetch("http://web:8080/api/session", json(compte));
+if (!connexion.ok) { console.error(`POST /api/session ${connexion.status}`); process.exit(1); }
+console.log(connexion.headers.get("set-cookie").split(";")[0]);
+' | tr -d '\r') || echec "compte parent ou session impossible"
+[[ "$COOKIE" == lmej_session=* ]] || echec "cookie de session absent ($COOKIE)"
+export COOKIE
+# shellcheck disable=SC2016 # code JavaScript : ${…} évalué par node, pas par bash.
+dc exec -T -e "PROFIL=$PROFIL" -e "CLE=$CLE" -e COOKIE api node --input-type=module -e '
 const url = `http://web:8080/api/profils/${process.env.PROFIL}/progression`;
-const cle = { "X-Cle-Parent": process.env.CLE }; // clé du profil (exigée par l API)
+const cle = { "X-Cle-Parent": process.env.CLE, cookie: process.env.COOKIE }; // clé du profil + session du compte parent
+const sansSession = await fetch(url, { headers: { "X-Cle-Parent": process.env.CLE } });
+if (sansSession.status !== 401) { console.error(`sans session : ${sansSession.status}`); process.exit(1); }
 const ecrit = await fetch(`${url}/addition`, {
   method: "PUT",
   headers: { "Content-Type": "application/json", ...cle },
@@ -259,8 +277,9 @@ if (lu.niveaux?.addition !== 2 || lu.series?.addition?.bonnes !== 5) { console.e
 # Relecture de la progression écrite à l'étape 6.
 relire() {
   # shellcheck disable=SC2016 # code JavaScript : ${…} évalué par node, pas par bash.
-  dc exec -T -e "PROFIL=$PROFIL" -e "CLE=$CLE" api node --input-type=module -e '
-const lu = await (await fetch(`http://web:8080/api/profils/${process.env.PROFIL}/progression`, { headers: { "X-Cle-Parent": process.env.CLE } })).json();
+  dc exec -T -e "PROFIL=$PROFIL" -e "CLE=$CLE" -e COOKIE api node --input-type=module -e '
+const entetes = { "X-Cle-Parent": process.env.CLE, cookie: process.env.COOKIE }; // session gardée par MongoDB
+const lu = await (await fetch(`http://web:8080/api/profils/${process.env.PROFIL}/progression`, { headers: entetes })).json();
 if (lu.niveaux?.addition !== 2) { console.error(JSON.stringify(lu)); process.exit(1); }
 '
 }
