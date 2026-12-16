@@ -52,10 +52,12 @@ Ensemble des dessins relus pour leur cohérence (traits, couleurs, style enfanti
 
 Les résultats ne s'écrivent pas à la main dans les tableaux : `scripts/consigner-recette.mjs` les recopie et déduit le statut, sans rien observer lui-même.
 
-1. `node scripts/consigner-recette.mjs modele docs/preuves/illustrations-recette.md saisie.json` : saisie à remplir pendant la recette, tout à EN ATTENTE.
+1. `node scripts/consigner-recette.mjs modele docs/preuves/illustrations-recette.md saisie.json` : saisie à remplir pendant la recette, reprise des valeurs déjà consignées.
+   Un testeur qui n'a qu'un appareil : `node scripts/consigner-recette.mjs modele docs/preuves/illustrations-recette.md saisie.json --colonne "iPhone (Safari)"` (nom exact de la colonne) ; sa saisie ne contient que cet appareil, et `consigner` garde les autres colonnes et la décision telles quelles.
 2. Pour chaque appareil, noter Modèle, Système, Navigateur, Date, Testeur ; pour chaque contrôle, `OK` ou `PROBLÈME : ` suivi du problème observé ; la décision de l'équipe vaut `VALIDÉE` ou `REFUSÉE : ` suivi de la raison.
 3. `node scripts/consigner-recette.mjs consigner docs/preuves/illustrations-recette.md saisie.json` : fiche mise à jour. Statut : EN COURS tant qu'une case reste EN ATTENTE, NON CONFORME dès un problème ou un refus, CONFORME quand toutes les cases sont OK, chaque appareil décrit et la décision VALIDÉE.
 4. `node scripts/consigner-recette.mjs verifier docs/preuves/illustrations-recette.md` : contrôle de cohérence (aussi rejoué par les tests).
+5. `node scripts/consigner-recette.mjs bilan` : statut de toutes les fiches et cases restantes par appareil (ce qu'il reste à faire).
 
 ## Conclusion
 

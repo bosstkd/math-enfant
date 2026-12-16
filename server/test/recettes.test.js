@@ -8,7 +8,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  DECISION, EN_ATTENTE, INFORMATIONS_APPAREIL, OK, consigner, ecartsFiche, lireFiche, modeleSaisie, statutRecette,
+  DECISION, EN_ATTENTE, INFORMATIONS_APPAREIL, OK, bilanFiche, consigner, ecartsFiche, fichesRecette, lireFiche, modeleSaisie,
+  statutRecette, texteBilan,
 } from '../../scripts/consigner-recette.mjs';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -236,5 +237,129 @@ describe('story #247 : six dettes', () => {
     expect(registre).not.toMatch(/\| Ouverte \| Mise à jour de l'application différée/);
     expect(lire('client/pwa.js')).toMatch(/skipWaiting: false/);
     expect(lire('client/src/pages/ModeParent.jsx')).toContain('<MiseAJourApplication />');
+  });
+});
+
+describe('story #260 : recettes sur appareils réels', () => {
+  const registre = lire('docs/05-dette-technique.md');
+  const section = (titre) => registre.split(`## ${titre}\n`)[1].split('\n## ')[0];
+  const fiche = lire(FICHES[1]);
+  const IPHONE = COLONNES[0];
+  const ANDROID = COLONNES[2];
+
+  it('fiches découvertes dans docs/preuves (*-recette.md) : les trois fiches, aucune liste à tenir', () => {
+    expect(fichesRecette()).toEqual([...FICHES].sort());
+  });
+
+  it('modele --colonne : un seul appareil, sans décision ; appareil inconnu refusé', () => {
+    const saisie = modeleSaisie(fiche, { colonne: IPHONE });
+    expect(saisie.decisions).toBeUndefined();
+    for (const v of [...Object.values(saisie.controles), ...Object.values(saisie.appareils)]) expect(Object.keys(v)).toEqual([IPHONE]);
+    expect(Object.keys(saisie.controles)).toEqual(Object.keys(lireFiche(fiche).controles));
+    expect(() => modeleSaisie(fiche, { colonne: 'Montre' })).toThrow(/appareil inconnu « Montre »/);
+  });
+
+  it('consigner appareil par appareil : les autres colonnes et la décision sont gardées, CONFORME à la fin', () => {
+    const complete = saisieComplete(fiche);
+    const pour = (texte, colonne) => {
+      const s = modeleSaisie(texte, { colonne });
+      for (const k of ['controles', 'appareils']) for (const nom of Object.keys(s[k])) s[k][nom][colonne] = complete[k][nom][colonne];
+      return s;
+    };
+    let { texte, statut } = consigner(fiche, pour(fiche, IPHONE));
+    expect(statut).toBe('EN COURS');
+    expect(texte).toContain(`| Modèle | Modèle de test ${IPHONE} | ${EN_ATTENTE} | ${EN_ATTENTE} | ${EN_ATTENTE} |`);
+    ({ texte } = consigner(texte, pour(texte, ANDROID)));
+    expect(texte).toContain(`| Modèle | Modèle de test ${IPHONE} | ${EN_ATTENTE} | Modèle de test ${ANDROID} | ${EN_ATTENTE} |`);
+    for (const c of [COLONNES[1], COLONNES[3]]) ({ texte } = consigner(texte, pour(texte, c)));
+    expect(lireFiche(texte).decisions[DECISION]).toBe(EN_ATTENTE);
+    ({ texte, statut } = consigner(texte, { ...modeleSaisie(texte), decisions: complete.decisions }));
+    expect(statut).toBe('CONFORME');
+    expect(texte).toBe(consigner(fiche, complete).texte);
+    expect(ecartsFiche(texte)).toEqual([]);
+  });
+
+  it('saisie partielle refusée : appareil inconnu, appareils différents d’une ligne à l’autre, aucun appareil', () => {
+    const inconnu = modeleSaisie(fiche, { colonne: IPHONE });
+    for (const k of ['controles', 'appareils']) for (const v of Object.values(inconnu[k])) v.Montre = OK;
+    expect(() => consigner(fiche, inconnu)).toThrow(/inconnu « Montre »/);
+    const melange = modeleSaisie(fiche, { colonne: IPHONE });
+    Object.values(melange.controles)[1][ANDROID] = OK;
+    expect(() => consigner(fiche, melange)).toThrow(/absent « Téléphone Android \(Chrome\) »/);
+    const vide = modeleSaisie(fiche, { colonne: IPHONE });
+    for (const k of ['controles', 'appareils']) for (const nom of Object.keys(vide[k])) vide[k][nom] = {};
+    expect(() => consigner(fiche, vide)).toThrow(/aucun/);
+  });
+
+  it('bilan : cases restantes par appareil et informations à décrire, sans rien juger', () => {
+    const vierge = bilanFiche(fiche);
+    const n = Object.keys(lireFiche(fiche).controles).length;
+    expect(vierge.statut).toBe(EN_ATTENTE);
+    expect(vierge.appareils[IPHONE]).toEqual({ ok: 0, attente: n, problemes: 0, informationsManquantes: INFORMATIONS_APPAREIL });
+    const saisie = saisieComplete(fiche, { cas: EN_ATTENTE });
+    Object.values(saisie.controles)[0][IPHONE] = OK;
+    Object.values(saisie.controles)[1][IPHONE] = 'PROBLÈME : son absent';
+    const b = bilanFiche(consigner(fiche, saisie).texte);
+    expect(b.statut).toBe('NON CONFORME');
+    expect(b.appareils[IPHONE]).toEqual({ ok: 1, attente: n - 2, problemes: 1, informationsManquantes: [] });
+    expect(texteBilan('f.md', fiche)).toContain(`${IPHONE} : 0 OK, ${n} ${EN_ATTENTE}, 0 problème(s), à décrire : Modèle`);
+  });
+
+  it('en ligne de commande : bilan et verifier sans argument couvrent toutes les fiches ; --colonne écrit une saisie d’un appareil', () => {
+    const script = join(racine, 'scripts/consigner-recette.mjs');
+    const lancer = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', cwd: racine });
+    const bilan = lancer('bilan');
+    expect(bilan.status, bilan.stderr).toBe(0);
+    const verifier = lancer('verifier');
+    expect(verifier.status, verifier.stderr).toBe(0);
+    for (const f of FICHES) {
+      expect(bilan.stdout).toContain(`${f} : Statut : ${EN_ATTENTE}`);
+      expect(verifier.stdout).toContain(`${f} : cohérente`);
+    }
+    const modele = lancer('modele', FICHES[2], '--colonne', ANDROID);
+    expect(modele.status, modele.stderr).toBe(0);
+    expect(JSON.parse(modele.stdout).decisions).toBeUndefined();
+    expect(lancer('consigner', FICHES[2], 'x.json', '--colonne', ANDROID).status).toBe(2);
+    expect(lancer('modele', FICHES[2], '--colonne').status).toBe(2);
+  });
+
+  it('les fiches expliquent la saisie par appareil et le bilan', () => {
+    for (const f of FICHES) {
+      expect(lire(f), f).toContain(`node scripts/consigner-recette.mjs modele ${f} saisie.json --colonne`);
+      expect(lire(f), f).toContain('node scripts/consigner-recette.mjs bilan');
+    }
+  });
+
+  it('hors connexion : tableau dédié dans la fiche installation (Safari iOS, Chrome Android), message de Pilou, EN ATTENTE', () => {
+    const texte = lire('docs/preuves/installation-recette.md');
+    const hors = texte.split('## Contrôles hors connexion')[1].split('\n## ')[0];
+    const lignes = hors.split('\n').filter((l) => l.startsWith('| ') && !l.startsWith('| Contrôle') && !l.startsWith('| ---'));
+    expect(lignes.length).toBeGreaterThanOrEqual(7);
+    for (const l of lignes) expect(l).toMatch(/^\| Hors connexion/);
+    const message = /MESSAGE_HORS_CONNEXION = '([^']+)'/.exec(lire('client/src/logique/mascotte.js'))[1];
+    expect(hors).toContain(message);
+    for (const motif of ['sans installer', 'plusieurs jours', 'rétabli', 'horsConnexion.pwa.js']) expect(hors, motif).toContain(motif);
+    const controles = lireFiche(texte).controles;
+    for (const nom of Object.keys(controles).filter((n) => n.startsWith('Hors connexion'))) {
+      expect(new Set(Object.values(controles[nom])), nom).toEqual(new Set([EN_ATTENTE]));
+    }
+  });
+
+  it('registre : six dettes reportées (story #260), toujours ouvertes, fiches EN ATTENTE, jamais de résultat inventé', () => {
+    const titres = {
+      'Recettes sur appareils réels en attente': 'Recettes sur appareils réels en attente',
+      'Hors connexion non constaté sur vrais appareils': 'Hors connexion non constaté sur vrais appareils',
+      'Recette des sons sur téléphone et tablette non faite': 'Recette des sons et du bouton son sur téléphone et tablette non faite',
+      'Rendu des illustrations non contrôlé sur appareil réel': 'Rendu des illustrations non contrôlé sur appareil réel',
+      'Recette des expressions et confettis sur appareils': 'Recette des expressions et confettis sur appareils',
+      "Installation de l'application non constatée sur appareil réel": "Installation de l'application non constatée sur appareil réel",
+    };
+    for (const [titre, ligne] of Object.entries(titres)) {
+      expect(registre, ligne).toContain(`| Ouverte | ${ligne}`);
+      const texte = section(titre);
+      expect(texte, titre).toContain('**Reportée (story #260)**');
+      expect(texte, titre).toContain('**Fermeture**');
+    }
+    for (const f of FICHES) expect(lireFiche(lire(f)).statut, f).toBe(EN_ATTENTE);
   });
 });

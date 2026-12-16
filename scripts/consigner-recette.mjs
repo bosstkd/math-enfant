@@ -3,16 +3,20 @@
 // Ces fiches ne se remplissent qu'avec de vrais téléphones et tablettes : ce script ne fait AUCUNE observation, il
 // recopie dans la fiche ce que la personne qui a fait la recette a noté, et en déduit le statut.
 //
-//   node scripts/consigner-recette.mjs modele <fiche.md> [saisie.json]  → saisie à remplir (tout EN ATTENTE)
+//   node scripts/consigner-recette.mjs modele <fiche.md> [saisie.json] [--colonne <appareil>]
+//        → saisie à remplir (valeurs actuelles de la fiche ; --colonne : un seul appareil, décisions exclues)
 //   node scripts/consigner-recette.mjs consigner <fiche.md> <saisie.json> → fiche mise à jour + statut affiché
-//   node scripts/consigner-recette.mjs verifier <fiche.md>…              → code 1 si une fiche est incohérente
+//        (story #260 : une saisie peut ne porter que sur certains appareils ; les autres colonnes sont gardées)
+//   node scripts/consigner-recette.mjs verifier [fiche.md…]  → code 1 si une fiche est incohérente (défaut : toutes)
+//   node scripts/consigner-recette.mjs bilan [fiche.md…]     → statut et cases restantes par appareil (défaut : toutes)
 //
 // Saisie (JSON) : { appareils: {<Modèle|Système|Navigateur|Date|Testeur>: {<colonne>: texte}},
 //                   controles: {<contrôle>: {<colonne>: "OK" | "EN ATTENTE" | "PROBLÈME : …"}},
 //                   decisions: {<libellé>: "EN ATTENTE" | "VALIDÉE" | "REFUSÉE : …" | texte (date et participants)} }
 // Statut : EN ATTENTE (rien de noté) ; NON CONFORME (un PROBLÈME ou une décision REFUSÉE) ; CONFORME (toutes les
 // cases OK, chaque appareil décrit, décision VALIDÉE, date et participants notés) ; sinon EN COURS.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const EN_ATTENTE = 'EN ATTENTE';
@@ -25,6 +29,18 @@ export const STATUTS = ['EN ATTENTE', 'EN COURS', 'CONFORME', 'NON CONFORME'];
 export const INFORMATIONS_APPAREIL = ['Modèle', 'Système', 'Navigateur', 'Date', 'Testeur'];
 // Libellé de la décision (liste « - Décision … : valeur ») qui doit valoir VALIDÉE ou REFUSÉE.
 export const DECISION = "Décision de l'équipe";
+
+// Fiches de recette : docs/preuves/*-recette.md (découvertes, jamais listées à la main).
+export const DOSSIER_PREUVES = 'docs/preuves';
+const RACINE = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Chemins (relatifs à la racine) de toutes les fiches de recette, triés. */
+export function fichesRecette(racine = RACINE) {
+  return readdirSync(join(racine, DOSSIER_PREUVES))
+    .filter((f) => f.endsWith('-recette.md'))
+    .sort()
+    .map((f) => `${DOSSIER_PREUVES}/${f}`);
+}
 
 const cellules = (ligne) => ligne.replace(/^\|/, '').replace(/\|\s*$/, '').split('|').map((c) => c.trim());
 
@@ -106,10 +122,52 @@ export function ecartsFiche(texte) {
   return ecarts;
 }
 
-/** Saisie vierge ou reprise de la fiche : mêmes contrôles, mêmes appareils, mêmes décisions. */
-export function modeleSaisie(texte) {
-  const { appareils, controles, decisions } = lireFiche(texte);
-  return { appareils, controles, decisions };
+/**
+ * Saisie vierge ou reprise de la fiche : mêmes contrôles, mêmes appareils, mêmes décisions.
+ * `colonne` : saisie d'un seul appareil (sans les décisions de l'équipe), pour qu'un testeur consigne son appareil
+ * sans toucher aux autres colonnes.
+ */
+export function modeleSaisie(texte, { colonne } = {}) {
+  const { appareils, controles, decisions, colonnes } = lireFiche(texte);
+  if (colonne === undefined) return { appareils, controles, decisions };
+  if (!colonnes.includes(colonne)) throw new Error(`appareil inconnu « ${colonne} » (attendu : ${colonnes.join(', ')})`);
+  const garder = (o) => Object.fromEntries(Object.entries(o).map(([nom, v]) => [nom, { [colonne]: v[colonne] }]));
+  return { appareils: garder(appareils), controles: garder(controles) };
+}
+
+/**
+ * Bilan d'une fiche (rien de jugé) : statut déduit, et par appareil le nombre de cases OK, EN ATTENTE, en problème,
+ * et les informations d'appareil encore manquantes ; décisions de l'équipe.
+ */
+export function bilanFiche(texte) {
+  const fiche = lireFiche(texte);
+  const appareils = Object.fromEntries(
+    fiche.colonnes.map((c) => {
+      const cases = Object.values(fiche.controles).map((v) => v[c]);
+      return [
+        c,
+        {
+          ok: cases.filter((v) => v === OK).length,
+          attente: cases.filter((v) => v === EN_ATTENTE).length,
+          problemes: cases.filter((v) => v.startsWith(PROBLEME)).length,
+          informationsManquantes: Object.entries(fiche.appareils).filter(([, v]) => !v[c] || v[c] === EN_ATTENTE).map(([info]) => info),
+        },
+      ];
+    }),
+  );
+  return { statut: statutRecette(fiche), controles: Object.keys(fiche.controles).length, appareils, decisions: fiche.decisions };
+}
+
+/** Texte du bilan (une ligne par appareil). */
+export function texteBilan(nom, texte) {
+  const { statut, controles, appareils, decisions } = bilanFiche(texte);
+  const lignes = [`${nom} : Statut : ${statut} (${controles} contrôles)`];
+  for (const [c, b] of Object.entries(appareils)) {
+    const infos = b.informationsManquantes.length ? `, à décrire : ${b.informationsManquantes.join(', ')}` : '';
+    lignes.push(`  ${c} : ${b.ok} OK, ${b.attente} ${EN_ATTENTE}, ${b.problemes} problème(s)${infos}`);
+  }
+  for (const [d, v] of Object.entries(decisions)) lignes.push(`  ${d} : ${v}`);
+  return lignes.join('\n');
 }
 
 /**
@@ -127,20 +185,30 @@ export function consigner(texte, saisie) {
   };
   verifierCles('contrôles', Object.keys(fiche.controles), Object.keys(saisie.controles ?? {}));
   verifierCles('appareils', Object.keys(fiche.appareils), Object.keys(saisie.appareils ?? {}));
-  verifierCles('décisions', Object.keys(fiche.decisions), Object.keys(saisie.decisions ?? {}));
-  for (const [nom, valeurs] of [...Object.entries(saisie.controles), ...Object.entries(saisie.appareils)]) {
-    verifierCles(`colonnes de « ${nom} »`, fiche.colonnes, Object.keys(valeurs));
+  // Décisions facultatives (saisie d'un seul appareil) : absentes → inchangées ; présentes → toutes.
+  if (saisie.decisions !== undefined) verifierCles('décisions', Object.keys(fiche.decisions), Object.keys(saisie.decisions));
+  // Appareils saisis : tous ceux cités dans la saisie (au moins un, tous connus), présents sur chaque ligne ; les autres
+  // colonnes de la fiche sont gardées telles quelles.
+  const entrees = [...Object.entries(saisie.controles), ...Object.entries(saisie.appareils)];
+  const saisies = [...new Set(entrees.flatMap(([, v]) => Object.keys(v)))];
+  const inconnues = saisies.filter((c) => !fiche.colonnes.includes(c));
+  if (!saisies.length || inconnues.length) {
+    throw new Error(`appareils de la saisie : ${inconnues.length ? inconnues.map((c) => `inconnu « ${c} »`).join(', ') : 'aucun'}`);
   }
+  const colonnesSaisies = fiche.colonnes.filter((c) => saisies.includes(c));
+  for (const [nom, valeurs] of entrees) verifierCles(`colonnes de « ${nom} »`, colonnesSaisies, Object.keys(valeurs));
+  const valeur = (source, actuelles, nom, c) => (colonnesSaisies.includes(c) ? source[nom][c] : actuelles[nom][c]);
   const nettoyer = (v) => String(v).replace(/\s*\|\s*/g, ' / ').replace(/\s+/g, ' ').trim();
   const lignes = texte.split('\n');
   for (const t of tableaux(lignes)) {
-    const source = t.entete[0] === 'Information' ? saisie.appareils : t.entete[0] === 'Contrôle' ? saisie.controles : null;
+    const [source, actuelles] =
+      t.entete[0] === 'Information' ? [saisie.appareils, fiche.appareils] : t.entete[0] === 'Contrôle' ? [saisie.controles, fiche.controles] : [];
     if (!source) continue;
     for (const { index, cellules: [nom] } of t.lignes) {
-      lignes[index] = `| ${[nom, ...fiche.colonnes.map((c) => nettoyer(source[nom][c]))].join(' | ')} |`;
+      lignes[index] = `| ${[nom, ...fiche.colonnes.map((c) => nettoyer(valeur(source, actuelles, nom, c)))].join(' | ')} |`;
     }
   }
-  for (let i = 0; i < lignes.length; i++) {
+  for (let i = 0; i < lignes.length && saisie.decisions; i++) {
     const m = /^- ([^:]+?) : (.+)$/.exec(lignes[i]);
     if (m && m[1] in saisie.decisions) lignes[i] = `- ${m[1]} : ${nettoyer(saisie.decisions[m[1]])}`;
   }
@@ -152,9 +220,14 @@ export function consigner(texte, saisie) {
   return { texte: resultat, statut };
 }
 
-function principal([commande, ...args]) {
-  if (commande === 'modele' && args[0]) {
-    const json = `${JSON.stringify(modeleSaisie(readFileSync(args[0], 'utf8')), null, 2)}\n`;
+function principal([commande, ...tous]) {
+  const iColonne = tous.indexOf('--colonne');
+  const colonne = iColonne >= 0 ? tous[iColonne + 1] : undefined;
+  if (iColonne >= 0 && (commande !== 'modele' || colonne === undefined)) return usage();
+  const args = iColonne >= 0 ? tous.filter((_, i) => i !== iColonne && i !== iColonne + 1) : tous;
+  const fiches = args.length ? args : fichesRecette().map((f) => relative(process.cwd(), join(RACINE, f)));
+  if (commande === 'modele' && args[0] && args.length <= 2) {
+    const json = `${JSON.stringify(modeleSaisie(readFileSync(args[0], 'utf8'), { colonne }), null, 2)}\n`;
     if (args[1]) writeFileSync(args[1], json);
     else process.stdout.write(json);
     return 0;
@@ -165,9 +238,13 @@ function principal([commande, ...args]) {
     console.log(`${args[0]} : Statut : ${statut}`);
     return 0;
   }
-  if (commande === 'verifier' && args.length) {
+  if (commande === 'bilan') {
+    console.log(fiches.map((f) => texteBilan(f, readFileSync(f, 'utf8'))).join('\n'));
+    return 0;
+  }
+  if (commande === 'verifier') {
     let code = 0;
-    for (const f of args) {
+    for (const f of fiches) {
       const ecarts = ecartsFiche(readFileSync(f, 'utf8'));
       if (ecarts.length) {
         code = 1;
@@ -178,7 +255,13 @@ function principal([commande, ...args]) {
     }
     return code;
   }
-  console.error('Usage : consigner-recette.mjs modele <fiche.md> [saisie.json] | consigner <fiche.md> <saisie.json> | verifier <fiche.md>…');
+  return usage();
+}
+
+function usage() {
+  console.error(
+    'Usage : consigner-recette.mjs modele <fiche.md> [saisie.json] [--colonne <appareil>] | consigner <fiche.md> <saisie.json> | verifier [fiche.md…] | bilan [fiche.md…]',
+  );
   return 2;
 }
 
