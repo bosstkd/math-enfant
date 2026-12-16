@@ -81,7 +81,7 @@ describe('application installable : suite séparée (story #244) ; hors connexio
   it('branchée dans le script de test unique (tests/lancer-tests.sh) et dans devpilot-verify.sh', () => {
     expect(JSON.parse(readFileSync(join(client, 'package.json'), 'utf8')).scripts['test:application'])
       .toBe('playwright test --config playwright.application.config.js');
-    expect(readFileSync(join(racine, 'tests/lancer-tests.sh'), 'utf8')).toContain('(cd client && npm run test:application) || code=1');
+    expect(readFileSync(join(racine, 'tests/lancer-tests.sh'), 'utf8')).toContain('application() { (cd client && npm run test:application); }');
     const verif = readFileSync(join(racine, 'devpilot-verify.sh'), 'utf8');
     expect(verif).toContain('(cd client && E2E_BUILD_FAIT=1 npm run test:application)');
     // chaque moteur préparé avant la suite application ; les moteurs retenus lui sont transmis

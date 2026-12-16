@@ -205,7 +205,7 @@ Pour relire l'erreur d'un conteneur, lancer `./scripts/tests-conteneurs.sh const
 | `mongo` | `mongo:4.4.29` (base jetable, sans compte, non publiée) | `mongo --quiet --eval "db.adminCommand('ping')"` répond |
 | `api` | `server/Dockerfile` | `/api/sante` répond avec la base connectée |
 | `front` | `client/Dockerfile` (build Vite puis nginx) | l'accueil est servi |
-| `tests` | `tests/Dockerfile` (Node 22, Debian) | — lance `tests/lancer-tests.sh` |
+| `tests` | `tests/Dockerfile` (Node 22, Debian) | — lance `tests/lancer-tests.sh` (`init: true` : processus init pour les navigateurs) |
 
 Chaque service attend que le précédent soit sain (`depends_on: condition: service_healthy`). Le service `tests` exécute toute la suite Vitest du serveur puis du client : les tests d'intégration MongoDB tournent sur ce MongoDB 4.4.29 (obligatoires, version de production exigée), chaque opérateur MongoDB admis est exécuté sur ce même serveur, aussi dans une base neuve, et `server/test/conteneurs.integration.test.js` vérifie l'API démarrée (santé, progression écrite puis relue), l'interface construite et le relais `/api/` de nginx. La commande renvoie le code de sortie des tests : `0` si tous les tests passent, un autre code sinon. Aucun port n'est publié (pas de conflit avec la machine ni entre services : MongoDB 27017, API `PORT` = 3000, front 8080). Conteneurs, réseau et volumes sont supprimés à la fin.
 
@@ -223,7 +223,7 @@ cd client && npx playwright install --with-deps chromium firefox webkit && npm r
 E2E_NAVIGATEURS=webkit npm run test:application
 ```
 
-Cette suite fait partie du **script de test unique** : `tests/lancer-tests.sh` (conteneur `tests`, donc `./scripts/tests-conteneurs.sh` et le job CI `tests`) la lance après les suites Vitest ; l'image `tests/Dockerfile` installe Chromium, Firefox, WebKit et leurs bibliothèques à la construction. `./devpilot-verify.sh` la lance aussi. Le script `build` du client impose `NODE_ENV=production` (build de production même si l'environnement fixe `NODE_ENV=development`) : le service worker n'est enregistré que dans ce build.
+Cette suite fait partie du **script de test unique** : `tests/lancer-tests.sh` (conteneur `tests`, donc `./scripts/tests-conteneurs.sh` et le job CI `tests`) la lance après les suites Vitest ; l'image `tests/Dockerfile` installe Chromium, Firefox, WebKit et leurs bibliothèques à la construction. Chaque suite en échec est nommée (« SUITE EN ÉCHEC : … ») et, en CI, chaque test Playwright ou suite en échec devient une annotation du job `tests` (« Test en échec », « Suite en échec »), lisible sans jeton. `./devpilot-verify.sh` la lance aussi. Le script `build` du client impose `NODE_ENV=production` (build de production même si l'environnement fixe `NODE_ENV=development`) : le service worker n'est enregistré que dans ce build.
 
 ### Tests dans de vrais navigateurs
 

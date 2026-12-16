@@ -1378,6 +1378,35 @@ describe('scripts/tests-conteneurs.sh (commande de test unique, rejouable, même
     expect(ko.appels).toEqual([`${F} run --rm -T tests`, `${F} ps --all --format json`, `${F} ps --all`]);
   });
 
+  // Story #261 : tests navigateur de l'image de test (Playwright, rapporteur « list ») et suites nommées par
+  // : un échec propre au vrai Docker reste lisible dans les annotations, sans jeton.
+  it('tester : tests Playwright en échec et suites en échec nommés (annotés en CI, durée retirée, sans doublon)', () => {
+    const RUN_SORTIE = [
+      '  ✓  1 [chromium] › e2e/application.pwa.js:10:3 › manifeste (2.1s)',
+      '  ✘  2 [firefox] › e2e/horsConnexion.pwa.js:42:3 › carte servie hors connexion (31.4s)',
+      '\\033[31m  ✘  3 [webkit] › e2e/horsConnexion.pwa.js:80:3 › mise à jour (150ms)\\033[39m',
+      '  ✘  4 [chromium] › e2e/application.pwa.js:20:3 › installable',
+      '  ✘  2 [firefox] › e2e/horsConnexion.pwa.js:42:3 › carte servie hors connexion (31.4s)',
+      'SUITE EN ÉCHEC : client (Playwright : application installable et hors connexion)',
+      'SUITE EN ÉCHEC : client (Playwright : application installable et hors connexion)',
+    ].join('\\n');
+    const ko = lancer(['tester'], { RUN_CODE: '1', GITHUB_ACTIONS: 'true', RUN_SORTIE });
+    expect(ko.r.status).toBe(1);
+    expect(ko.r.stdout.split('\n').filter((l) => l.startsWith('::error title=Test en échec::'))).toEqual([
+      '::error title=Test en échec::[firefox] › e2e/horsConnexion.pwa.js:42:3 › carte servie hors connexion',
+      '::error title=Test en échec::[webkit] › e2e/horsConnexion.pwa.js:80:3 › mise à jour',
+      '::error title=Test en échec::[chromium] › e2e/application.pwa.js:20:3 › installable',
+    ]);
+    expect(ko.r.stdout.split('\n').filter((l) => l.startsWith('::error title=Suite en échec::'))).toEqual([
+      '::error title=Suite en échec::client (Playwright : application installable et hors connexion)',
+    ]);
+    expect(ko.r.stderr).toContain('Suite en échec : client (Playwright : application installable et hors connexion)\n');
+    // hors CI : nommés sur stderr, aucune annotation
+    const local = lancer(['tester'], { RUN_CODE: '1', RUN_SORTIE });
+    expect(local.r.stderr).toContain('Test en échec : [chromium] › e2e/application.pwa.js:20:3 › installable\n');
+    expect(local.r.stdout).not.toContain('::error');
+  });
+
   it('tester : tests en échec nommés d’après la sortie Vitest (annotés en CI, sans doublon ni couleurs)', () => {
     const RUN_SORTIE = ' FAIL  test/a.test.js > groupe > cas\\n FAIL  test/a.test.js > groupe > cas\\n\\033[31m FAIL \\033[39m test/b.test.js > autre\\n ✓ test/c.test.js';
     const ko = lancer(['tester'], { RUN_CODE: '1', GITHUB_ACTIONS: 'true', RUN_SORTIE });

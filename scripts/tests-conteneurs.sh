@@ -110,9 +110,19 @@ demarrer() {
   echo "Services prêts : ${SERVICES_DEMARRES[*]}"
 }
 
-# Tests en échec d'après la sortie Vitest (lignes « FAIL … », couleurs retirées, sans doublon, 10 au plus).
+# Tests en échec d'après la sortie (couleurs retirées, sans doublon, 10 au plus) : lignes « FAIL … » de Vitest et
+# lignes « ✘  n [moteur] › fichier:ligne › titre (durée) » du rapporteur « list » de Playwright (story #261 : les
+# tests navigateur de l'image de test, propres au vrai Docker, sont nommés eux aussi ; durée retirée).
 tests_en_echec() {
-  sed -E "s/"$'\033'"\\[[0-9;]*m//g" "$1" | grep -E '^[[:space:]]*FAIL[[:space:]]' | sed -E 's/^[[:space:]]*FAIL[[:space:]]+//' | awk '!vu[$0]++' | head -n 10
+  sed -E "s/"$'\033'"\\[[0-9;]*m//g" "$1" \
+    | sed -nE -e 's/^[[:space:]]*FAIL[[:space:]]+//p' \
+      -e '/^[[:space:]]*✘[[:space:]]+[0-9]+[[:space:]]/{s/^[[:space:]]*✘[[:space:]]+[0-9]+[[:space:]]+//;s/[[:space:]]+\([0-9.]+(ms|s|m)\)[[:space:]]*$//;p;}' \
+    | awk '!vu[$0]++' | head -n 10
+}
+
+# Suites en échec nommées par tests/lancer-tests.sh (« SUITE EN ÉCHEC : <suite> ») : visibles même sans test nommé.
+suites_en_echec() {
+  sed -nE 's/^SUITE EN ÉCHEC : (.+)$/\1/p' "$1" | awk '!vu[$0]++'
 }
 
 tester() {
@@ -127,6 +137,10 @@ tester() {
       echo "Test en échec : $test" >&2
       if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=Test en échec::$test"; fi
     done < <(tests_en_echec "$journal_tests")
+    while IFS= read -r test; do
+      echo "Suite en échec : $test" >&2
+      if [ "${GITHUB_ACTIONS:-}" = true ]; then echo "::error title=Suite en échec::$test"; fi
+    done < <(suites_en_echec "$journal_tests")
     rm -f "$journal_tests"
     # Un service arrêté pendant les tests (ex. « docker compose stop mongo ») est nommé ; sinon : service tests.
     diagnostiquer tests

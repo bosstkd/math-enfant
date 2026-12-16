@@ -70,6 +70,9 @@ services:
     build:
       context: .
       dockerfile: tests/Dockerfile
+    # Processus init minimal en PID 1 (recommandation Playwright pour Docker) : récupère les processus des navigateurs
+    # (Chromium, Firefox, WebKit) et de « vite preview » orphelins et relaie les signaux ; bash n'est pas un init.
+    init: true
     environment:
       # Tests d'intégration MongoDB sur ce mongo:4.4.29 : obligatoires (jamais sautés) et en version de production.
       MONGODB_URI_TEST: ${MONGODB_URI_TEST:-mongodb://mongo:27017/maths-en-jouant-test}
