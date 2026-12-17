@@ -106,7 +106,8 @@ describe('Page « Mes progrès »', () => {
     rendreApp('/progression');
     expect(await within(ligne('soustraction')).findByRole('img', { name: 'Niveau 2 sur 3' })).toBeInTheDocument();
     expect(etat('soustraction')).toBe('a-revoir');
-    expect(fetch.mock.calls[0][0]).toBe(`/api/profils/${obtenirProfil()}/progression`);
+    // 1er appel de progression (l'entrée dans l'espace enfant lit d'abord la session, story #257).
+    expect(fetch.mock.calls.map(([url]) => url).find((u) => u.endsWith('/progression'))).toBe(`/api/profils/${obtenirProfil()}/progression`);
   });
 
   it('ne contient ni lien externe ni champ de saisie', () => {

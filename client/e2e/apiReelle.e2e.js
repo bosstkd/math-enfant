@@ -52,8 +52,21 @@ async function creerEtConnecter(page, compte = nouveauCompte()) {
   return compte;
 }
 
-test('API réelle : compte parent créé, connexion, déconnexion ; ancien cookie refusé (401), messages identiques', async ({ page, browser }) => {
+/** Écran des avatars (story #257) : un profil d'enfant créé pour le compte connecté, puis son avatar touché au
+ *  lancement (`./`) → accueil de l'enfant. Renvoie le profil créé. */
+async function entrerCommeEnfant(page, surnom = 'Lou', avatarId = 'tortue') {
+  const creation = await page.request.post('api/profils', { data: { surnom, avatarId } });
+  expect(creation.status()).toBe(201);
   await page.goto('./');
+  await page.getByRole('button', { name: surnom }).click();
+  await expect(page.getByRole('navigation', { name: 'Choisir une opération' })).toBeVisible();
+  return creation.json();
+}
+
+test('API réelle : compte parent créé, connexion, déconnexion ; ancien cookie refusé (401), messages identiques', async ({ page, browser }) => {
+  // Lancement sans parent connecté : connexion parent à la place de l'écran des avatars (story #257).
+  await page.goto('./');
+  await expect(page).toHaveURL(/\/parent$/);
   // Sans session : toute route de profil refusée, seule la santé reste ouverte.
   expect((await lireApi(page, 'api/sante')).statut).toBe(200);
   expect((await lireApi(page, 'api/session')).statut).toBe(401);
@@ -91,9 +104,12 @@ test('API réelle : compte parent créé, connexion, déconnexion ; ancien cooki
 });
 
 test('API réelle : série enregistrée, autocollant gardé, clé du profil exigée, progrès relus depuis le serveur', async ({ page }) => {
-  await page.goto('./');
   const sante = await lireApi(page, 'api/sante');
   expect(sante.corps).toMatchObject({ statut: 'ok' });
+  // Sans compte connecté, le lancement ouvre la connexion parent (story #257) : le parent se connecte, l'enfant
+  // touche son avatar puis joue ; série et autocollant sont acceptés par le serveur.
+  await creerEtConnecter(page);
+  await entrerCommeEnfant(page);
   await page.getByRole('button', { name: /Addition/ }).click();
   for (let i = 0; i < 5; i++) {
     await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
@@ -102,11 +118,6 @@ test('API réelle : série enregistrée, autocollant gardé, clé du profil exig
   await expect(page.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
   await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
   const gagne = await page.getByTestId('autocollant-gagne').getByRole('img').getAttribute('data-autocollant');
-  // Sans compte connecté (401) : série et autocollant restent en attente, rien n'est perdu.
-  await expect.poll(() => enAttente(page, 'maths-en-jouant.envois')).toBe(1);
-  expect(await enAttente(page, 'maths-en-jouant.envois-album')).toBe(1);
-  // Le parent se connecte : les files d'envoi se vident, série et autocollant acceptés par le serveur.
-  await creerEtConnecter(page);
   await expect.poll(() => enAttente(page, 'maths-en-jouant.envois')).toBe(0);
   await expect.poll(() => enAttente(page, 'maths-en-jouant.envois-album')).toBe(0);
 
@@ -142,7 +153,7 @@ test('API réelle : opération retirée par le parent, enregistrée par le serve
   expect(reglages.corps.version).toBeGreaterThanOrEqual(1);
 
   await oublierSaufCle(page);
-  await page.goto('./');
+  await entrerCommeEnfant(page);
   await expect(page.getByRole('button', { name: /Addition/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Division/ })).toHaveCount(0);
 });

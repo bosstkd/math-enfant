@@ -141,7 +141,8 @@ describe('Progression de niveau adaptative', () => {
     );
     rendreApp('/operation/multiplication');
     expect(await screen.findByRole('img', { name: 'Niveau 3 sur 3' })).toBeInTheDocument();
-    expect(fetch.mock.calls[0][0]).toBe(`/api/profils/${obtenirProfil()}/progression`);
+    // 1er appel de progression (l'entrée dans l'espace enfant lit d'abord la session, story #257).
+    expect(fetch.mock.calls.map(([url]) => url).find((u) => u.endsWith('/progression'))).toBe(`/api/profils/${obtenirProfil()}/progression`);
   });
 });
 

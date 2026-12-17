@@ -169,7 +169,8 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 
 - **Constat (stories #255 et #256)** : le parent gère maintenant jusqu'à 6 profils d'enfants rattachés à son compte (collection `profils`, contrôle du compte sur chaque route `/api/profils/{profilId}/…`, suppression en cascade). Mais l'espace enfant joue toujours sur le **profil anonyme de l'appareil** (dérivé de la clé du navigateur), qui n'est rattaché à aucun compte : aucune donnée n'est encore écrite sous un profil d'enfant du compte, et l'enfant ne choisit pas encore son profil. Hors connexion, l'espace parent montre les données de l'appareil sans vérifier le compte (le serveur reste fermé sans session).
 - **Risque** : l'objectif « retrouver les données sur mes appareils » n'est pas encore atteint ; un compte d'un autre parent qui connaîtrait l'UUID du profil anonyme d'un appareil pourrait encore lire ou ajouter des autocollants à son album (anonyme, sans score).
-- **Fermeture** : story de choix du profil par l'enfant (écran de choix par avatar, progression/réglages/album écrits sous le profil choisi, reprise du profil anonyme de l'appareil dans un profil du compte à la première connexion).
+- **Réduit (story #257)** : l'enfant choisit maintenant son avatar au lancement (écran `/joueurs`, profils du compte lus par `GET /api/profils`, profil actif mémorisé sur l'appareil). Mais le choix n'est encore qu'**affiché** (bouton « Changer de joueur ») : progression, album, réglages et parties en cours restent ceux du profil anonyme de l'appareil, communs à tous les avatars de cet appareil.
+- **Fermeture** : story dédiée : progression/réglages/album/parties écrits sous le profil choisi (stockage local séparé par profil, routes de progression acceptant la session du compte à la place de la clé pour un profil du compte), reprise du profil anonyme de l'appareil dans un profil du compte à la première connexion.
 
 ## Dettes fermées par la story #247
 

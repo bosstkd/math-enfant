@@ -1,6 +1,7 @@
 // Compte parent (story #255) : état de la session, création du compte, connexion, déconnexion.
 // Le cookie de session (httpOnly) est posé et lu par le navigateur seul : ce module ne le voit jamais.
 // Aucun texte ici (les messages sont dans components/CompteParent.jsx, espace parent).
+import { oublierJoueurs } from './joueurs.js';
 import { relancerEnvois } from './renvoi.js';
 
 const BASE_API = `${import.meta.env.BASE_URL}api`;
@@ -57,5 +58,7 @@ export async function seConnecter(email, motDePasse) {
 /** Déconnexion : session invalidée côté serveur ; `{ statut }` (204 attendu). */
 export async function seDeconnecter() {
   const rep = await statutDe(() => fetch(`${BASE_API}/session`, { method: 'DELETE' }));
+  // Profils du compte oubliés sur l'appareil : l'espace enfant repasse par la connexion du parent (story #257).
+  if (rep.ok) oublierJoueurs();
   return { statut: rep.status };
 }

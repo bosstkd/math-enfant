@@ -14,7 +14,20 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 ## Ouvrir l'application
 
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
-2. La page d'accueil s'affiche directement : aucun compte, aucun nom ni aucune information personnelle n'est demandé.
+2. Si aucun parent n'est connecté sur cet appareil, l'application ouvre l'**espace parent** (question de contrôle, puis connexion ou création du compte parent). Une fois connecté, touchez « Accueil ».
+3. Parent connecté : l'**écran des avatars** s'affiche (voir ci-dessous). Rien n'est demandé à l'enfant : ni nom, ni mot de passe, ni code.
+4. Sans connexion au serveur (application installée, réseau coupé), l'écran des avatars reprend les profils déjà connus de l'appareil ; si l'appareil n'en connaît aucun, la carte d'aventure s'ouvre directement.
+
+## Choisir son avatar (enfant)
+
+1. Au lancement, l'écran montre un gros bouton par enfant : son avatar (un animal dessiné) et, en dessous, son surnom. L'enfant n'a rien à lire : il touche son avatar.
+2. La carte d'aventure s'ouvre aussitôt. En haut à gauche, un bouton rond montre l'avatar choisi.
+3. Pour **changer de joueur**, touchez ce bouton rond (dans n'importe quel écran de jeu) : l'écran des avatars revient.
+4. Le dernier avatar choisi est gardé sur l'appareil (il est entouré sur l'écran des avatars), mais chaque nouveau lancement de l'application repasse par l'écran des avatars : un enfant n'entre jamais dans le profil d'un autre sans le choisir. Recharger la page pendant une partie, en revanche, laisse l'enfant là où il était.
+5. Aucun profil encore créé : Pilou et un seul bouton « Parents » s'affichent ; il ouvre l'espace parent, toujours protégé par sa question. Les profils se créent, se renomment et se suppriment **uniquement** dans « Mes enfants » de l'espace parent, jamais depuis l'écran des avatars.
+6. L'écran des avatars n'a ni lien vers l'extérieur, ni publicité, ni champ à remplir.
+
+À ce jour, les progrès, l'album et les réglages restent ceux de l'appareil (communs à tous les avatars choisis sur cet appareil) : ils ne sont pas encore rangés séparément par enfant.
 
 ## Jouer sans connexion
 

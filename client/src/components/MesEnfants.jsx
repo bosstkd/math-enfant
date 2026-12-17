@@ -1,16 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { IDS_AVATARS, PROFILS_MAX, SURNOM_MAX, normaliserSurnom, surnomValide } from '../../../partage/enfants.js';
-import { trouverAutocollant } from '../data/autocollants.js';
+import { AVATARS } from '../data/avatars.js';
 import { creerProfil, listerProfils, modifierProfil, supprimerProfil } from '../services/enfants.js';
-import Dessin from './Dessin.jsx';
+import Avatar from './Avatar.jsx';
 
 // « Mes enfants » (story #256), espace parent seulement (après le contrôle parental et la connexion du compte) :
 // jusqu'à PROFILS_MAX profils, chacun un surnom (1 à 20 caractères) et un avatar choisi parmi les illustrations
 // embarquées (dessins SVG de l'application, aucun service externe). Aucune autre information sur l'enfant.
 
-// Avatars : dessins de Dessin.jsx ; nom (lecteurs d'écran) et pastille repris des autocollants du même animal.
-export const AVATARS = IDS_AVATARS.map((id) => ({ id, nom: trouverAutocollant(id).nom, couleur: trouverAutocollant(id).couleur }));
-const avatar = (id) => AVATARS.find((a) => a.id === id) ?? AVATARS[0];
+// Avatars : data/avatars.js (communs avec l'écran des avatars de l'espace enfant, story #257).
+export { AVATARS };
 
 export const MESSAGE_SURNOM = `Le surnom doit compter de 1 à ${SURNOM_MAX} caractères.`;
 export const MESSAGE_LIMITE = `${PROFILS_MAX} profils au plus : supprimez-en un pour en ajouter un autre.`;
@@ -21,16 +20,6 @@ export const confirmationSuppression = (surnom) => `Supprimer ${surnom} et toute
 function messageStatut(statut) {
   if (statut === 400) return MESSAGE_SURNOM;
   return MESSAGE_SERVEUR_ENFANTS;
-}
-
-/** Pastille de l'avatar (dessin embarqué). */
-function Avatar({ id }) {
-  const a = avatar(id);
-  return (
-    <span className="avatar-enfant" style={{ background: a.couleur }} data-avatar={a.id}>
-      <Dessin nom={a.id} />
-    </span>
-  );
 }
 
 /** Formulaire d'ajout ou de modification : surnom + avatar. `onValider({ surnom, avatarId })` renvoie un statut. */
