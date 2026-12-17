@@ -110,7 +110,7 @@ test('API réelle : compte parent créé, connexion, déconnexion ; ancien cooki
   expect((await lireApi(page, 'api/session')).statut).toBe(401);
   const compte = await creerEtConnecter(page);
   await expect(page.getByTestId('parent-addition')).toBeVisible();
-  expect((await lireApi(page, 'api/session')).corps).toEqual({ email: compte.email.toLowerCase() });
+  expect((await lireApi(page, 'api/session')).corps).toEqual({ email: compte.email.toLowerCase(), compteId: expect.any(String) });
   const [cookie] = await page.context().cookies();
   expect(cookie).toMatchObject({ name: 'lmej_session', httpOnly: true, sameSite: 'Strict' });
   expect(cookie.expires * 1000 - Date.now()).toBeGreaterThan(29 * 24 * 3600 * 1000);
@@ -233,6 +233,42 @@ test('API réelle : deux profils jouent l’un après l’autre ; progression et
   await selecteur.getByRole('button', { name: 'Lou' }).click();
   await expect(page.getByTestId('parent-addition').getByTestId('niveau')).toHaveText('Niveau 2 sur 3');
   await expect(page.getByTestId('parent-soustraction').getByTestId('niveau')).toHaveText('Niveau 1 sur 3');
+});
+
+// Story #259 : hors connexion, deux profils jouent ; chaque série est gardée avec son profil et son compte, puis
+// envoyée au retour du réseau (événement `online`) sur le bon profil, une seule fois.
+test('API réelle : hors connexion, deux profils jouent ; au retour du réseau, chaque série arrive sur son profil', async ({ page }) => {
+  await seriesCourtes(page, ['addition', 'soustraction']);
+  await connecterParApi(page);
+  const { compteId } = (await lireApi(page, 'api/session')).corps;
+  const lou = await creerProfil(page, 'Lou', 'tortue');
+  const sam = await creerProfil(page, 'Sam', 'panda');
+  await toucherAvatar(page, 'Lou'); // liste des profils et avatars gardée sur l'appareil
+
+  await page.context().setOffline(true);
+  await jouerSerie(page, 'Addition', 1);
+  // Changer de joueur hors connexion : l'écran des avatars s'affiche avec les profils gardés.
+  await page.getByTestId('changer-joueur').click();
+  await expect(page.getByTestId('choix-joueur')).toHaveAttribute('data-etat', 'choixJoueur');
+  await page.getByRole('button', { name: 'Sam' }).click();
+  await jouerSerie(page, 'Soustraction', 1);
+
+  const file = (profil) => page.evaluate((c) => JSON.parse(localStorage.getItem(c) ?? '[]'), cleDuProfil('envois', profil));
+  for (const profil of [lou.id, sam.id]) {
+    const envois = await file(profil);
+    expect(envois).toHaveLength(1);
+    expect(envois[0]).toMatchObject({ profil, compte: compteId, serie: { bonnes: 5, numero: 1 } });
+  }
+
+  await page.context().setOffline(false); // vrai événement `online` → renvoi automatique
+  await expect.poll(() => enAttente(page, cleDuProfil('envois', lou.id))).toBe(0);
+  await expect.poll(() => enAttente(page, cleDuProfil('envois', sam.id))).toBe(0);
+  const progressionLou = (await lireApi(page, `api/profils/${lou.id}/progression`)).corps;
+  const progressionSam = (await lireApi(page, `api/profils/${sam.id}/progression`)).corps;
+  expect(progressionLou.niveaux).toMatchObject({ addition: 2, soustraction: 1 });
+  expect(progressionLou.totaux).toMatchObject({ addition: { bonnes: 5, exercices: 5 }, soustraction: { bonnes: 0, exercices: 0 } });
+  expect(progressionSam.niveaux).toMatchObject({ addition: 1, soustraction: 2 });
+  expect(progressionSam.totaux).toMatchObject({ soustraction: { bonnes: 5, exercices: 5 }, addition: { bonnes: 0, exercices: 0 } });
 });
 
 test('API réelle : opération retirée par le parent pour un profil, enregistrée par le serveur et appliquée sur un autre appareil', async ({ page }) => {

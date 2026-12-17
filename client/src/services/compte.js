@@ -1,6 +1,7 @@
 // Compte parent (story #255) : état de la session, création du compte, connexion, déconnexion.
 // Le cookie de session (httpOnly) est posé et lu par le navigateur seul : ce module ne le voit jamais.
 // Aucun texte ici (les messages sont dans components/CompteParent.jsx, espace parent).
+import { oublierCompte, reconnexionNecessaire, retenirCompte, sessionPerdue } from './compteAppareil.js';
 import { oublierJoueurs } from './joueurs.js';
 import { relancerEnvois } from './renvoi.js';
 
@@ -22,14 +23,26 @@ async function statutDe(requete) {
   }
 }
 
-/** `{ etat: 'connecte', email }`, `{ etat: 'deconnecte' }` (401) ou `{ etat: 'indisponible' }` (réseau, serveur). */
+/**
+ * `{ etat: 'connecte', email, compteId? }`, `{ etat: 'deconnecte', reconnexion }` (401 ; `reconnexion` vrai si la
+ * session d'un compte connu sur l'appareil a expiré) ou `{ etat: 'indisponible' }` (réseau, serveur).
+ * Session lue : son compte devient le compte de l'appareil (compteAppareil.js), les envois en attente repartent.
+ */
 export async function lireSession() {
   const rep = await statutDe(() => fetch(`${BASE_API}/session`, { headers: { Accept: 'application/json' } }));
-  if (rep.status === 401) return { etat: 'deconnecte' };
+  if (rep.status === 401) {
+    sessionPerdue();
+    return { etat: 'deconnecte', reconnexion: reconnexionNecessaire() };
+  }
   if (!rep.ok) return { etat: 'indisponible' };
   try {
-    const { email } = (await rep.json()) ?? {};
-    return typeof email === 'string' ? { etat: 'connecte', email } : { etat: 'indisponible' };
+    const { email, compteId } = (await rep.json()) ?? {};
+    if (typeof email !== 'string') return { etat: 'indisponible' };
+    if (typeof compteId === 'string' && compteId !== '') {
+      retenirCompte(compteId);
+      return { etat: 'connecte', email, compteId };
+    }
+    return { etat: 'connecte', email };
   } catch {
     return { etat: 'indisponible' };
   }
@@ -51,6 +64,8 @@ export async function seConnecter(email, motDePasse) {
   } catch {
     corps = {};
   }
+  // Compte de la session : ses files en attente (401 jusque-là) repartent ; celles d'un autre compte attendent.
+  if (typeof corps.compteId === 'string') retenirCompte(corps.compteId);
   relancerEnvois().catch(() => {});
   return { statut: rep.status, email: typeof corps.email === 'string' ? corps.email : email };
 }
@@ -59,6 +74,10 @@ export async function seConnecter(email, motDePasse) {
 export async function seDeconnecter() {
   const rep = await statutDe(() => fetch(`${BASE_API}/session`, { method: 'DELETE' }));
   // Profils du compte oubliés sur l'appareil : l'espace enfant repasse par la connexion du parent (story #257).
-  if (rep.ok) oublierJoueurs();
+  // Séries en attente gardées avec leur compte : elles partiront au retour de ce compte (story #259).
+  if (rep.ok) {
+    oublierJoueurs();
+    oublierCompte();
+  }
   return { statut: rep.status };
 }

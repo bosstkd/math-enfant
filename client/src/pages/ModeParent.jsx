@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BarreCompte, EcranCompte, MESSAGE_HORS_CONNEXION_COMPTE } from '../components/CompteParent.jsx';
+import {
+  BarreCompte,
+  EcranCompte,
+  MESSAGE_HORS_CONNEXION_COMPTE,
+  MESSAGE_RECONNEXION,
+  TITRE_RECONNEXION,
+} from '../components/CompteParent.jsx';
 import ControleParental from '../components/ControleParental.jsx';
 import MesEnfants from '../components/MesEnfants.jsx';
 import InstallerApplication from '../components/InstallerApplication.jsx';
@@ -11,6 +17,7 @@ import TableauParent from '../components/TableauParent.jsx';
 import { profilSuivi } from '../logique/joueurs.js';
 import { basculerOperation } from '../logique/reglages.js';
 import { lireSession } from '../services/compte.js';
+import { reconnexionNecessaire } from '../services/compteAppareil.js';
 import { joueurActif, joueursMemorises, memoriserJoueurs } from '../services/joueurs.js';
 import { progressionLocale, synchroniserProgression } from '../services/progression.js';
 import {
@@ -72,13 +79,30 @@ function EspaceCompte() {
       </p>
     );
   }
-  if (session.etat === 'deconnecte') return <EcranCompte onConnecte={(email) => setSession({ etat: 'connecte', email })} />;
+  if (session.etat === 'deconnecte') {
+    return (
+      <>
+        {session.reconnexion && (
+          <div className="compte-parent__reconnexion" role="status" data-testid="reconnexion-necessaire">
+            <p>
+              <strong>{TITRE_RECONNEXION}</strong>
+            </p>
+            <p>{MESSAGE_RECONNEXION}</p>
+          </div>
+        )}
+        <EcranCompte onConnecte={(email) => setSession({ etat: 'connecte', email })} />
+      </>
+    );
+  }
   return (
     <>
       {session.etat === 'connecte' ? (
         <>
           <BarreCompte email={session.email} onDeconnecte={() => setSession({ etat: 'deconnecte' })} />
-          <MesEnfants onSessionPerdue={() => setSession({ etat: 'deconnecte' })} onProfils={profilsLus} />
+          <MesEnfants
+            onSessionPerdue={() => setSession({ etat: 'deconnecte', reconnexion: reconnexionNecessaire() })}
+            onProfils={profilsLus}
+          />
         </>
       ) : (
         <p className="compte-parent__hors-connexion" data-testid="compte-hors-connexion">

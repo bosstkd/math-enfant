@@ -15,6 +15,10 @@ export const MESSAGE_SERVEUR = 'Serveur injoignable pour l’instant : réessaye
 export const MESSAGE_EMAIL = 'Adresse e-mail invalide.';
 export const MESSAGE_MOT_DE_PASSE_COURT = `Le mot de passe doit compter au moins ${MOT_DE_PASSE_MIN} caractères.`;
 export const MESSAGE_MOT_DE_PASSE_LONG = 'Mot de passe trop long (72 octets au plus).';
+// Session du compte expirée alors que l'appareil le connaissait (story #259) : les jeux restent sur l'appareil.
+export const TITRE_RECONNEXION = 'Reconnexion nécessaire';
+export const MESSAGE_RECONNEXION =
+  'Les jeux de vos enfants sont gardés sur cet appareil : ils seront envoyés après votre connexion.';
 export const MESSAGE_HORS_CONNEXION_COMPTE =
   'Serveur injoignable : compte non vérifié. Les progrès affichés sont ceux de cet appareil.';
 

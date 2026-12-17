@@ -49,6 +49,14 @@ const ouvert = (port) =>
     prise.once('error', () => resoudre(false));
   });
 
+/** Arrête mongod et attend sa sortie réelle : effacer son dossier pendant qu'il y écrit encore donne ENOTEMPTY. */
+const arreter = (processus) =>
+  new Promise((resoudre) => {
+    if (!processus || processus.exitCode !== null || processus.signalCode !== null) { resoudre(); return; }
+    processus.once('exit', () => resoudre());
+    processus.kill();
+  });
+
 describe('commande du contrôle de santé de mongo (lecture)', () => {
   it('image mongo:4.4.29, client « mongo », délais lisibles', () => {
     expect(service.image).toBe(imageMongoFigee());
@@ -93,10 +101,10 @@ describe.skipIf(!disponible)('contrôle de santé de mongo exécuté contre un v
     }
   }, DELAI_SCRIPTS_MS);
 
-  afterAll(() => {
-    mongod?.kill();
-    rmSync(dossier, { recursive: true, force: true });
-  });
+  afterAll(async () => {
+    await arreter(mongod);
+    rmSync(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }, DELAI_SCRIPTS_MS);
 
   it('binaires de la version de l’image (4.4)', () => {
     expect(spawnSync(join(bin, 'mongod'), ['--version'], { encoding: 'utf8' }).stdout).toMatch(/db version v4\.4\./);
@@ -158,10 +166,10 @@ describe.skipIf(!disponible)('scripts du client mongo exécutés contre un vrai 
     await lancer();
   }, DELAI_SCRIPTS_MS);
 
-  afterAll(() => {
-    mongod?.kill();
-    rmSync(dossier, { recursive: true, force: true });
-  });
+  afterAll(async () => {
+    await arreter(mongod);
+    rmSync(dossier, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }, DELAI_SCRIPTS_MS);
 
   it('demarrer-mongo.sh : compte créé (exception localhost) avec les identifiants lus dans l’environnement', () => {
     expect(creation).toContain('_getEnv("MONGO_INITDB_ROOT_PASSWORD")');
@@ -186,8 +194,7 @@ describe.skipIf(!disponible)('scripts du client mongo exécutés contre un vrai 
     const r = client('admin', suppression);
     expect(r.status, r.stdout + r.stderr).toBe(0);
     // Base existante sans compte puis « restart mongo » : l'exception localhost permet de nouveau la création.
-    mongod.kill();
-    await new Promise((r2) => { mongod.once('exit', r2); });
+    await arreter(mongod);
     await lancer();
     expect(client('admin', creation).stdout).toContain('compte administrateur créé');
   }, DELAI_SCRIPTS_MS);

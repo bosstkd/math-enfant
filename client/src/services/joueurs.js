@@ -6,6 +6,7 @@
 // Story #258 : le profil actif est celui dont les données de jeu (progression, album, réglages, son) sont lues et
 // enregistrées dans l'espace enfant (`profilJoue`).
 import { joueursValides, joueurValide } from '../logique/joueurs.js';
+import { profilsRattaches } from './compteAppareil.js';
 import { ecrire, effacer, lire } from './stockage.js';
 
 export const CLE_JOUEURS = 'maths-en-jouant.joueurs';
@@ -45,9 +46,12 @@ export function joueurActif() {
 /** Identifiant du profil actif (données de jeu de l'espace enfant), ou null (données de l'appareil sans profil). */
 export const profilJoue = () => joueurActif()?.id ?? null;
 
-/** Profils dont l'appareil peut garder des données en attente d'envoi : profil actif puis profils connus. */
+/**
+ * Profils dont l'appareil peut garder des données en attente d'envoi : profil actif, profils connus, puis profils
+ * rattachés à un compte (story #259 : leurs séries attendent même si la liste des avatars a été oubliée).
+ */
 export function profilsDeLAppareil() {
-  const ids = [profilJoue(), ...(joueursMemorises() ?? []).map((j) => j.id)].filter(Boolean);
+  const ids = [profilJoue(), ...(joueursMemorises() ?? []).map((j) => j.id), ...profilsRattaches()].filter(Boolean);
   return [...new Set(ids)];
 }
 

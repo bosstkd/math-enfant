@@ -13,6 +13,7 @@ import {
   serieValide,
   totauxValides,
 } from '../logique/progression.js';
+import { compteDeLEnvoi, compteDuProfil, echecTransitoire, envoiPermis, suiteEnvoi } from './compteAppareil.js';
 import { profilJoue } from './joueurs.js';
 import { cleDuProfil, ecrire, lire } from './stockage.js';
 
@@ -30,8 +31,8 @@ import { cleDuProfil, ecrire, lire } from './stockage.js';
 export const CLE_NIVEAUX = 'maths-en-jouant.niveaux';
 export const CLE_SERIES = 'maths-en-jouant.series'; // dernière série par opération : { niveau, bonnes, le }
 export const CLE_TOTAUX = 'maths-en-jouant.totaux'; // cumul par opération : { bonnes, exercices } (mode parent)
-// Envois pas encore reçus par le serveur : [{ id, operation, niveau, serie?: { niveau, bonnes, numero, le, cumul? } }]
-// (ordre de jeu). Au-delà de ENVOIS_MAX, les plus anciens sont fusionnés (`compacterEnvois`), jamais perdus.
+// Envois pas encore reçus par le serveur : [{ id, profil, compte, operation, niveau, serie?: { niveau, bonnes, numero,
+// le, cumul? } }] (ordre de jeu ; `profil`/`compte` = profil et compte parent qui ont produit la série, story #259). Au-delà de ENVOIS_MAX, les plus anciens sont fusionnés (`compacterEnvois`), jamais perdus.
 export const CLE_ENVOIS = 'maths-en-jouant.envois';
 export { ENVOIS_MAX };
 // Compteur des séries jouées (numéro croissant envoyé avec chaque série : anti-doublon exact côté serveur).
@@ -153,16 +154,20 @@ function corpsSerie(envoi) {
 }
 
 // Envoie les envois en attente du profil, dans l'ordre. Chaque série porte un numéro croissant : le serveur ignore
-// un renvoi déjà reçu (réponse perdue), elle n'est donc jamais comptée deux fois. Arrêt au premier échec transitoire
-// (réseau, 5xx, 408 délai dépassé, 429 trop de requêtes, 401 compte parent pas encore connecté sur cet appareil) :
-// l'envoi reste en file (renvoyé dès que le parent s'est connecté) ; un autre refus 4xx (donnée invalide, 403 profil
-// supprimé ou d'un autre compte) retire l'envoi. Sans profil (données de l'appareil) : rien n'est envoyé.
-export const echecTransitoire = (statut) => statut >= 500 || statut === 401 || statut === 408 || statut === 429;
+// un renvoi déjà reçu (réponse perdue), elle n'est donc jamais comptée deux fois. Story #259 : la file d'un profil
+// n'est envoyée que sous le compte parent qui l'a produite (`envoiPermis`) ; sinon elle attend le retour de ce compte.
+// Arrêt au premier échec transitoire (réseau, 5xx, 408, 429, 401 session absente ou expirée → « Reconnexion
+// nécessaire ») : l'envoi reste en file (renvoyé dès que le parent s'est reconnecté) ; 403/404 sous le bon compte =
+// profil supprimé → toute la file du profil est abandonnée ; un autre refus 4xx (donnée invalide) retire l'envoi.
+// Sans profil (données de l'appareil) : rien n'est envoyé.
+export { echecTransitoire };
 const envoisEnCours = new Map(); // profil → promesse
 async function viderEnvois(profil) {
   for (;;) {
     const [envoi] = envoisEnAttente(profil);
     if (!envoi) return;
+    const compte = envoi.compte ?? compteDuProfil(profil);
+    if (!envoiPermis(compte)) return; // autre compte connecté : la file attend le sien
     const corps = { niveau: envoi.niveau };
     if (envoi.serie) corps.serie = corpsSerie(envoi);
     let rep;
@@ -175,7 +180,12 @@ async function viderEnvois(profil) {
     } catch {
       return; // hors ligne : on réessaiera
     }
-    if (echecTransitoire(rep.status)) return;
+    const suite = await suiteEnvoi(rep.status, compte, profil);
+    if (suite === 'garder') return;
+    if (suite === 'abandonner') {
+      ecrireEnvois(profil, []);
+      return;
+    }
     ecrireEnvois(profil, envoisEnAttente(profil).filter((e) => e.id !== envoi.id));
   }
 }
@@ -232,7 +242,7 @@ export async function synchroniserNiveaux(profil = profilJoue()) {
 // (localement tout de suite, puis sur le serveur via la file d'envois : rien n'est perdu hors ligne).
 export async function enregistrerNiveau(operation, niveau, serie, profil = profilJoue()) {
   const retenu = retenirLocal(profil, operation, niveau);
-  const envoi = { id: nouvelUuid(), operation, niveau: retenu };
+  const envoi = { id: nouvelUuid(), profil, compte: profil ? compteDeLEnvoi(profil) : null, operation, niveau: retenu };
   if (serie) {
     const le = new Date().toISOString(); // date de jeu, envoyée au serveur ; informative, jamais comparée
     ecrireSerie(profil, operation, { ...serie, le });

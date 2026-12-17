@@ -1,5 +1,6 @@
 import { choixSynchronisation, operationsActivesValides } from '../logique/reglages.js';
-import { cleDuProfil, echecTransitoire, ecrire, lire, profilJoue, requeteProfil } from './progression.js';
+import { compteDuProfil, envoiPermis, suiteEnvoi } from './compteAppareil.js';
+import { cleDuProfil, ecrire, lire, profilJoue, requeteProfil } from './progression.js';
 
 // Réglages du mode parent (opérations proposées à l'enfant, sons autorisés), PAR PROFIL D'ENFANT (story #258) :
 // l'espace enfant lit ceux du profil actif ; le mode parent modifie ceux du profil choisi dans son tableau.
@@ -62,9 +63,12 @@ export function sonsAutorisesLocaux(profil = profilJoue()) {
 
 // Envoie la liste au serveur. Acceptée : version du serveur retenue. Refusée (4xx, 403 profil supprimé ou d'un
 // autre compte compris) : n'est plus renvoyée, le serveur fera foi. Réseau, serveur indisponible, 401 (parent pas
-// connecté), 408 ou 429 : reste en attente. Sans profil : jamais envoyée.
+// connecté), 408 ou 429 : reste en attente. Sans profil : jamais envoyée. Story #259 : jamais envoyée sous un autre
+// compte que celui du profil ; 403/404 sous le bon compte (profil supprimé) → abandonnée.
 async function envoyer(profil, { operationsActives, sons }) {
   if (!profil) return;
+  const compte = compteDuProfil(profil);
+  if (!envoiPermis(compte)) return;
   let rep;
   try {
     rep = await requeteProfil(profil, 'reglages', {
@@ -75,7 +79,7 @@ async function envoyer(profil, { operationsActives, sons }) {
   } catch {
     return; // hors ligne
   }
-  if (echecTransitoire(rep.status)) return;
+  if ((await suiteEnvoi(rep.status, compte, profil)) === 'garder') return;
   const courant = reglagesStockes(profil);
   // un autre changement a été fait entre-temps : il reste en attente
   if (courant && !memesReglages(courant, { operationsActives, sons })) return;

@@ -134,7 +134,9 @@ describe('Connexion et déconnexion : /api/session', () => {
     await creer(url, adresse, motDePasse);
     const rep = await connecter(url, adresse.toUpperCase(), motDePasse);
     expect(rep.status).toBe(200);
-    expect(await rep.json()).toEqual({ email: adresse });
+    const { compteId, ...connexion } = await rep.json();
+    expect(connexion).toEqual({ email: adresse });
+    expect(compteId).toEqual(expect.any(String));
     const entete = rep.headers.get('set-cookie');
     expect(entete).toMatch(new RegExp(`^${NOM_COOKIE}=[^;]+; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict$`));
     expect(DUREE_SESSION_MS / 1000).toBe(2592000);
@@ -142,7 +144,7 @@ describe('Connexion et déconnexion : /api/session', () => {
     expect(sessions).toHaveLength(1);
     // la base ne garde que l'empreinte de l'identifiant (le cookie seul ne s'y retrouve pas)
     expect(JSON.stringify(sessions)).not.toContain(cookieDe(rep).split('=')[1].split('.')[0]);
-    expect(await (await fetch(`${url}/api/session`, { headers: { cookie: cookieDe(rep) } })).json()).toEqual({ email: adresse });
+    expect(await (await fetch(`${url}/api/session`, { headers: { cookie: cookieDe(rep) } })).json()).toEqual({ email: adresse, compteId });
   });
 
   it('cookie Secure dès que l’application est servie en HTTPS (relais de confiance : X-Forwarded-Proto)', async () => {

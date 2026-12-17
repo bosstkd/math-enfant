@@ -22,6 +22,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Hors connexion non constaté sur vrais appareils | Stories #246 et #253 | Avant de clore #246 |
 | Ouverte | Compte parent : pas de réinitialisation du mot de passe par e-mail | Story #255 | Avant toute mise en production |
 | Ouverte | Parties en cours communes à l'appareil ; anciens profils en conflit non rattachés | Story #258 | Avant de promettre les données « sur tous les appareils » |
+| Ouverte | Séries en attente d'un compte absent gardées sans limite sur l'appareil | Story #259 | Avant d'installer l'application sur des appareils partagés entre familles |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -167,9 +168,15 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 
 ## Parties en cours communes à l'appareil ; anciens profils en conflit non rattachés
 
-- **Constat (story #258)** : la partie interrompue en cours de série (`maths-en-jouant.parties`) est commune à l'appareil : un autre enfant ouvrant le même jeu au même niveau la reprend. Migration serveur : si plusieurs anciens profils anonymes ont une même notion (ou un album, des réglages), seul le plus récent est rattaché ; les autres restent sous leur ancien identifiant, sans fusion ni accès (rien n'est effacé). Données sans profil écrites après la migration (ancienne version d'un navigateur) : jamais rattachées. Côté navigateur, un envoi refusé par 403 (profil supprimé, autre compte) est abandonné (les données restent seulement sur l'appareil).
+- **Constat (story #258)** : la partie interrompue en cours de série (`maths-en-jouant.parties`) est commune à l'appareil : un autre enfant ouvrant le même jeu au même niveau la reprend. Migration serveur : si plusieurs anciens profils anonymes ont une même notion (ou un album, des réglages), seul le plus récent est rattaché ; les autres restent sous leur ancien identifiant, sans fusion ni accès (rien n'est effacé). Données sans profil écrites après la migration (ancienne version d'un navigateur) : jamais rattachées. Côté navigateur (story #259), un envoi refusé par 403/404 n'est abandonné que si la session relue est bien celle du compte du profil (profil supprimé) ; sous un autre compte, il attend.
 - **Risque** : faible ; progrès d'un autre ancien appareil non retrouvés dans le profil.
 - **Fermeture** : séparer les parties en cours par profil ; outil parent de rattachement manuel des anciens profils restés sous leur identifiant.
+
+## Séries en attente d'un compte absent gardées sans limite sur l'appareil
+
+- **Constat (story #259)** : les séries, autocollants et réglages en attente d'un compte parent ne partent que sous ce compte. Si ce compte ne se reconnecte jamais sur l'appareil (appareil prêté, compte abandonné), ils restent dans le stockage local sans durée limite ni moyen de les effacer depuis l'interface (hors effacement des données du navigateur). Un serveur ne renvoyant pas `compteId` (ancienne API) ne permet pas de distinguer « profil supprimé » et « autre compte » : la file est alors abandonnée comme avant.
+- **Risque** : faible ; quelques kilo-octets gardés ; progrès d'un enfant envoyés seulement au retour de son parent.
+- **Fermeture** : purge après une durée (par exemple 90 jours) ou bouton « Oublier les jeux en attente d'un autre compte » dans l'espace parent.
 
 ## Dettes fermées par la story #258
 

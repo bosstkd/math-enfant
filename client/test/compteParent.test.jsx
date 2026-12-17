@@ -3,7 +3,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
-  MESSAGE_COMPTE_CREE, MESSAGE_HORS_CONNEXION_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_MOT_DE_PASSE_COURT, MESSAGE_TROP_DE_TENTATIVES,
+  MESSAGE_COMPTE_CREE, MESSAGE_HORS_CONNEXION_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_MOT_DE_PASSE_COURT, MESSAGE_RECONNEXION,
+  MESSAGE_TROP_DE_TENTATIVES,
 } from '../src/components/CompteParent.jsx';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
 import { echecTransitoire, enregistrerNiveau, envoisEnAttente } from '../src/services/progression.js';
@@ -151,5 +152,52 @@ describe('Envois sans session : gardés en attente, jamais perdus', () => {
     await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(envoisEnAttente()).toHaveLength(1);
+  });
+});
+
+// Story #259 : session expirée alors que l'appareil connaissait le compte → « Reconnexion nécessaire », séries gardées,
+// envoyées après la reconnexion.
+describe('Mode parent : reconnexion nécessaire', () => {
+  const COMPTE = '65a1b2c3d4e5f60718293a4b';
+  function apiAvecCompte() {
+    const etat = { connecte: false, recues: [] };
+    fetch.mockImplementation((url, options = {}) => {
+      const methode = options.method ?? 'GET';
+      const chemin = String(url);
+      if (chemin.endsWith('api/session') && methode === 'POST') {
+        etat.connecte = true;
+        return reponse({ email: EMAIL, compteId: COMPTE });
+      }
+      if (!etat.connecte) return reponse({ erreur: 'x' }, 401);
+      if (chemin.endsWith('api/session')) return reponse({ email: EMAIL, compteId: COMPTE });
+      if (chemin.endsWith('api/profils')) return reponse({ profils: [{ id: PROFIL_TEST, surnom: 'Lou', avatarId: 'chat' }], max: 6 });
+      if (methode === 'PUT' && chemin.includes('/progression/')) etat.recues.push(JSON.parse(options.body));
+      return reponse({});
+    });
+    return etat;
+  }
+
+  it('session expirée : message affiché, séries gardées puis envoyées après la connexion', async () => {
+    localStorage.setItem('maths-en-jouant.compte', COMPTE); // parent déjà connecté une fois sur cet appareil
+    const etat = apiAvecCompte();
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 4 }); // 401 : session expirée
+    expect(envoisEnAttente()).toHaveLength(1);
+    const utilisateur = await passerControle();
+    const alerte = await screen.findByTestId('reconnexion-necessaire');
+    expect(alerte).toHaveTextContent('Reconnexion nécessaire');
+    expect(alerte).toHaveTextContent(MESSAGE_RECONNEXION);
+    await remplir(utilisateur, EMAIL, MOT_DE_PASSE);
+    await utilisateur.click(within(screen.getByRole('form', { name: 'Connexion' })).getByRole('button', { name: 'Se connecter' }));
+    await waitFor(() => expect(envoisEnAttente()).toEqual([]));
+    expect(etat.recues).toHaveLength(1);
+    expect(etat.recues[0].serie).toMatchObject({ niveau: 1, bonnes: 4, numero: 1 });
+    expect(screen.queryByTestId('reconnexion-necessaire')).toBeNull();
+  });
+
+  it('jamais connecté sur l’appareil : écran de connexion seul, sans « Reconnexion nécessaire »', async () => {
+    apiAvecCompte();
+    await passerControle();
+    await screen.findByTestId('compte-parent');
+    expect(screen.queryByTestId('reconnexion-necessaire')).toBeNull();
   });
 });

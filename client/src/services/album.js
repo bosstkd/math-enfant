@@ -1,5 +1,6 @@
 import { IDS_AUTOCOLLANTS, trouverAutocollant } from '../data/autocollants.js';
 import { ajouterAutocollant, albumValide, choisirAutocollant, fusionnerAlbum } from '../logique/album.js';
+import { compteDeLEnvoi, compteDuProfil, envoiPermis, suiteEnvoi } from './compteAppareil.js';
 import { cleDuProfil, echecTransitoire, ecrire, lire, nouvelUuid, profilJoue, requeteProfil } from './progression.js';
 
 // Album d'autocollants de l'enfant, rattaché au même profil d'enfant que la progression (story #258 : un album par
@@ -40,13 +41,16 @@ function albumEnAttente(profil) {
   return envoisAlbumEnAttente(profil).reduce((album, e) => ajouterAutocollant(album, e.autocollant), {});
 }
 
-// Envoie les attributions en attente du profil, dans l'ordre ; arrêt au premier échec transitoire, autre refus →
-// retirée. Sans profil : rien n'est envoyé.
+// Envoie les attributions en attente du profil, dans l'ordre, sous son compte seulement ; arrêt au premier échec
+// transitoire (401 compris), 403/404 sous le bon compte → file abandonnée (profil supprimé), autre refus → retirée.
+// Sans profil : rien n’est envoyé.
 const envoisEnCours = new Map(); // profil → promesse
 async function viderEnvois(profil) {
   for (;;) {
     const [envoi] = envoisAlbumEnAttente(profil);
     if (!envoi) return;
+    const compte = envoi.compte ?? compteDuProfil(profil);
+    if (!envoiPermis(compte)) return; // autre compte connecté : la file attend le sien (story #259)
     let rep;
     try {
       rep = await requeteProfil(profil, `album/${envoi.autocollant}`, {
@@ -57,7 +61,12 @@ async function viderEnvois(profil) {
     } catch {
       return;
     }
-    if (echecTransitoire(rep.status)) return;
+    const suite = await suiteEnvoi(rep.status, compte, profil);
+    if (suite === 'garder') return;
+    if (suite === 'abandonner') {
+      ecrireEnvois(profil, []); // profil supprimé entre-temps
+      return;
+    }
     ecrireEnvois(profil, envoisAlbumEnAttente(profil).filter((e) => e.id !== envoi.id));
   }
 }
@@ -78,7 +87,7 @@ export function gagnerAutocollant(aleatoire = Math.random, profil = profilJoue()
   const album = albumLocal(profil);
   const id = choisirAutocollant(album, aleatoire);
   ecrireAlbum(profil, ajouterAutocollant(album, id));
-  ecrireEnvois(profil, [...envoisAlbumEnAttente(profil), { id: nouvelUuid(), autocollant: id }]);
+  ecrireEnvois(profil, [...envoisAlbumEnAttente(profil), { id: nouvelUuid(), autocollant: id, profil, compte: profil ? compteDeLEnvoi(profil) : null }]);
   envoyerAlbumEnAttente(profil).catch(() => {});
   return trouverAutocollant(id);
 }

@@ -788,6 +788,14 @@ body {
   color: var(--couleur-attention);
 }
 
+.compte-parent__reconnexion {
+  margin: 0 0 var(--espace-m);
+  padding: var(--espace-s) var(--espace-m);
+  border-radius: var(--arrondi-l);
+  background: var(--couleur-attention-pale);
+  color: var(--couleur-attention);
+}
+
 .barre-compte {
   width: 100%;
   display: flex;

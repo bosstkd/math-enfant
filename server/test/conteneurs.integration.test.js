@@ -52,7 +52,7 @@ describe.skipIf(!FRONT)('Compte parent à travers le front (nginx → api → mo
     expect(await mauvais.text()).toBe(await inconnu.text());
     const connexion = await poster('/api/session', { email, motDePasse });
     expect(connexion.status).toBe(200);
-    expect(await connexion.json()).toEqual({ email: email.toLowerCase() });
+    expect(await connexion.json()).toEqual({ email: email.toLowerCase(), compteId: expect.any(String) });
     expect(connexion.headers.get('set-cookie')).toMatch(/; Max-Age=2592000; HttpOnly; SameSite=Strict/);
     const cookie = connexion.headers.get('set-cookie').split(';')[0];
     expect((await obtenir(album, { headers: { cookie } })).status).toBe(403); // profil inconnu de ce compte

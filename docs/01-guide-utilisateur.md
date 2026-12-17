@@ -38,6 +38,12 @@ Après une première ouverture avec Internet, l'application garde tout ce qu'il 
 3. Dans « Mes progrès » et « Mon album », si les données sauvegardées ne peuvent pas être lues, Pilou dit : « Pas de connexion pour l'instant, tes jeux sont toujours là ! ». Les progrès et autocollants déjà connus de l'appareil restent affichés.
 4. Au retour de la connexion, les séries jouées entre-temps partent seules vers la sauvegarde et apparaissent dans « Mes progrès » et dans l'espace parent, sans rien faire.
 
+**Plusieurs enfants sans connexion** : une fois le parent connecté une première fois sur l'appareil, la liste des profils et leurs avatars y est gardée. Sans réseau, l'écran des avatars s'affiche donc quand même, et « Changer de joueur » fonctionne : chaque enfant joue sur son profil. Chaque série attend sur l'appareil avec le profil et le compte parent qui l'ont jouée, puis part, au retour du réseau, sur le bon profil et une seule fois.
+
+- **Connexion du parent expirée** : rien n'est perdu. Dans l'espace parent, un encadré « Reconnexion nécessaire » s'affiche au-dessus de l'écran de connexion ; reconnectez-vous et les séries en attente partent aussitôt.
+- **Un autre parent se connecte sur le même appareil** avec un autre compte : les séries du premier compte ne partent jamais sous ce compte ; elles attendent que le premier compte se reconnecte.
+- **Profil supprimé entre-temps** depuis un autre appareil : ses séries en attente sont abandonnées (comme le reste de ses données) ; celles des autres enfants partent normalement.
+
 Quand une nouvelle version de l'application est publiée, elle se télécharge discrètement et ne s'applique qu'à la prochaine ouverture : aucune partie en cours n'est interrompue, aucune fenêtre ne s'ouvre dans l'espace enfant. Un parent peut l'appliquer tout de suite depuis l'espace parent (« Mettre à jour », voir plus bas).
 
 ## Installer l'application sur l'écran d'accueil (parent)

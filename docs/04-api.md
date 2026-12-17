@@ -50,14 +50,14 @@ Crée un compte. Corps : `{ "email": "parent@exemple.fr", "motDePasse": "…" }`
 
 Connexion. Corps : `{ "email": "…", "motDePasse": "…" }`.
 
-- Réussie : `200` `{ "email": "parent@exemple.fr" }` et en-tête `Set-Cookie: lmej_session=<identifiant>.<signature>; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict` (+ `Secure` dès que l'application est servie en HTTPS : `X-Forwarded-Proto: https` transmis par nginx depuis un relais HTTPS). La session (30 jours) est enregistrée côté serveur (collection `sessions`, index TTL) ; le cookie porte un identifiant aléatoire de 256 bits signé par HMAC-SHA256 avec `SESSION_SECRET`, la base n'en garde que l'empreinte SHA-256.
+- Réussie : `200` `{ "email": "parent@exemple.fr", "compteId": "…" }` (`compteId` : identifiant opaque du compte, gardé par le navigateur avec chaque série en attente pour ne jamais l'envoyer sous un autre compte) et en-tête `Set-Cookie: lmej_session=<identifiant>.<signature>; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict` (+ `Secure` dès que l'application est servie en HTTPS : `X-Forwarded-Proto: https` transmis par nginx depuis un relais HTTPS). La session (30 jours) est enregistrée côté serveur (collection `sessions`, index TTL) ; le cookie porte un identifiant aléatoire de 256 bits signé par HMAC-SHA256 avec `SESSION_SECRET`, la base n'en garde que l'empreinte SHA-256.
 - E-mail inconnu **ou** mauvais mot de passe : `401` `{ "erreur": "E-mail ou mot de passe incorrect" }`, exactement identique (même durée de calcul : un hachage factice est comparé si l'e-mail est inconnu).
 - Après **5 échecs en 15 minutes** pour un même couple e-mail + adresse IP : toute tentative (même juste) reçoit `429` `{ "erreur": "Trop de tentatives : réessayez plus tard" }` avec `Retry-After`. Compteur dans MongoDB (collection `tentatives`, clé = empreinte de l'e-mail et de l'adresse IP, index TTL) : il survit au redémarrage de l'API et repart 15 minutes après le premier échec ; une connexion réussie le remet à zéro.
 - Corps sans `email` ou `motDePasse` texte : `400`.
 
 ### GET /api/session
 
-Session en cours : `200` `{ "email": "parent@exemple.fr" }` ; sans session valide : `401`.
+Session en cours : `200` `{ "email": "parent@exemple.fr", "compteId": "…" }` ; sans session valide : `401`.
 
 ### DELETE /api/session
 

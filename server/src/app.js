@@ -127,7 +127,7 @@ export function creerApp({
       const session = nouvelleSession(secretSession);
       await depot.creerSession(empreinte(session.id), compte.id, compte.email, new Date(maintenant + DUREE_SESSION_MS));
       res.set('Set-Cookie', enteteCookie(session.valeur, { secure: req.secure }));
-      res.json({ email: compte.email });
+      res.json({ email: compte.email, compteId: String(compte.id) });
     } catch (err) {
       next(err);
     }
@@ -154,7 +154,9 @@ export function creerApp({
     }
   });
 
-  app.get('/api/session', (req, res) => res.json({ email: req.session.email }));
+  // `compteId` : identifiant opaque du compte, gardé par le navigateur avec chaque série en attente (story #259) pour
+  // ne jamais l'envoyer sous un autre compte connecté sur le même appareil.
+  app.get('/api/session', (req, res) => res.json({ email: req.session.email, compteId: String(req.session.compteId) }));
 
   // Déconnexion : session supprimée côté serveur (l'ancien cookie reçoit ensuite 401) et cookie effacé.
   app.delete('/api/session', async (req, res, next) => {
