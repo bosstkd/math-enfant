@@ -343,6 +343,25 @@ Bon à savoir :
 - **Mot de passe oublié** : il n'existe pas encore de réinitialisation par e-mail. Créez un nouveau compte avec une autre adresse.
 - Aucun service extérieur n'est utilisé et l'écran de connexion ne contient aucun lien.
 
+### Gérer les profils de vos enfants (« Mes enfants »)
+
+Une fois le compte connecté, la partie **« Mes enfants »** apparaît sous votre adresse. Chaque enfant peut avoir son profil : un **surnom** et un **avatar** (un animal dessiné). Rien d'autre n'est demandé : ni nom réel, ni âge, ni photo.
+
+**Ajouter un enfant** :
+
+1. Touchez **« Ajouter un enfant »**.
+2. Écrivez un surnom de **1 à 20 caractères** dans la case « Surnom » (les espaces au début et à la fin sont retirés).
+3. Touchez l'animal de votre choix (chat, chien, lapin, panda, renard, tortue, dauphin, licorne) : il s'entoure d'un cadre.
+4. Touchez **« Enregistrer »**. Le profil apparaît aussitôt dans la liste. « Annuler » referme le formulaire sans rien créer.
+
+Un surnom vide ou trop long est refusé avec le message « Le surnom doit compter de 1 à 20 caractères. ». Vous pouvez créer **6 profils au plus** : au 6e, le bouton « Ajouter un enfant » devient gris et un message l'explique ; supprimez un profil pour libérer une place.
+
+**Renommer un profil ou changer son avatar** : touchez **« Modifier »** à côté du surnom, changez le surnom ou l'animal, puis touchez **« Enregistrer »** : la liste se met à jour aussitôt.
+
+**Supprimer un profil** : touchez **« Supprimer »** à côté du surnom. La question « Supprimer [surnom] et toute sa progression ? » s'affiche. Touchez **« Oui, supprimer »** pour confirmer, ou « Annuler ». La suppression est **définitive** : le profil et toutes ses données (niveaux, séries, notions, album, opérations choisies, réglage du son) sont effacés du serveur.
+
+Bon à savoir : les profils sont gardés sur le serveur avec votre compte (ils nécessitent une connexion) ; ils ne sont visibles que par votre compte. Pour l'instant, l'enfant joue encore sur le profil de l'appareil : le choix d'un profil depuis l'espace enfant viendra plus tard.
+
 ### Consulter les progrès
 
 Une fois la question résolue et le compte connecté, une carte par opération, puis une carte « Dizaines et unités », indiquent :

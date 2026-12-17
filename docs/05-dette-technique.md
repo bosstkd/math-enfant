@@ -21,7 +21,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Recettes sur appareils réels en attente | Stories #253 et #247 | Avant toute publication |
 | Ouverte | Hors connexion non constaté sur vrais appareils | Stories #246 et #253 | Avant de clore #246 |
 | Ouverte | Compte parent : pas de réinitialisation du mot de passe par e-mail | Story #255 | Avant toute mise en production |
-| Ouverte | Profils des enfants non rattachés au compte parent | Story #255 | Avant de promettre les données « sur tous les appareils » |
+| Ouverte | Espace enfant non relié aux profils d'enfants du compte | Stories #255 et #256 | Avant de promettre les données « sur tous les appareils » |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -165,11 +165,11 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Risque** : parent bloqué hors de son compte ; ses envois restent en attente sur l'appareil tant qu'aucune session n'est ouverte.
 - **Fermeture** : story dédiée (envoi de lien à usage unique, expiration courte, même message neutre que la création).
 
-## Profils des enfants non rattachés au compte parent
+## Espace enfant non relié aux profils d'enfants du compte
 
-- **Constat (story #255)** : toute session valide ouvre les routes de l'API ; la progression et les réglages restent protégés par la clé du profil (`X-Cle-Parent`), l'album par la session seule. Aucun lien n'est enregistré entre un compte et les profils des enfants : les données ne se retrouvent pas sur un autre appareil par le seul compte. Hors connexion, l'espace parent montre les données de l'appareil sans vérifier le compte (le serveur reste fermé sans session).
-- **Risque** : l'objectif « retrouver les données sur mes appareils » n'est pas encore atteint ; un compte d'un autre parent, s'il connaissait l'UUID d'un profil, pourrait lire ou ajouter des autocollants à son album (anonyme, sans score).
-- **Fermeture** : rattacher les profils au compte (collection des profils par compte, contrôle `compteId` sur chaque route de profil, reprise des profils existants à la première connexion).
+- **Constat (stories #255 et #256)** : le parent gère maintenant jusqu'à 6 profils d'enfants rattachés à son compte (collection `profils`, contrôle du compte sur chaque route `/api/profils/{profilId}/…`, suppression en cascade). Mais l'espace enfant joue toujours sur le **profil anonyme de l'appareil** (dérivé de la clé du navigateur), qui n'est rattaché à aucun compte : aucune donnée n'est encore écrite sous un profil d'enfant du compte, et l'enfant ne choisit pas encore son profil. Hors connexion, l'espace parent montre les données de l'appareil sans vérifier le compte (le serveur reste fermé sans session).
+- **Risque** : l'objectif « retrouver les données sur mes appareils » n'est pas encore atteint ; un compte d'un autre parent qui connaîtrait l'UUID du profil anonyme d'un appareil pourrait encore lire ou ajouter des autocollants à son album (anonyme, sans score).
+- **Fermeture** : story de choix du profil par l'enfant (écran de choix par avatar, progression/réglages/album écrits sous le profil choisi, reprise du profil anonyme de l'appareil dans un profil du compte à la première connexion).
 
 ## Dettes fermées par la story #247
 

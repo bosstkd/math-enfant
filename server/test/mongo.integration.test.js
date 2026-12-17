@@ -14,6 +14,7 @@ import { versionMongoProduction } from './versionMongo.js';
 import { echecBibliotheque, lancerMongoTemporaire } from '../e2e/mongoTemporaire.js';
 import { creerApp } from '../src/app.js';
 import { COLLECTION_ALBUMS } from '../src/album.js';
+import { COLLECTION_PROFILS } from '../src/enfants.js';
 import { COLLECTION, COLLECTION_LIMITES, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo, etapeNiveau, niveauRetenu } from '../src/progression.js';
 import { CALCUL_JS, CALCUL_MONGO } from '../../partage/niveaux.js';
 import { LIMITES } from '../src/limiteur.js';
@@ -152,6 +153,52 @@ describe.skipIf(!disponible)('Compte parent sur une vraie base', { timeout: 30_0
     const nouvelleFin = new Date(plusTard.getTime() + FENETRE_TENTATIVES_MS);
     expect(await dep.noterEchec(cle, plusTard, nouvelleFin)).toBe(1);
     expect((await dep.lireTentatives(cle)).expire.getTime()).toBe(nouvelleFin.getTime());
+  });
+});
+
+// Story #256 : profils d'enfants sur la vraie base : 6 au plus, suppression en cascade de toutes leurs données.
+describe.skipIf(!disponible)('Profils d’enfants sur une vraie base', { timeout: 30_000 }, () => {
+  let base;
+  let dep;
+  beforeAll(async () => {
+    base = client.db(`${nomBase}-enfants`);
+    dep = creerDepotMongo(base);
+    await dep.initialiser();
+  });
+  afterAll(async () => {
+    await base?.dropDatabase();
+  });
+
+  it('index unique { compteId, place } ; création limitée à 6 profils par compte, même en parallèle', async () => {
+    expect((await base.collection(COLLECTION_PROFILS).indexes()).find((i) => i.key.compteId === 1 && i.key.place === 1)?.unique).toBe(true);
+    const crees = await Promise.all(Array.from({ length: 9 }, (_, i) => dep.creerProfil('compte-a', `Enfant ${i}`, 'chat')));
+    expect(crees.filter(Boolean)).toHaveLength(6);
+    while ((await dep.listerProfils('compte-a')).length < 6) await dep.creerProfil('compte-a', 'Encore', 'chien');
+    expect(await dep.creerProfil('compte-a', 'Septième', 'chat')).toBeNull();
+    expect(await base.collection(COLLECTION_PROFILS).countDocuments({ compteId: 'compte-a' })).toBe(6);
+    expect(await dep.creerProfil('compte-b', 'Autre', 'chat')).toMatchObject({ surnom: 'Autre', avatarId: 'chat' });
+  });
+
+  it('renommage limité au compte propriétaire ; suppression : progression, album et réglages effacés', async () => {
+    const { id } = await dep.creerProfil('compte-c', 'Lou', 'chat');
+    const garde = await dep.creerProfil('compte-c', 'Sam', 'chien');
+    expect(await dep.modifierProfil(id, 'compte-x', { surnom: 'Pirate' })).toBeNull();
+    expect(await dep.modifierProfil(id, 'compte-c', { surnom: 'Loulou', avatarId: 'panda' })).toEqual({ id, surnom: 'Loulou', avatarId: 'panda' });
+    for (const p of [id, garde.id]) {
+      await dep.enregistrer(p, 'addition', 2, { niveau: 1, bonnes: 5, numero: 1 });
+      await dep.enregistrer(p, 'multiplication', 1, { niveau: 1, bonnes: 3, numero: 2 });
+      await dep.enregistrerReglages(p, ['addition'], empreinteCle(randomBytes(32).toString('hex')), false);
+      await dep.ajouterAutocollant(p, 'soleil', randomUUID());
+    }
+    expect(await dep.supprimerProfil(id, 'compte-x')).toBe(false);
+    expect(await dep.supprimerProfil(id, 'compte-c')).toBe(true);
+    for (const nom of [COLLECTION, COLLECTION_ALBUMS, COLLECTION_REGLAGES]) {
+      expect(await base.collection(nom).countDocuments({ profilId: id }), nom).toBe(0);
+      expect(await base.collection(nom).countDocuments({ profilId: garde.id }), nom).toBeGreaterThan(0);
+    }
+    expect(await base.collection(COLLECTION_PROFILS).countDocuments({ _id: id })).toBe(0);
+    expect(await dep.lireProfil(id)).toBeNull();
+    expect((await dep.listerProfils('compte-c')).map((p) => p.id)).toEqual([garde.id]);
   });
 });
 

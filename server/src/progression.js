@@ -11,6 +11,7 @@
 import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album.js';
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
 import { depotComptesMemoire, depotComptesMongo } from './compte.js';
+import { COLLECTION_PROGRESSIONS, depotProfilsMemoire, depotProfilsMongo } from './enfants.js';
 import { CALCUL_MONGO, NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauxReussis, regleNiveau } from '../../partage/niveaux.js';
 import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
@@ -20,7 +21,7 @@ import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 export const OPERATIONS = IDS_OPERATIONS;
 export const NOTIONS = IDS_NOTIONS;
 export { NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE };
-export const COLLECTION = 'progressions';
+export const COLLECTION = COLLECTION_PROGRESSIONS;
 export const COLLECTION_LIMITES = 'limites'; // compteurs des limites de requêtes (limiteur.js)
 const COMPTEURS_MEMOIRE_MAX = 10_000; // dépôt mémoire : compteurs expirés purgés au-delà
 export const IDS_SERIES_GARDES = 100;
@@ -140,8 +141,11 @@ export function creerDepotMongo(db) {
   return {
     // comptes parents, sessions et tentatives de connexion (compte.js, story #255)
     ...depotComptesMongo(db),
+    // profils d'enfants du compte (enfants.js, story #256) : suppression en cascade des données ci-dessous
+    ...depotProfilsMongo(db),
     async initialiser() {
       await this.initialiserComptes();
+      await this.initialiserProfils();
       await collection.createIndex({ profilId: 1, operation: 1 }, { unique: true });
       await reglages.createIndex({ profilId: 1 }, { unique: true });
       await albums.createIndex({ profilId: 1 }, { unique: true });
@@ -277,9 +281,19 @@ export function creerDepotMemoire() {
   const reglages = new Map(); // profilId → { operationsActives, sons, misAJourLe, version, empreinteCleParent }
   const albums = new Map(); // profilId → { autocollants, idsAttributions }
   const limites = new Map(); // clé de compteur → { n, fin }
+  const effacerDonnees = (profilId) => {
+    for (const cle of donnees.keys()) if (cle.startsWith(`${profilId}/`)) donnees.delete(cle);
+    reglages.delete(profilId);
+    albums.delete(profilId);
+  };
   return {
     ...depotComptesMemoire(),
+    ...depotProfilsMemoire({ effacerDonnees }),
     async initialiser() {},
+    /** Tests : vrai si le dépôt garde encore une donnée (progression, réglages, album) du profil. */
+    contientDonnees(profilId) {
+      return [...donnees.keys()].some((c) => c.startsWith(`${profilId}/`)) || reglages.has(profilId) || albums.has(profilId);
+    },
     async compterRequete(cle, fin) {
       if (limites.size >= COMPTEURS_MEMOIRE_MAX) for (const [c, l] of limites) if (l.fin <= Date.now()) limites.delete(c);
       const actuel = limites.get(cle) ?? { n: 0, fin };

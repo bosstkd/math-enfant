@@ -496,5 +496,55 @@ for (const { nom, viewport } of ECRANS) {
       await verifierMiseEnPage(page, 'parent (compte connecté)');
       expect(await page.locator('a[href]').count()).toBe(0);
     });
+
+    // Mes enfants (story #256) : liste, formulaire (surnom + avatars), confirmation, limite de 6 (API simulée).
+    test('espace parent : mes enfants (liste, ajout, modification, suppression, limite)', async ({ page }) => {
+      const json = (status, corps) => ({ status, contentType: 'application/json', body: JSON.stringify(corps) });
+      let profils = Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, surnom: `Enfant numéro ${i + 1}`, avatarId: 'chat' }));
+      await page.route('**/api/session', (route) => route.fulfill(json(200, { email: 'parent@exemple.fr' })));
+      await page.route('**/api/profils**', (route) => {
+        const requete = route.request();
+        const id = /api\/profils\/([^/?]+)$/.exec(requete.url())?.[1];
+        if (requete.method() === 'POST') {
+          const profil = { id: `p${profils.length + 10}`, ...requete.postDataJSON() };
+          profils = [...profils, profil];
+          return route.fulfill(json(201, profil));
+        }
+        if (requete.method() === 'PATCH') {
+          profils = profils.map((p) => (p.id === id ? { ...p, ...requete.postDataJSON() } : p));
+          return route.fulfill(json(200, profils.find((p) => p.id === id)));
+        }
+        if (requete.method() === 'DELETE') {
+          profils = profils.filter((p) => p.id !== id);
+          return route.fulfill({ status: 204 });
+        }
+        if (id) return route.abort();
+        return route.fulfill(json(200, { profils, max: 6 }));
+      });
+      await page.goto('./parent');
+      await deverrouillerParent(page);
+      await expect(page.getByTestId('mes-enfants')).toHaveAttribute('data-etat', 'pret');
+      await expect(page.getByTestId('profil-enfant')).toHaveCount(5);
+      await verifierMiseEnPage(page, 'parent (mes enfants)');
+      await page.getByRole('button', { name: 'Ajouter un enfant' }).click();
+      await expect(page.getByRole('group', { name: 'Avatar' }).getByRole('button')).toHaveCount(8);
+      await verifierMiseEnPage(page, 'parent (nouveau profil)');
+      await page.getByLabel('Surnom').fill('Lou');
+      await page.getByRole('button', { name: 'Renard' }).click();
+      await page.getByRole('button', { name: 'Enregistrer' }).click();
+      await expect(page.getByTestId('profil-enfant')).toHaveCount(6);
+      await expect(page.getByRole('button', { name: 'Ajouter un enfant' })).toBeDisabled();
+      await expect(page.getByTestId('limite-profils')).toBeVisible();
+      await verifierMiseEnPage(page, 'parent (6 profils)');
+      await page.getByRole('button', { name: 'Modifier Lou' }).click();
+      await verifierMiseEnPage(page, 'parent (modifier un profil)');
+      await page.getByRole('button', { name: 'Annuler' }).click();
+      await page.getByRole('button', { name: 'Supprimer Lou' }).click();
+      await expect(page.getByRole('alertdialog')).toContainText('Supprimer Lou et toute sa progression ?');
+      await verifierMiseEnPage(page, 'parent (confirmation de suppression)');
+      await page.getByRole('button', { name: 'Oui, supprimer' }).click();
+      await expect(page.getByTestId('profil-enfant')).toHaveCount(5);
+      expect(await page.locator('a[href]').count()).toBe(0);
+    });
   });
 }

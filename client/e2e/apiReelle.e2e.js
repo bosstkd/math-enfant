@@ -146,3 +146,53 @@ test('API réelle : opération retirée par le parent, enregistrée par le serve
   await expect(page.getByRole('button', { name: /Addition/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Division/ })).toHaveCount(0);
 });
+
+// Mes enfants (story #256) : création, renommage (avatar compris) et suppression par l'écran, contre l'API réelle ;
+// la suppression efface aussi les données rattachées au profil (album écrit pour ce profil, relu vide ensuite).
+test('API réelle : profils d’enfants créés, renommés et supprimés depuis le mode parent', async ({ page }) => {
+  await creerEtConnecter(page);
+  const enfants = page.getByTestId('mes-enfants');
+  await expect(enfants).toHaveAttribute('data-etat', 'pret');
+  await expect(page.getByTestId('profil-enfant')).toHaveCount(0);
+  expect((await lireApi(page, 'api/profils')).corps).toEqual({ profils: [], max: 6 });
+
+  // Création : surnom avec espaces autour (retirés), avatar choisi.
+  await page.getByRole('button', { name: 'Ajouter un enfant' }).click();
+  await page.getByLabel('Surnom').fill('  Lou  ');
+  await page.getByRole('button', { name: 'Tortue' }).click();
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByTestId('surnom-enfant')).toHaveText('Lou');
+  await expect(page.getByTestId('profil-enfant')).toHaveAttribute('data-avatar', 'tortue');
+  const [profil] = (await lireApi(page, 'api/profils')).corps.profils;
+  expect(profil).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), surnom: 'Lou', avatarId: 'tortue' });
+
+  // Surnom de 21 caractères : refusé à l'écran (et par l'API : 400).
+  await page.getByRole('button', { name: 'Modifier Lou' }).click();
+  await page.getByLabel('Surnom').fill('a'.repeat(21));
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByTestId('message-profil')).toBeVisible();
+  const refus = await page.request.patch(`api/profils/${profil.id}`, { data: { surnom: 'a'.repeat(21) } });
+  expect(refus.status()).toBe(400);
+
+  // Renommage + nouvel avatar : visibles aussitôt, puis relus après rechargement.
+  await page.getByLabel('Surnom').fill('Loulou');
+  await page.getByRole('button', { name: 'Dauphin' }).click();
+  await page.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(page.getByTestId('surnom-enfant')).toHaveText('Loulou');
+  await expect(page.getByTestId('profil-enfant')).toHaveAttribute('data-avatar', 'dauphin');
+  expect((await lireApi(page, 'api/profils')).corps.profils).toEqual([{ id: profil.id, surnom: 'Loulou', avatarId: 'dauphin' }]);
+
+  // Données rattachées au profil (album) : effacées avec lui.
+  const ajout = await page.request.put(`api/profils/${profil.id}/album/soleil`, { data: { id: randomUUID() } });
+  expect(ajout.status()).toBe(200);
+  expect((await lireApi(page, `api/profils/${profil.id}/album`)).corps.autocollants).toEqual({ soleil: 1 });
+
+  // Suppression confirmée.
+  await page.getByRole('button', { name: 'Supprimer Loulou' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('Supprimer Loulou et toute sa progression ?');
+  await page.getByRole('button', { name: 'Oui, supprimer' }).click();
+  await expect(page.getByTestId('profil-enfant')).toHaveCount(0);
+  expect((await lireApi(page, 'api/profils')).corps.profils).toEqual([]);
+  expect((await lireApi(page, `api/profils/${profil.id}/album`)).corps.autocollants).toEqual({});
+  expect((await page.request.delete(`api/profils/${profil.id}`)).status()).toBe(404);
+});

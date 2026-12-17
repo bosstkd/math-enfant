@@ -60,7 +60,7 @@ describe('Modèle d’accès déclaré', () => {
     const doc = readFileSync(new URL('../../docs/04-api.md', import.meta.url), 'utf8');
     const section = doc.split(/^## /m).find((s) => s.startsWith('Accès'));
     expect(section, 'section « ## Accès » absente').toBeDefined();
-    const lignes = [...section.matchAll(/^\| `(GET|PUT|POST|DELETE) ([^`]+)` \| (ouvert|session|session\+cle-parent) \|/gm)];
+    const lignes = [...section.matchAll(/^\| `(GET|PUT|POST|PATCH|DELETE) ([^`]+)` \| (ouvert|session|session\+cle-parent) \|/gm)];
     const documente = Object.fromEntries(lignes.map(([, m, chemin, acces]) => [`${m} ${chemin}`, acces]));
     const attendu = Object.fromEntries(
       Object.entries(ACCES_ROUTES).map(([route, acces]) => [route.replace(/:(\w+)/g, '{$1}'), acces]),

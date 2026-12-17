@@ -6,6 +6,7 @@ import {
   COUT_BCRYPT, DUREE_SESSION_MS, ECHECS_MAX, FENETRE_TENTATIVES_MS, MESSAGE_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_SESSION,
   MESSAGE_TROP_DE_TENTATIVES, NOM_COOKIE, cleTentatives, empreinte, enteteCookie, idSession, lireCookie, nouvelleSession,
 } from './compte.js';
+import { PROFILS_MAX, avatarValide, normaliserSurnom, surnomValide } from '../../partage/enfants.js';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { attributionValide, autocollantValide } from './album.js';
 import { LIMITES, creerLimiteurPartage } from './limiteur.js';
@@ -169,6 +170,85 @@ export function creerApp({
     }
   });
 
+  // --- Profils d'enfants du compte (story #256) : surnom + avatar seulement, PROFILS_MAX par compte ---
+  // Un profil n'est visible et modifiable que par son compte : profil d'un autre compte → 403, inexistant → 404.
+  const MESSAGE_SURNOM = 'Surnom invalide : de 1 à 20 caractères';
+  const MESSAGE_AVATAR = 'Avatar inconnu';
+
+  app.get('/api/profils', async (req, res, next) => {
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      res.json({ profils: await depot.listerProfils(req.session.compteId), max: PROFILS_MAX });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  app.post('/api/profils', async (req, res, next) => {
+    const { surnom, avatarId } = req.body ?? {};
+    if (!surnomValide(surnom)) return res.status(400).json({ erreur: MESSAGE_SURNOM });
+    if (!avatarValide(avatarId)) return res.status(400).json({ erreur: MESSAGE_AVATAR });
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      const profil = await depot.creerProfil(req.session.compteId, normaliserSurnom(surnom), avatarId);
+      if (!profil) return res.status(400).json({ erreur: `Nombre maximal de profils atteint (${PROFILS_MAX})` });
+      res.status(201).json(profil);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Profil du compte de la session : renvoie le dépôt, ou null après avoir répondu (400 / 404 / 403 / 503).
+  async function profilDuCompte(req, res, profilId) {
+    const depot = depotOu(res, profilId);
+    if (!depot) return null;
+    const profil = await depot.lireProfil(profilId);
+    if (!profil) {
+      res.status(404).json({ erreur: 'Profil introuvable' });
+      return null;
+    }
+    if (profil.compteId !== req.session.compteId) {
+      res.status(403).json({ erreur: 'Ce profil appartient à un autre compte' });
+      return null;
+    }
+    return depot;
+  }
+
+  app.patch('/api/profils/:profilId', async (req, res, next) => {
+    const { surnom, avatarId } = req.body ?? {};
+    if (surnom === undefined && avatarId === undefined) {
+      return res.status(400).json({ erreur: 'Rien à modifier (surnom ou avatarId attendu)' });
+    }
+    if (surnom !== undefined && !surnomValide(surnom)) return res.status(400).json({ erreur: MESSAGE_SURNOM });
+    if (avatarId !== undefined && !avatarValide(avatarId)) return res.status(400).json({ erreur: MESSAGE_AVATAR });
+    try {
+      const depot = await profilDuCompte(req, res, req.params.profilId);
+      if (!depot) return;
+      const champs = {};
+      if (surnom !== undefined) champs.surnom = normaliserSurnom(surnom);
+      if (avatarId !== undefined) champs.avatarId = avatarId;
+      const profil = await depot.modifierProfil(req.params.profilId, req.session.compteId, champs);
+      if (!profil) return res.status(404).json({ erreur: 'Profil introuvable' });
+      res.json(profil);
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Suppression : le profil et toutes ses données (progression, niveaux, séries, album, réglages) sont effacés.
+  app.delete('/api/profils/:profilId', async (req, res, next) => {
+    try {
+      const depot = await profilDuCompte(req, res, req.params.profilId);
+      if (!depot) return;
+      await depot.supprimerProfil(req.params.profilId, req.session.compteId);
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Vérifie l'identifiant de profil et la disponibilité du dépôt.
   function depotOu(res, profilId) {
     if (!profilValide(profilId)) {
@@ -183,11 +263,22 @@ export function creerApp({
     return depot;
   }
 
+  // Données d'un profil d'enfant (story #256) : jamais lues ni écrites par un autre compte que le sien (403).
+  async function compteAccepte(req, res, depot, profilId) {
+    const profil = await depot.lireProfil(profilId);
+    if (profil && profil.compteId !== req.session.compteId) {
+      res.status(403).json({ erreur: 'Ce profil appartient à un autre compte' });
+      return false;
+    }
+    return true;
+  }
+
   // Clé du profil (en-tête X-Cle-Parent, secret aléatoire du navigateur) : exigée pour la progression et les
   // réglages. Un profil encore libre n'est réservé que par la clé dont il est dérivé (identifiant =
   // profilDepuisCle(clé), partage/profil.js) : connaître l'UUID ne suffit pas pour se l'approprier. Une fois
   // réservé, toute autre clé est refusée (403). Renvoie true si la requête peut continuer.
   async function cleAcceptee(req, res, depot, profilId) {
+    if (!(await compteAccepte(req, res, depot, profilId))) return false;
     const cle = req.get(ENTETE_CLE_PARENT);
     if (!cleParentValide(cle)) {
       res.status(401).json({ erreur: 'Clé du profil manquante ou invalide' });
@@ -272,6 +363,7 @@ export function creerApp({
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
+      if (!(await compteAccepte(req, res, depot, profilId))) return;
       res.json({ profilId, ...(await depot.lireAlbum(profilId)) });
     } catch (err) {
       next(err);
@@ -286,6 +378,7 @@ export function creerApp({
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
+      if (!(await compteAccepte(req, res, depot, profilId))) return;
       res.json({ profilId, ...(await depot.ajouterAutocollant(profilId, autocollant, id)) });
     } catch (err) {
       next(err);

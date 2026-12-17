@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BarreCompte, EcranCompte, MESSAGE_HORS_CONNEXION_COMPTE } from '../components/CompteParent.jsx';
 import ControleParental from '../components/ControleParental.jsx';
+import MesEnfants from '../components/MesEnfants.jsx';
 import InstallerApplication from '../components/InstallerApplication.jsx';
 import MiseAJourApplication from '../components/MiseAJourApplication.jsx';
 import ReglageSons from '../components/ReglageSons.jsx';
@@ -19,7 +20,8 @@ import {
 import Dessin from '../components/Dessin.jsx';
 
 // Mode parent (route /parent) : contrôle parental, puis compte parent (connexion ou création, story #255 ; session
-// gardée par un cookie httpOnly), puis progrès, choix des opérations, réglage « Sons » et
+// gardée par un cookie httpOnly), puis « Mes enfants » (profils du compte, story #256 ; compte connecté seulement),
+// puis progrès, choix des opérations, réglage « Sons » et
 // installation de l'application (seul endroit où elle est proposée, story #245) et mise à jour vers une nouvelle
 // version déjà téléchargée (story #247, seul endroit où elle est proposée).
 // Le déverrouillage n'est gardé qu'en mémoire : la question est reposée à chaque visite.
@@ -63,7 +65,10 @@ function EspaceCompte() {
   return (
     <>
       {session.etat === 'connecte' ? (
-        <BarreCompte email={session.email} onDeconnecte={() => setSession({ etat: 'deconnecte' })} />
+        <>
+          <BarreCompte email={session.email} onDeconnecte={() => setSession({ etat: 'deconnecte' })} />
+          <MesEnfants onSessionPerdue={() => setSession({ etat: 'deconnecte' })} />
+        </>
       ) : (
         <p className="compte-parent__hors-connexion" data-testid="compte-hors-connexion">
           {MESSAGE_HORS_CONNEXION_COMPTE}

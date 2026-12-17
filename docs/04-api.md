@@ -15,6 +15,7 @@ Le profil de l'enfant est anonyme. Le navigateur crée d'abord une **clé du pro
 - Profils créés avant cette règle (UUID aléatoire) : déjà réservés, ils restent accessibles avec leur clé ; jamais envoyés, ils ne sont plus réservables (`403`) et le navigateur passe alors au profil dérivé de sa clé, puis y renvoie ce qui est en attente. Si le profil dérivé lui-même était refusé (clé réservée ailleurs), le navigateur crée une nouvelle clé et le profil qui en dérive. Rien n'est jamais lu ni écrit dans le profil d'un autre.
 - Stockage du navigateur effacé : profil et clé disparaissent ensemble ; un nouveau profil protégé est créé (la progression gardée sur le serveur pour l'ancien profil n'est plus accessible, comme avant).
 - **Album** d'autocollants : session seule, sans clé du profil (aucune donnée personnelle ni score) ; l'en-tête y est ignoré.
+- **Profils d'enfants du compte** (`/api/profils`, voir « Profils d'enfants ») : session seule ; un profil d'enfant n'est lisible et modifiable que par son compte. Toute route `/api/profils/{profilId}/…` (progression, réglages, album comprises) visant le profil d'enfant d'un **autre compte** reçoit `403`.
 
 | Route | Accès |
 | --- | --- |
@@ -23,6 +24,10 @@ Le profil de l'enfant est anonyme. Le navigateur crée d'abord une **clé du pro
 | `POST /api/session` | ouvert |
 | `GET /api/session` | session |
 | `DELETE /api/session` | session |
+| `GET /api/profils` | session |
+| `POST /api/profils` | session |
+| `PATCH /api/profils/{profilId}` | session |
+| `DELETE /api/profils/{profilId}` | session |
 | `GET /api/profils/{profilId}/progression` | session+cle-parent |
 | `PUT /api/profils/{profilId}/progression/{operation}` | session+cle-parent |
 | `GET /api/profils/{profilId}/reglages` | session+cle-parent |
@@ -60,6 +65,31 @@ Session en cours : `200` `{ "email": "parent@exemple.fr" }` ; sans session valid
 ### DELETE /api/session
 
 Déconnexion : la session est supprimée côté serveur et le cookie effacé (`Max-Age=0`) ; réponse `204`. L'ancien cookie, réutilisé ensuite, reçoit `401` sur toutes les routes.
+
+## Profils d'enfants
+
+Profils des enfants du compte connecté (gérés depuis « Mes enfants » du mode parent). Un profil = un **surnom** et un **avatar**, rien d'autre (ni nom réel, ni âge, ni photo ; tout autre champ envoyé est ignoré). Règles communes à l'interface et à l'API (`partage/enfants.js`) :
+
+- `surnom` : de **1 à 20 caractères** (comptés un à un, accents compris), espaces de début et de fin retirés avant le contrôle et l'enregistrement, sans caractère de contrôle ; sinon `400` `{ "erreur": "Surnom invalide : de 1 à 20 caractères" }`.
+- `avatarId` : un des avatars embarqués dans l'application (dessins SVG, aucun service externe) : `chat`, `chien`, `lapin`, `panda`, `renard`, `tortue`, `dauphin`, `licorne` ; sinon `400` `{ "erreur": "Avatar inconnu" }`.
+- **6 profils au plus par compte** : le 7e reçoit `400` (limite garantie par la base même pour des créations simultanées).
+- Sans session : `401` sur chaque route. Profil d'un autre compte : `403` `{ "erreur": "Ce profil appartient à un autre compte" }`. Profil inexistant : `404`. Identifiant illisible (pas un UUID v4) : `400`.
+
+### GET /api/profils
+
+`200` `{ "profils": [{ "id": "…", "surnom": "Lou", "avatarId": "chat" }], "max": 6 }` : profils du compte, du plus ancien au plus récent.
+
+### POST /api/profils
+
+Corps `{ "surnom": "Lou", "avatarId": "chat" }` → `201` `{ "id": "<UUID v4>", "surnom": "Lou", "avatarId": "chat" }`.
+
+### PATCH /api/profils/{profilId}
+
+Corps `{ "surnom"?: "…", "avatarId"?: "…" }` (au moins l'un des deux, sinon `400`) → `200` profil modifié.
+
+### DELETE /api/profils/{profilId}
+
+`204` : le profil **et toutes ses données** sont effacés de la base : progression (niveaux, séries, totaux, donc états des notions) dans `progressions`, album dans `albums`, réglages (opérations choisies, sons) dans `reglages`, puis le profil lui-même. Seuls les compteurs techniques de limites de requêtes (`limites`, sans donnée de jeu) s'effacent d'eux-mêmes à la fin de leur fenêtre.
 
 ## Limites de requêtes
 
