@@ -20,6 +20,8 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Docker réel non exécuté pour l'application installable | Stories #244 à #247 | Avant de clore #244 et #246 |
 | Ouverte | Recettes sur appareils réels en attente | Stories #253 et #247 | Avant toute publication |
 | Ouverte | Hors connexion non constaté sur vrais appareils | Stories #246 et #253 | Avant de clore #246 |
+| Ouverte | Compte parent : pas de réinitialisation du mot de passe par e-mail | Story #255 | Avant toute mise en production |
+| Ouverte | Espace enfant non relié aux profils d'enfants du compte | Stories #255 et #256 | Avant de promettre les données « sur tous les appareils » |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -156,6 +158,18 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Risque** : Safari iOS peut vider le cache d'un site peu ouvert ou traiter autrement l'application installée ; un vrai mode avion peut se comporter autrement que la coupure simulée.
 - **Reportée (story #260)** : `docs/preuves/installation-recette.md` reçoit un tableau « Contrôles hors connexion » (mode avion avec et sans installation, page ouverte directement, message rassurant de Pilou dans « Mes progrès » et « Mon album », série envoyée au retour du réseau, application fermée puis rouverte, réouverture après plusieurs jours), consigné appareil par appareil comme le reste de la fiche ; l'outil de consignation accepte désormais une saisie par appareil (`modele … --colonne "<appareil>"` : un testeur consigne son téléphone ou sa tablette sans toucher aux autres colonnes ni à la décision de l'équipe) et `node scripts/consigner-recette.mjs bilan` affiche, pour toutes les fiches `docs/preuves/*-recette.md`, le statut et les cases restantes par appareil ; `verifier` sans argument contrôle toutes les fiches. Testé par `server/test/recettes.test.js`. Aucun téléphone ni tablette dans l'environnement de développement : le tableau reste EN ATTENTE, aucun résultat inventé.
 - **Fermeture** : remplir le tableau « Contrôles hors connexion » de `docs/preuves/installation-recette.md` sur Safari iOS et Chrome Android (statut CONFORME avec le reste de la fiche).
+
+## Compte parent : pas de réinitialisation du mot de passe par e-mail
+
+- **Constat (story #255)** : aucun envoi de courrier ni service tiers ; un parent qui oublie son mot de passe ne peut que créer un nouveau compte avec une autre adresse (documenté dans le README et le guide utilisateur).
+- **Risque** : parent bloqué hors de son compte ; ses envois restent en attente sur l'appareil tant qu'aucune session n'est ouverte.
+- **Fermeture** : story dédiée (envoi de lien à usage unique, expiration courte, même message neutre que la création).
+
+## Espace enfant non relié aux profils d'enfants du compte
+
+- **Constat (stories #255 et #256)** : le parent gère maintenant jusqu'à 6 profils d'enfants rattachés à son compte (collection `profils`, contrôle du compte sur chaque route `/api/profils/{profilId}/…`, suppression en cascade). Mais l'espace enfant joue toujours sur le **profil anonyme de l'appareil** (dérivé de la clé du navigateur), qui n'est rattaché à aucun compte : aucune donnée n'est encore écrite sous un profil d'enfant du compte, et l'enfant ne choisit pas encore son profil. Hors connexion, l'espace parent montre les données de l'appareil sans vérifier le compte (le serveur reste fermé sans session).
+- **Risque** : l'objectif « retrouver les données sur mes appareils » n'est pas encore atteint ; un compte d'un autre parent qui connaîtrait l'UUID du profil anonyme d'un appareil pourrait encore lire ou ajouter des autocollants à son album (anonyme, sans score).
+- **Fermeture** : story de choix du profil par l'enfant (écran de choix par avatar, progression/réglages/album écrits sous le profil choisi, reprise du profil anonyme de l'appareil dans un profil du compte à la première connexion).
 
 ## Dettes fermées par la story #247
 

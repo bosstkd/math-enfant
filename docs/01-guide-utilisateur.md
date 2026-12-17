@@ -322,9 +322,49 @@ L'espace parent permet de suivre les progrès de l'enfant et de choisir les opé
 
 Cette question (lire des nombres écrits en lettres et additionner deux nombres à deux chiffres) est hors de portée d'un jeune enfant. Elle est reposée à chaque fois que l'on revient dans l'espace parent.
 
+### Créer son compte parent et se connecter
+
+Après la question de contrôle, l'espace parent demande le **compte parent** (e-mail et mot de passe), qui protège les données de l'enfant sur le serveur.
+
+**Créer le compte (une seule fois)** :
+
+1. Touchez **« Créer un compte »**.
+2. Écrivez votre adresse e-mail et choisissez un mot de passe d'**au moins 8 caractères**, puis touchez **« Créer le compte »**.
+3. Le message « Si cette adresse n’avait pas encore de compte, il vient d’être créé… » s'affiche (il est le même si l'adresse avait déjà un compte : il ne dit jamais si une adresse est inscrite). Le formulaire de connexion est déjà rempli : touchez **« Se connecter »**.
+
+**Se connecter** (sur chaque appareil) : écrivez l'e-mail et le mot de passe, puis touchez **« Se connecter »**. La connexion reste ouverte **30 jours** sur cet appareil. En cas d'erreur, le message est toujours « E-mail ou mot de passe incorrect » (il ne précise pas lequel des deux) ; après **5 essais manqués en 15 minutes**, la connexion est refusée un moment (« Trop de tentatives ») : patientez un quart d'heure.
+
+**Se déconnecter** : en haut de l'espace parent, sous votre adresse, touchez **« Se déconnecter »**. La connexion est fermée sur le serveur ; il faudra se reconnecter pour revenir.
+
+Bon à savoir :
+
+- Sans compte connecté sur l'appareil, l'enfant joue normalement : ses progrès et autocollants sont gardés sur l'appareil et envoyés au serveur dès que vous vous connectez.
+- Si le serveur est injoignable (pas de réseau), l'espace parent affiche les progrès enregistrés sur cet appareil, avec la mention « Serveur injoignable : compte non vérifié ».
+- **Mot de passe oublié** : il n'existe pas encore de réinitialisation par e-mail. Créez un nouveau compte avec une autre adresse.
+- Aucun service extérieur n'est utilisé et l'écran de connexion ne contient aucun lien.
+
+### Gérer les profils de vos enfants (« Mes enfants »)
+
+Une fois le compte connecté, la partie **« Mes enfants »** apparaît sous votre adresse. Chaque enfant peut avoir son profil : un **surnom** et un **avatar** (un animal dessiné). Rien d'autre n'est demandé : ni nom réel, ni âge, ni photo.
+
+**Ajouter un enfant** :
+
+1. Touchez **« Ajouter un enfant »**.
+2. Écrivez un surnom de **1 à 20 caractères** dans la case « Surnom » (les espaces au début et à la fin sont retirés).
+3. Touchez l'animal de votre choix (chat, chien, lapin, panda, renard, tortue, dauphin, licorne) : il s'entoure d'un cadre.
+4. Touchez **« Enregistrer »**. Le profil apparaît aussitôt dans la liste. « Annuler » referme le formulaire sans rien créer.
+
+Un surnom vide ou trop long est refusé avec le message « Le surnom doit compter de 1 à 20 caractères. ». Vous pouvez créer **6 profils au plus** : au 6e, le bouton « Ajouter un enfant » devient gris et un message l'explique ; supprimez un profil pour libérer une place.
+
+**Renommer un profil ou changer son avatar** : touchez **« Modifier »** à côté du surnom, changez le surnom ou l'animal, puis touchez **« Enregistrer »** : la liste se met à jour aussitôt.
+
+**Supprimer un profil** : touchez **« Supprimer »** à côté du surnom. La question « Supprimer [surnom] et toute sa progression ? » s'affiche. Touchez **« Oui, supprimer »** pour confirmer, ou « Annuler ». La suppression est **définitive** : le profil et toutes ses données (niveaux, séries, notions, album, opérations choisies, réglage du son) sont effacés du serveur.
+
+Bon à savoir : les profils sont gardés sur le serveur avec votre compte (ils nécessitent une connexion) ; ils ne sont visibles que par votre compte. Pour l'instant, l'enfant joue encore sur le profil de l'appareil : le choix d'un profil depuis l'espace enfant viendra plus tard.
+
 ### Consulter les progrès
 
-Une fois la question résolue, une carte par opération, puis une carte « Dizaines et unités », indiquent :
+Une fois la question résolue et le compte connecté, une carte par opération, puis une carte « Dizaines et unités », indiquent :
 
 - le **niveau atteint** : « Niveau 2 sur 3 » ;
 - le **taux de bonnes réponses** : la part des calculs réussis du premier coup, sur toutes les séries jouées dans cette opération, par exemple « Bonnes réponses : 72 % (18 sur 25) ». Une opération jamais jouée indique « Pas encore pratiquée ».

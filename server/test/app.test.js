@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { creerApp } from '../src/app.js';
+import { creerDepotMemoire } from '../src/progression.js';
+import { COUT_TESTS, ouvrirSession } from './session.js';
 
 let serveur;
 
 async function demarrer(options) {
-  serveur = creerApp(options).listen(0);
+  serveur = creerApp({ coutHachage: COUT_TESTS, ...options }).listen(0);
   await new Promise((r) => serveur.once('listening', r));
   return `http://127.0.0.1:${serveur.address().port}`;
 }
@@ -31,8 +33,11 @@ describe('API', () => {
     });
   });
 
-  it('renvoie 404 pour une route API inconnue', async () => {
-    const url = await demarrer();
-    expect((await fetch(`${url}/api/inconnue`)).status).toBe(404);
+  it('route API inconnue : 401 sans session, 404 avec', async () => {
+    const depot = creerDepotMemoire();
+    const url = await demarrer({ obtenirDepot: () => depot });
+    expect((await fetch(`${url}/api/inconnue`)).status).toBe(401);
+    const cookie = await ouvrirSession(url);
+    expect((await fetch(`${url}/api/inconnue`, { headers: { cookie } })).status).toBe(404);
   });
 });

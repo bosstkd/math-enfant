@@ -1,9 +1,11 @@
-// Modèle d'accès de l'API : album ouvert ; progression et réglages protégés par la clé du profil (X-Cle-Parent).
+// Modèle d'accès de l'API : session du compte parent exigée partout sauf santé, création de compte et connexion
+// (story #255) ; progression et réglages protégés en plus par la clé du profil (X-Cle-Parent).
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ACCES_ROUTES, CLE_PARENT, OUVERT, routesDeclarees } from '../src/acces.js';
+import { ACCES_ROUTES, OUVERT, SESSION, SESSION_CLE_PARENT, routesDeclarees } from '../src/acces.js';
 import { creerApp } from '../src/app.js';
+import { demarrerApi, fetchAvecCookie } from './session.js';
 import { creerDepotMemoire } from '../src/progression.js';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { ENTETE_CLE_PARENT, empreinteCle } from '../src/reglages.js';
@@ -14,10 +16,12 @@ const CLE_NAVIGATEUR = cle();
 const PROFIL = profilDepuisCle(CLE_NAVIGATEUR);
 
 let serveur;
+// fetch du module : envoie le cookie de session ouverte par demarrer().
+let fetch = globalThis.fetch;
+let base;
 async function demarrer(depot, profil = PROFIL) {
-  serveur = creerApp({ obtenirDepot: () => depot }).listen(0);
-  await new Promise((r) => serveur.once('listening', r));
-  return `http://127.0.0.1:${serveur.address().port}/api/profils/${profil}`;
+  ({ serveur, base, fetch } = await demarrerApi(creerApp, { obtenirDepot: () => depot }));
+  return `${base}/api/profils/${profil}`;
 }
 afterEach(() => serveur?.close());
 
@@ -29,18 +33,34 @@ describe('Modèle d’accès déclaré', () => {
     expect(routesDeclarees(creerApp()).sort()).toEqual(Object.keys(ACCES_ROUTES).sort());
   });
 
-  it('progression et réglages (lecture comprise) exigent la clé du profil ; album et santé sont ouverts', () => {
+  it('seules santé, création de compte et connexion sont ouvertes ; progression et réglages exigent aussi la clé', () => {
     for (const [route, acces] of Object.entries(ACCES_ROUTES)) {
-      if (/\/(progression|reglages)/.test(route)) expect(acces, route).toBe(CLE_PARENT);
-      else expect(acces, route).toBe(OUVERT);
+      if (['GET /api/sante', 'POST /api/compte', 'POST /api/session'].includes(route)) expect(acces, route).toBe(OUVERT);
+      else if (/\/(progression|reglages)/.test(route)) expect(acces, route).toBe(SESSION_CLE_PARENT);
+      else expect(acces, route).toBe(SESSION);
     }
+  });
+
+  it('chaque route non ouverte renvoie 401 sans session (ni cookie, ni cookie falsifié), même avec la clé du profil', async () => {
+    const url = await demarrer(creerDepotMemoire());
+    const faux = fetchAvecCookie('lmej_session=abc.def');
+    for (const [route, acces] of Object.entries(ACCES_ROUTES)) {
+      if (acces === OUVERT) continue;
+      const [methode, chemin] = route.split(' ');
+      const adresse = base + chemin.replace(':profilId', PROFIL).replace(':operation', 'addition').replace(':autocollant', 'soleil');
+      const init = { method: methode, headers: { 'Content-Type': 'application/json', [ENTETE_CLE_PARENT]: CLE_NAVIGATEUR } };
+      if (methode === 'PUT') init.body = JSON.stringify({ niveau: 1, operationsActives: ['addition'], id: randomUUID() });
+      expect((await globalThis.fetch(adresse, init)).status, route).toBe(401);
+      expect((await faux(adresse, init)).status, route).toBe(401);
+    }
+    expect(url).toContain(PROFIL);
   });
 
   it('docs/04-api.md documente le même modèle d’accès (table « Accès »)', () => {
     const doc = readFileSync(new URL('../../docs/04-api.md', import.meta.url), 'utf8');
     const section = doc.split(/^## /m).find((s) => s.startsWith('Accès'));
     expect(section, 'section « ## Accès » absente').toBeDefined();
-    const lignes = [...section.matchAll(/^\| `(GET|PUT) ([^`]+)` \| (ouvert|cle-parent) \|/gm)];
+    const lignes = [...section.matchAll(/^\| `(GET|PUT|POST|PATCH|DELETE) ([^`]+)` \| (ouvert|session|session\+cle-parent) \|/gm)];
     const documente = Object.fromEntries(lignes.map(([, m, chemin, acces]) => [`${m} ${chemin}`, acces]));
     const attendu = Object.fromEntries(
       Object.entries(ACCES_ROUTES).map(([route, acces]) => [route.replace(/:(\w+)/g, '{$1}'), acces]),
@@ -49,8 +69,8 @@ describe('Modèle d’accès déclaré', () => {
   });
 });
 
-describe('API album ouverte (comme la progression)', () => {
-  it('lecture et ajout sans aucune authentification, même pour un profil protégé par une clé parent', async () => {
+describe('API album : session seule, sans clé du profil', () => {
+  it('lecture et ajout sans clé du profil, même pour un profil protégé par une clé parent', async () => {
     const url = await demarrer(creerDepotMemoire());
     const clePossedee = CLE_NAVIGATEUR;
     expect((await put(`${url}/reglages`, { operationsActives: ['addition'] }, { [ENTETE_CLE_PARENT]: clePossedee })).status).toBe(200);

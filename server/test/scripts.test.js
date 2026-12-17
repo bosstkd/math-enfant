@@ -79,6 +79,27 @@ exit \${CODE_MONGOD:-0}`;
     expect(r.stdout).not.toContain(secret);
   });
 
+  it('secret de session (SESSION_SECRET de l’API) généré à côté du mot de passe, conservé, jamais affiché', () => {
+    const { r, fichier } = demarrer();
+    expect(r.status, r.stderr + r.stdout).toBe(0);
+    const session = join(dirname(fichier), 'session-secret');
+    const secret = readFileSync(session, 'utf8');
+    expect(secret).toMatch(/^[0-9a-f]{64}$/);
+    expect(r.stdout).not.toContain(secret);
+    expect(r.stdout).toContain('Secret de session généré');
+    // redémarrage (même volume) : conservé
+    const secrets = dirname(fichier);
+    const sim = simuler({ 'docker-entrypoint.sh': entrypoint, mongo });
+    const encore = executer('mongo/demarrer-mongo.sh', ['mongod'], {
+      bin: sim.bin,
+      cwd: dossierTemporaire(),
+      env: { DOSSIER_DONNEES_MONGO: dossierTemporaire(), MONGO_INITDB_ROOT_PASSWORD_FILE: fichier },
+    });
+    expect(encore.status).toBe(0);
+    expect(readFileSync(join(secrets, 'session-secret'), 'utf8')).toBe(secret);
+    expect(encore.stdout).not.toContain('Secret de session généré');
+  });
+
   it('redémarrage : le mot de passe généré est conservé', () => {
     const { r, vu } = demarrer({ secret: 'deja-genere' });
     expect(r.status).toBe(0);
@@ -208,6 +229,7 @@ describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Dock
   *"exec -T web wget"*assets*) exit 0 ;;
   *"exec -T web wget"*) echo '${html}' ;;
   *"exec -T"*" api node"*profilDepuisCle*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
+  *"exec -T"*" api node"*api/compte*) echo "\${COOKIE_SIMULE-lmej_session=id.signature}" ;;
   *"exec -T"*" api node"*) exit \${NODE_CODE:-0} ;;
   *) exit 0 ;;
 esac`;
@@ -255,8 +277,10 @@ esac`;
     expect(sans).toContain('exec -T web wget -q -S -O /dev/null http://127.0.0.1:8080/sw.js');
     const derivation = sans.find((a) => a.includes('profilDepuisCle'));
     expect(derivation).toMatch(/^exec -T -e CLE=[0-9a-f]{64} api node .*\/app\/partage\/profil\.js/);
-    const node = sans.find((a) => /^exec -T (-e \S+ )*api node/.test(a) && !a.includes('profilDepuisCle'));
-    expect(node).toMatch(/-e PROFIL=0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 -e CLE=[0-9a-f]{64} api node/);
+    const session = sans.find((a) => /^exec -T api node .*api\/compte/.test(a));
+    expect(session).toContain('http://web:8080/api/session');
+    const node = sans.find((a) => /^exec -T (-e \S+ )*api node/.test(a) && !a.includes('profilDepuisCle') && !a.includes('api/compte'));
+    expect(node).toMatch(/-e PROFIL=0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 -e CLE=[0-9a-f]{64} -e COOKIE api node/);
     expect(node).toMatch(/method: "PUT"/);
     expect(node).toContain('http://web:8080/api/profils/');
     expect(sans.at(-1)).toBe('down -v --remove-orphans');
@@ -461,10 +485,19 @@ esac`;
     const script = lire('scripts/verifier-compose-devpilot.sh');
     // Clé du profil aléatoire (32 octets en hexadécimal), générée une fois et relue aux étapes suivantes.
     expect(script).toContain("CLE=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \\n')");
-    expect(script).toContain('const cle = { "X-Cle-Parent": process.env.CLE };');
+    expect(script).toContain('const cle = { "X-Cle-Parent": process.env.CLE, cookie: process.env.COOKIE };');
+    // story #255 : session du compte parent exigée (401 sans elle), ouverte une fois et gardée par MongoDB
+    expect(script).toContain('if (sansSession.status !== 401)');
+    expect(script).toContain('[[ "$COOKIE" == lmej_session=* ]] || echec "cookie de session absent ($COOKIE)"');
     expect(script).toMatch(/headers: \{ "Content-Type": "application\/json", \.\.\.cle \}/);
     expect(script).toContain('fetch(url, { headers: cle })');
   });
+
+  it('échoue si le compte parent ou la session ne peuvent être ouverts', () => {
+    const { r } = lancer({ COOKIE_SIMULE: '' });
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/cookie de session absent/);
+  }, DELAI_SCRIPTS_MS);
 
   it('échoue si la base est indisponible ou si la progression n’est pas relue', () => {
     expect(lancer({ SANTE: '{"statut":"ok","base":"indisponible"}' }).r.stderr).toMatch(/base indisponible/);
@@ -513,6 +546,7 @@ describe('scripts/forcer-panne-mongo-devpilot.sh (panne de mongo forcée, D543)'
   *" logs api"*) printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
   *"exec -T mongo mongo --quiet --eval db.getSiblingDB"*) exit 1 ;;
   *profilDepuisCle*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
+  *api/compte*) echo lmej_session=id.signature ;;
   *) exit 0 ;;
 esac`;
   const lancer = (args, env = {}, commandes = {}) => {

@@ -702,6 +702,283 @@ body {
   color: var(--couleur-attention);
 }
 
+/* Compte parent (story #255) : connexion / création, puis barre du compte connecté. */
+.compte-parent {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--espace-m);
+}
+
+.compte-parent__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espace-s);
+}
+
+.bouton-compte-mode {
+  flex: 1 1 140px;
+  min-width: var(--touche);
+  min-height: var(--touche);
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-accent);
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-surface);
+  color: var(--couleur-accent-fonce);
+  font: inherit;
+  font-size: var(--texte-normal);
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-compte-mode[aria-pressed='true'] {
+  background: var(--couleur-accent);
+  color: var(--couleur-sur-couleur);
+}
+
+.compte-parent__formulaire {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-s);
+}
+
+.compte-parent__libelle {
+  font-weight: bold;
+  color: var(--couleur-texte);
+}
+
+.compte-parent__champ {
+  width: 100%;
+  min-height: var(--touche);
+  box-sizing: border-box;
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-bordure);
+  border-radius: var(--arrondi-l);
+  font: inherit;
+  font-size: var(--texte-moyen);
+}
+
+.compte-parent__aide {
+  margin: 0;
+  color: var(--couleur-texte-doux);
+}
+
+.compte-parent__message {
+  margin: 0;
+  color: var(--couleur-texte);
+}
+
+.compte-parent__message[data-nature='attention'] {
+  color: var(--couleur-attention);
+}
+
+.compte-parent__verification {
+  margin: 0;
+  color: var(--couleur-texte-doux);
+}
+
+.compte-parent__hors-connexion {
+  margin: 0 0 var(--espace-m);
+  padding: var(--espace-s) var(--espace-m);
+  border-radius: var(--arrondi-l);
+  background: var(--couleur-attention-pale);
+  color: var(--couleur-attention);
+}
+
+.barre-compte {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-s);
+  margin-bottom: var(--espace-m);
+}
+
+.barre-compte__email {
+  margin: 0;
+  color: var(--couleur-texte);
+  overflow-wrap: anywhere;
+}
+
+.bouton-deconnexion {
+  min-width: var(--touche);
+  min-height: var(--touche);
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-accent);
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-surface);
+  color: var(--couleur-accent-fonce);
+  font: inherit;
+  font-size: var(--texte-normal);
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* « Mes enfants » (story #256, espace parent) : profils du compte, gros boutons de la charte. */
+.mes-enfants {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--espace-m);
+  margin: 0 auto var(--espace-l);
+}
+
+.mes-enfants__titre {
+  margin: 0;
+  font-size: var(--texte-grand);
+  color: var(--couleur-texte);
+}
+
+.mes-enfants__liste {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-s);
+}
+
+.profil-enfant {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-s);
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-bordure);
+  border-radius: var(--arrondi-l);
+  background: var(--couleur-surface);
+}
+
+.profil-enfant__identite {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-s);
+  min-width: 0;
+}
+
+.profil-enfant__surnom {
+  font-size: var(--texte-moyen);
+  font-weight: bold;
+  color: var(--couleur-texte);
+  overflow-wrap: anywhere;
+}
+
+.profil-enfant__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espace-s);
+}
+
+.profil-enfant__confirmation {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-s);
+}
+
+.profil-enfant__question {
+  margin: 0;
+  font-weight: bold;
+  color: var(--couleur-texte);
+}
+
+.avatar-enfant {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touche);
+  height: var(--touche);
+  flex: none;
+  border-radius: 50%;
+  font-size: var(--texte-grand);
+}
+
+.bouton-profil {
+  min-width: var(--touche);
+  min-height: var(--touche);
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-accent);
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-surface);
+  color: var(--couleur-accent-fonce);
+  font: inherit;
+  font-size: var(--texte-normal);
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-profil--danger {
+  border-color: var(--couleur-vif);
+  background: var(--couleur-vif);
+  color: var(--couleur-sur-couleur);
+}
+
+.bouton-ajouter-enfant {
+  min-width: var(--touche);
+  min-height: var(--touche-haute);
+  width: 100%;
+  padding: var(--espace-s) var(--espace-m);
+  border: 3px solid var(--couleur-accent);
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-accent);
+  color: var(--couleur-sur-couleur);
+  font: inherit;
+  font-size: var(--texte-moyen);
+  font-weight: bold;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-ajouter-enfant:disabled {
+  border-color: var(--couleur-bordure);
+  background: var(--couleur-beige);
+  color: var(--couleur-texte);
+  cursor: not-allowed;
+}
+
+.profil-formulaire {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-s);
+}
+
+.profil-formulaire__avatars {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--espace-s);
+}
+
+.profil-formulaire__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-s);
+}
+
+.bouton-avatar {
+  min-width: var(--touche-haute);
+  min-height: var(--touche-haute);
+  padding: var(--espace-xs);
+  border: 4px solid transparent;
+  border-radius: 50%;
+  background: var(--couleur-surface);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-avatar[aria-pressed='true'] {
+  border-color: var(--couleur-accent);
+}
+
 .consultation-parent {
   width: 100%;
 }

@@ -226,9 +226,10 @@ function corpsSerie(envoi) {
 
 // Envoie les envois en attente, dans l'ordre. Chaque série porte un numéro croissant : le serveur ignore un
 // renvoi déjà reçu (réponse perdue), elle n'est donc jamais comptée deux fois. Arrêt au premier échec transitoire
-// (réseau, 5xx, 408 délai dépassé, 429 trop de requêtes) : l'envoi reste en file ; 403 (profil d'un autre) :
+// (réseau, 5xx, 408 délai dépassé, 429 trop de requêtes, 401 compte parent pas encore connecté sur cet appareil)
+// : l'envoi reste en file (renvoyé dès que le parent s'est connecté, story #255) ; 403 (profil d'un autre) :
 // nouveau profil puis nouvel essai ; un autre refus 4xx (donnée invalide) retire l'envoi.
-export const echecTransitoire = (statut) => statut >= 500 || statut === 408 || statut === 429;
+export const echecTransitoire = (statut) => statut >= 500 || statut === 401 || statut === 408 || statut === 429;
 let envoiEnCours = null;
 async function viderEnvois() {
   let refus = 0;

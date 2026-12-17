@@ -14,12 +14,15 @@ import { versionMongoProduction } from './versionMongo.js';
 import { echecBibliotheque, lancerMongoTemporaire } from '../e2e/mongoTemporaire.js';
 import { creerApp } from '../src/app.js';
 import { COLLECTION_ALBUMS } from '../src/album.js';
+import { COLLECTION_PROFILS } from '../src/enfants.js';
 import { COLLECTION, COLLECTION_LIMITES, IDS_SERIES_GARDES, creerDepotMemoire, creerDepotMongo, etapeNiveau, niveauRetenu } from '../src/progression.js';
 import { CALCUL_JS, CALCUL_MONGO } from '../../partage/niveaux.js';
 import { LIMITES } from '../src/limiteur.js';
 import { controleVersionServeur } from '../src/versionServeur.js';
 import { OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES, verifierOperateurs } from './operateursMongo.js';
 import { COLLECTION_REGLAGES, empreinteCle } from '../src/reglages.js';
+import { COLLECTION_COMPTES, COLLECTION_SESSIONS, COLLECTION_TENTATIVES, FENETRE_TENTATIVES_MS, NOM_COOKIE } from '../src/compte.js';
+import { COUT_TESTS, motDePasseTest, ouvrirSession } from './session.js';
 
 const ATTENTE_DEMARRAGE = 600_000; // premier téléchargement du binaire
 
@@ -58,6 +61,146 @@ if (disponible && versionTestee !== versionMongoProduction()) {
 const nomBase = `maths-en-jouant-test-${randomUUID().slice(0, 8)}`;
 let db;
 let depot;
+
+// Story #255 : compte parent sur la vraie base (MongoDB 4.4.29) : hachage seul, e-mail en minuscules, sessions et
+// tentatives expirées par index TTL, compteur d'échecs atomique et conservé au redémarrage de l'API.
+describe.skipIf(!disponible)('Compte parent sur une vraie base', { timeout: 30_000 }, () => {
+  let base;
+  let dep;
+  beforeAll(async () => {
+    base = client.db(`${nomBase}-comptes`);
+    dep = creerDepotMongo(base);
+    await dep.initialiser();
+  });
+  afterAll(async () => {
+    await base?.dropDatabase();
+  });
+
+  async function lancer(options = {}) {
+    const serveur = creerApp({ obtenirDepot: () => dep, coutHachage: COUT_TESTS, ...options }).listen(0);
+    await new Promise((r) => serveur.once('listening', r));
+    return { serveur, url: `http://127.0.0.1:${serveur.address().port}` };
+  }
+  const poster = (url, chemin, corps, entetes = {}) =>
+    fetch(`${url}${chemin}`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(corps) });
+
+  it('index unique sur l’e-mail ; index TTL (expireAfterSeconds 0) sur sessions et tentatives', async () => {
+    const comptes = await base.collection(COLLECTION_COMPTES).indexes();
+    expect(comptes.find((i) => i.key.email === 1)?.unique).toBe(true);
+    for (const nom of [COLLECTION_SESSIONS, COLLECTION_TENTATIVES]) {
+      const ttl = (await base.collection(nom).indexes()).find((i) => i.key.expire === 1);
+      expect(ttl?.expireAfterSeconds, nom).toBe(0);
+    }
+  });
+
+  it('création, connexion, session enregistrée 30 jours, déconnexion : rien en clair dans la base', async () => {
+    const { serveur, url } = await lancer();
+    try {
+      const motDePasse = motDePasseTest();
+      expect((await poster(url, '/api/compte', { email: '  Parent.Mongo@Exemple.FR ', motDePasse })).status).toBe(200);
+      const compte = await base.collection(COLLECTION_COMPTES).findOne({ email: 'parent.mongo@exemple.fr' });
+      expect(compte.hash).toMatch(new RegExp(`^\\$2[aby]\\$0${COUT_TESTS}\\$`));
+      expect(JSON.stringify(await base.collection(COLLECTION_COMPTES).find().toArray())).not.toContain(motDePasse);
+      const connexion = await poster(url, '/api/session', { email: 'parent.mongo@exemple.fr', motDePasse });
+      expect(connexion.status).toBe(200);
+      const cookie = connexion.headers.get('set-cookie').split(';')[0];
+      const [session] = await base.collection(COLLECTION_SESSIONS).find({ email: 'parent.mongo@exemple.fr' }).toArray();
+      expect(session.compteId).toBe(String(compte._id));
+      expect(session.expire.getTime() - Date.now()).toBeGreaterThan(29.9 * 24 * 3600 * 1000);
+      expect(cookie.startsWith(`${NOM_COOKIE}=`)).toBe(true);
+      expect(session._id).not.toBe(cookie.slice(NOM_COOKIE.length + 1).split('.')[0]); // seule l'empreinte est stockée
+      expect((await fetch(`${url}/api/session`, { headers: { cookie } })).status).toBe(200);
+      expect((await fetch(`${url}/api/session`, { method: 'DELETE', headers: { cookie } })).status).toBe(204);
+      expect(await base.collection(COLLECTION_SESSIONS).countDocuments({ _id: session._id })).toBe(0);
+      expect((await fetch(`${url}/api/session`, { headers: { cookie } })).status).toBe(401);
+    } finally {
+      serveur.close();
+    }
+  });
+
+  it('5 échecs → 429, compteur gardé par MongoDB après redémarrage de l’API, repart après 15 minutes', async () => {
+    let t = Date.now();
+    const horloge = () => t;
+    const email = `bloque-${randomUUID()}@exemple.fr`;
+    const motDePasse = motDePasseTest();
+    let { serveur, url } = await lancer({ horloge });
+    await poster(url, '/api/compte', { email, motDePasse });
+    try {
+      for (let i = 0; i < 3; i++) expect((await poster(url, '/api/session', { email, motDePasse: 'mauvais-mdp' })).status).toBe(401);
+      serveur.close();
+      ({ serveur, url } = await lancer({ horloge })); // redémarrage : nouvelle application, même base
+      for (let i = 0; i < 2; i++) expect((await poster(url, '/api/session', { email, motDePasse: 'mauvais-mdp' })).status).toBe(401);
+      expect((await poster(url, '/api/session', { email, motDePasse })).status).toBe(429);
+      const [doc] = await base.collection(COLLECTION_TENTATIVES).find({ echecs: 5 }).toArray();
+      expect(JSON.stringify(doc)).not.toContain(email); // clé = empreinte de l'e-mail et de l'adresse
+      t += FENETRE_TENTATIVES_MS + 1; // fenêtre échue (le nettoyage TTL de MongoDB peut ne pas être encore passé)
+      expect((await poster(url, '/api/session', { email, motDePasse: 'mauvais-mdp' })).status).toBe(401);
+      expect((await poster(url, '/api/session', { email, motDePasse })).status).toBe(200);
+    } finally {
+      serveur.close();
+    }
+  });
+
+  it('échecs simultanés comptés exactement (une seule requête atomique)', async () => {
+    const cle = `simultanes-${randomUUID()}`;
+    const maintenant = new Date();
+    const fin = new Date(maintenant.getTime() + FENETRE_TENTATIVES_MS);
+    const resultats = await Promise.all(Array.from({ length: 8 }, () => dep.noterEchec(cle, maintenant, fin)));
+    expect(resultats.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect((await dep.lireTentatives(cle)).expire.getTime()).toBe(fin.getTime());
+    // fenêtre échue : le compteur repart à 1 avec une nouvelle fin
+    const plusTard = new Date(fin.getTime() + 1);
+    const nouvelleFin = new Date(plusTard.getTime() + FENETRE_TENTATIVES_MS);
+    expect(await dep.noterEchec(cle, plusTard, nouvelleFin)).toBe(1);
+    expect((await dep.lireTentatives(cle)).expire.getTime()).toBe(nouvelleFin.getTime());
+  });
+});
+
+// Story #256 : profils d'enfants sur la vraie base : 6 au plus, suppression en cascade de toutes leurs données.
+describe.skipIf(!disponible)('Profils d’enfants sur une vraie base', { timeout: 30_000 }, () => {
+  let base;
+  let dep;
+  beforeAll(async () => {
+    base = client.db(`${nomBase}-enfants`);
+    dep = creerDepotMongo(base);
+    await dep.initialiser();
+  });
+  afterAll(async () => {
+    await base?.dropDatabase();
+  });
+
+  it('index unique { compteId, place } ; création limitée à 6 profils par compte, même en parallèle', async () => {
+    expect((await base.collection(COLLECTION_PROFILS).indexes()).find((i) => i.key.compteId === 1 && i.key.place === 1)?.unique).toBe(true);
+    const crees = await Promise.all(Array.from({ length: 9 }, (_, i) => dep.creerProfil('compte-a', `Enfant ${i}`, 'chat')));
+    expect(crees.filter(Boolean)).toHaveLength(6);
+    while ((await dep.listerProfils('compte-a')).length < 6) await dep.creerProfil('compte-a', 'Encore', 'chien');
+    expect(await dep.creerProfil('compte-a', 'Septième', 'chat')).toBeNull();
+    expect(await base.collection(COLLECTION_PROFILS).countDocuments({ compteId: 'compte-a' })).toBe(6);
+    expect(await dep.creerProfil('compte-b', 'Autre', 'chat')).toMatchObject({ surnom: 'Autre', avatarId: 'chat' });
+  });
+
+  it('renommage limité au compte propriétaire ; suppression : progression, album et réglages effacés', async () => {
+    const { id } = await dep.creerProfil('compte-c', 'Lou', 'chat');
+    const garde = await dep.creerProfil('compte-c', 'Sam', 'chien');
+    expect(await dep.modifierProfil(id, 'compte-x', { surnom: 'Pirate' })).toBeNull();
+    expect(await dep.modifierProfil(id, 'compte-c', { surnom: 'Loulou', avatarId: 'panda' })).toEqual({ id, surnom: 'Loulou', avatarId: 'panda' });
+    for (const p of [id, garde.id]) {
+      await dep.enregistrer(p, 'addition', 2, { niveau: 1, bonnes: 5, numero: 1 });
+      await dep.enregistrer(p, 'multiplication', 1, { niveau: 1, bonnes: 3, numero: 2 });
+      await dep.enregistrerReglages(p, ['addition'], empreinteCle(randomBytes(32).toString('hex')), false);
+      await dep.ajouterAutocollant(p, 'soleil', randomUUID());
+    }
+    expect(await dep.supprimerProfil(id, 'compte-x')).toBe(false);
+    expect(await dep.supprimerProfil(id, 'compte-c')).toBe(true);
+    for (const nom of [COLLECTION, COLLECTION_ALBUMS, COLLECTION_REGLAGES]) {
+      expect(await base.collection(nom).countDocuments({ profilId: id }), nom).toBe(0);
+      expect(await base.collection(nom).countDocuments({ profilId: garde.id }), nom).toBeGreaterThan(0);
+    }
+    expect(await base.collection(COLLECTION_PROFILS).countDocuments({ _id: id })).toBe(0);
+    expect(await dep.lireProfil(id)).toBeNull();
+    expect((await dep.listerProfils('compte-c')).map((p) => p.id)).toEqual([garde.id]);
+  });
+});
 
 describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30_000 }, () => {
   beforeAll(async () => {
@@ -280,14 +423,18 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
   it('limites de requêtes : deux instances de l’API sur la même base partagent la limite', async () => {
     const limites = { album: { ...LIMITES.album, max: 2 } };
     const instant = Date.now() + 3_600_000; // horloge figée (fenêtre stable), compteur non expiré pendant le test
-    const serveurs = [0, 1].map(() => creerApp({ obtenirDepot: () => depot, limites, horloge: () => instant }).listen(0));
+    const secretSession = randomBytes(32).toString('hex'); // SESSION_SECRET commun aux instances
+    const serveurs = [0, 1].map(() =>
+      creerApp({ obtenirDepot: () => depot, limites, horloge: () => instant, secretSession, coutHachage: COUT_TESTS }).listen(0),
+    );
     await Promise.all(serveurs.map((s) => new Promise((r) => (s.listening ? r() : s.once('listening', r)))));
     try {
       const p = randomUUID();
+      const cookie = await ouvrirSession(`http://127.0.0.1:${serveurs[0].address().port}`);
       const ajouter = (s) =>
         fetch(`http://127.0.0.1:${s.address().port}/api/profils/${p}/album/soleil`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', cookie },
           body: JSON.stringify({ id: randomUUID() }),
         });
       const statuts = [];
@@ -305,7 +452,15 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     const neuve = client.db(`${nomBase}-index`);
     try {
       await creerDepotMongo(neuve).initialiser();
-      const attendus = { [COLLECTION]: 2, [COLLECTION_REGLAGES]: 2, [COLLECTION_ALBUMS]: 2, [COLLECTION_LIMITES]: 2 }; // _id + index déclaré
+      const attendus = {
+        [COLLECTION]: 2,
+        [COLLECTION_REGLAGES]: 2,
+        [COLLECTION_ALBUMS]: 2,
+        [COLLECTION_LIMITES]: 2,
+        [COLLECTION_COMPTES]: 2,
+        [COLLECTION_SESSIONS]: 2,
+        [COLLECTION_TENTATIVES]: 2,
+      }; // _id + index déclaré
       for (const [nom, nombre] of Object.entries(attendus)) {
         const index = await neuve.collection(nom).indexes();
         expect(index, nom).toHaveLength(nombre);
@@ -418,18 +573,19 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     // Profil libre, réservation refusée (clé dont il n'est pas dérivé) : rien n'est écrit.
     expect(await depot.verifierCle(p, empreinteCle('e'.repeat(64)), false)).toBe(false);
     expect(await db.collection(COLLECTION_REGLAGES).countDocuments({ profilId: p })).toBe(0);
-    const serveur = creerApp({ obtenirDepot: () => depot }).listen(0);
+    const serveur = creerApp({ obtenirDepot: () => depot, coutHachage: COUT_TESTS }).listen(0);
     await new Promise((r) => serveur.once('listening', r));
     try {
       const url = `http://127.0.0.1:${serveur.address().port}/api/profils/${p}/progression`;
-      const cle = { 'X-Cle-Parent': cleNavigateur };
+      const cookie = await ouvrirSession(`http://127.0.0.1:${serveur.address().port}`);
+      const cle = { 'X-Cle-Parent': cleNavigateur, cookie };
       const rep = await fetch(`${url}/addition`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...cle },
         body: JSON.stringify({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: randomUUID() } }),
       });
       expect(rep.status).toBe(200);
-      expect((await fetch(url, { headers: { 'X-Cle-Parent': 'e'.repeat(64) } })).status).toBe(403);
+      expect((await fetch(url, { headers: { 'X-Cle-Parent': 'e'.repeat(64), cookie } })).status).toBe(403);
       const lu = await (await fetch(url, { headers: cle })).json();
       expect(lu).toMatchObject({ profilId: p, niveaux: { addition: 2 }, series: { addition: { niveau: 1, bonnes: 4 } }, totaux: { addition: { bonnes: 4, exercices: 5 } } });
     } finally {

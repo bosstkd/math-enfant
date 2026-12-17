@@ -1,4 +1,5 @@
 import { creerApp } from './app.js';
+import { secretSession } from './compte.js';
 import { instancesApi } from './limiteur.js';
 import { configurationMongo } from './configuration.js';
 import { baseJoignable, connecter } from './db.js';
@@ -7,6 +8,13 @@ import { connecterSansLimite } from './reconnexion.js';
 import { controleVersionServeur } from './versionServeur.js';
 
 const port = Number(process.env.PORT) || 3000;
+// Secret de session du compte parent (story #255) : obligatoire, sinon l'API refuse de démarrer.
+const session = secretSession({ SESSION_SECRET: process.env.SESSION_SECRET, SESSION_SECRET_FILE: process.env.SESSION_SECRET_FILE });
+if (session.erreur) {
+  console.error(session.erreur);
+  process.exit(1);
+}
+if (session.avertissement) console.warn(session.avertissement);
 const { uri: mongoUri, authentification, partiel, refus } = configurationMongo({
   MONGODB_URI: process.env.MONGODB_URI,
   MONGO_INITDB_ROOT_USERNAME: process.env.MONGO_INITDB_ROOT_USERNAME,
@@ -54,6 +62,11 @@ if (mongoUri) connecterBase();
 else console.warn('MONGODB_URI non défini : démarrage sans base de données');
 
 // Plusieurs instances derrière un répartiteur : INSTANCES_API = leur nombre (limites de secours partagées entre elles).
-creerApp({ etatBase: baseJoignable, obtenirDepot: () => depot, instances: instancesApi(process.env.INSTANCES_API) }).listen(port, () => {
+creerApp({
+  etatBase: baseJoignable,
+  obtenirDepot: () => depot,
+  instances: instancesApi(process.env.INSTANCES_API),
+  secretSession: session.secret,
+}).listen(port, () => {
   console.log(`API à l'écoute sur le port ${port}`);
 });

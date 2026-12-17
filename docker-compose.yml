@@ -46,6 +46,10 @@ services:
       MONGO_AUTH_OBLIGATOIRE: ${MONGO_AUTH_OBLIGATOIRE:-1}
       # Nombre d'instances de l'API : la limite de requêtes de secours (base absente) est partagée entre elles.
       INSTANCES_API: ${INSTANCES_API:-1}
+      # Secret de session du compte parent (story #255) : SESSION_SECRET (.env) sinon fichier généré au premier
+      # démarrage par mongo/demarrer-mongo.sh dans le volume secrets-mongo. Sans l'un ni l'autre, l'API refuse de démarrer.
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      SESSION_SECRET_FILE: /secrets/session-secret
     volumes:
       - secrets-mongo:/secrets:ro
     depends_on:

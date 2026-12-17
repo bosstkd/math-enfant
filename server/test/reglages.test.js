@@ -1,6 +1,7 @@
 import { profilDepuisCle } from '../../partage/profil.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
+import { demarrerApi } from './session.js';
 import { creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
 import { COLLECTION_REGLAGES, cleParentValide, empreinteCle, operationsActivesValides, reglagesDepuis } from '../src/reglages.js';
 
@@ -10,10 +11,12 @@ const AUTRE = profilDepuisCle('b'.repeat(64));
 const TOUTES = ['addition', 'soustraction', 'multiplication', 'division'];
 
 let serveur;
+// fetch du module : envoie le cookie de session ouverte par demarrer() (toutes les routes l'exigent, story #255).
+let fetch = globalThis.fetch;
+let base;
 async function demarrer(options) {
-  serveur = creerApp(options).listen(0);
-  await new Promise((r) => serveur.once('listening', r));
-  return `http://127.0.0.1:${serveur.address().port}`;
+  ({ serveur, base, fetch } = await demarrerApi(creerApp, options));
+  return `${base}`;
 }
 afterEach(() => serveur?.close());
 
@@ -71,7 +74,9 @@ describe('API des réglages (opérations actives)', () => {
     let url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
     expect((await lire(`${url}/api/profils/Lea/reglages`)).status).toBe(400);
     serveur.close();
-    url = await demarrer();
+    let depot = creerDepotMemoire();
+    url = await demarrer({ obtenirDepot: () => depot });
+    depot = null; // session ouverte, puis base perdue
     expect((await lire(`${url}/api/profils/${PROFIL}/reglages`)).status).toBe(503);
     expect((await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'] })).status).toBe(503);
   });

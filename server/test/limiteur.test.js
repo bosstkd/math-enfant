@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { profilDepuisCle } from '../../partage/profil.js';
 import { creerApp } from '../src/app.js';
+import { COUT_TESTS, demarrerApi, fetchAvecCookie, ouvrirSession } from './session.js';
 import {
   CLES_MAX, INSTANCES_MAX, LIMITES, cleCompteur, creerLimiteur, creerLimiteurPartage, debutFenetre, instancesApi, maxSecours,
 } from '../src/limiteur.js';
@@ -103,16 +104,21 @@ describe('creerLimiteurPartage (compteurs du dépôt : communs aux instances, ga
   });
 });
 
+// fetch du module : envoie le cookie de la session ouverte au démarrage (toutes les routes l'exigent, story #255).
+let fetch = globalThis.fetch;
+// Secret de session commun aux instances (comme SESSION_SECRET partagé par toutes les instances de l'API).
+const SECRET = 's'.repeat(64);
+
 describe('API : limites de requêtes sur les routes de profil', () => {
   const serveurs = [];
   afterEach(() => {
     for (const s of serveurs.splice(0)) s.close();
   });
   async function lancer(options) {
-    const instance = creerApp(options).listen(0);
+    const { serveur: instance, base, fetch: f } = await demarrerApi(creerApp, options);
     serveurs.push(instance);
-    await new Promise((r) => instance.once('listening', r));
-    return `http://127.0.0.1:${instance.address().port}/api`;
+    fetch = f;
+    return `${base}/api`;
   }
   async function demarrer(options) {
     const depot = creerDepotMemoire();
@@ -188,11 +194,17 @@ describe('API : plusieurs instances derrière le même relais, une seule base', 
     for (const s of serveurs.splice(0)) s.close();
   });
   async function instance(depot, instances = 1) {
-    const s = creerApp({ obtenirDepot: () => depot, horloge: () => 0, limites: { album: { max: 4, fenetreMs: 60_000 } }, instances }).listen(0);
+    const options = { obtenirDepot: () => depot, horloge: () => 0, limites: { album: { max: 4, fenetreMs: 60_000 } }, instances };
+    const s = creerApp({ ...options, secretSession: SECRET, coutHachage: COUT_TESTS }).listen(0);
     serveurs.push(s);
     await new Promise((r) => s.once('listening', r));
-    return `http://127.0.0.1:${s.address().port}/api`;
+    const base = `http://127.0.0.1:${s.address().port}`;
+    // une session pour toutes les instances (même base, même secret)
+    if (depot && !sessions.has(depot)) sessions.set(depot, await ouvrirSession(base));
+    fetch = fetchAvecCookie(sessions.get(depot));
+    return `${base}/api`;
   }
+  const sessions = new Map();
   const ajouter = (url, profil) =>
     fetch(`${url}/profils/${profil}/album/soleil`, {
       method: 'PUT',
@@ -220,7 +232,7 @@ describe('API : plusieurs instances derrière le même relais, une seule base', 
     const profil = randomUUID();
     const statuts = [];
     for (const url of [a, b, a, b, a, b]) statuts.push((await ajouter(url, profil)).status);
-    // 2 requêtes acceptées par instance (503 : base absente), puis 429 : 4 au total, comme avec la base
-    expect(statuts).toEqual([503, 503, 503, 503, 429, 429]);
+    // 2 requêtes acceptées par instance (401 : aucune session possible sans base), puis 429 : 4 au total, comme avec la base
+    expect(statuts).toEqual([401, 401, 401, 401, 429, 429]);
   });
 });

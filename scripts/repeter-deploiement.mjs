@@ -14,6 +14,7 @@
 // Ne remplace pas la construction réelle (images de base, nginx, MongoDB) : jobs CI compose-devpilot / DevPilot.
 // Usage : node scripts/repeter-deploiement.mjs [--images api,web,tests] [--base-href /test/les-maths-en-jouant/]
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -206,7 +207,8 @@ export async function verifierImageApi({ racineFinale, workdir, variables, cmd }
   const port = await portLibre();
   const cwd = join(racineFinale, workdir);
   const { PATH, HOME } = process.env; // environnement minimal, comme dans le conteneur
-  const env = { PATH, HOME, ...variables, PORT: String(port), MONGO_AUTH_OBLIGATOIRE: '0' };
+  // SESSION_SECRET aléatoire, comme celui que Compose génère (volume secrets-mongo) : l'API refuse de démarrer sans.
+  const env = { PATH, HOME, ...variables, PORT: String(port), MONGO_AUTH_OBLIGATOIRE: '0', SESSION_SECRET: randomBytes(32).toString('hex') };
   const api = spawn(process.execPath, cmd.slice(1), { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let sortie = '';
   api.stdout.on('data', (d) => { sortie += d; });

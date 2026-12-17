@@ -6,29 +6,94 @@ Le service worker de l'application ne met jamais l'API en cache (stratégie « r
 
 ## Accès
 
+**Compte parent** : toutes les routes, sauf `GET /api/sante`, `POST /api/compte` (création) et `POST /api/session` (connexion), exigent une **session** du compte parent (cookie `lmej_session`, voir « Compte parent ») : sans session valide (absente, falsifiée, expirée ou fermée par la déconnexion) → `401` `{ "erreur": "Connexion au compte parent requise" }`. Le navigateur garde alors ses envois en attente et les renvoie une fois le parent connecté.
+
 Le profil de l'enfant est anonyme. Le navigateur crée d'abord une **clé du profil** (64 caractères hexadécimaux, secret aléatoire gardé dans son stockage), puis l'identifiant du profil, **dérivé de cette clé** : UUID (format v4) tiré de l'empreinte SHA-256 de `maths-en-jouant/profil:` suivi de la clé (`partage/profil.js`, code commun au navigateur et au serveur). Connaître l'UUID ne permet pas de retrouver la clé. Le navigateur envoie la clé dans l'en-tête `X-Cle-Parent` dès sa **première requête** (lecture des réglages à l'accueil) ; seule son empreinte SHA-256 est stockée.
 
 - **Progression** (lecture et envoi de séries) et **réglages** (lecture et modification) exigent cette clé : absente ou illisible → `401` ; autre clé que celle du profil → `403`. Connaître l'UUID ne suffit donc pas.
 - **Réservation d'un profil libre** : seule la clé dont l'UUID est dérivé peut le réserver. Un tiers qui connaîtrait l'UUID, même avant la toute première requête du navigateur, reçoit `403` et ne le réserve pas : le navigateur garde son UUID d'origine.
 - Profils créés avant cette règle (UUID aléatoire) : déjà réservés, ils restent accessibles avec leur clé ; jamais envoyés, ils ne sont plus réservables (`403`) et le navigateur passe alors au profil dérivé de sa clé, puis y renvoie ce qui est en attente. Si le profil dérivé lui-même était refusé (clé réservée ailleurs), le navigateur crée une nouvelle clé et le profil qui en dérive. Rien n'est jamais lu ni écrit dans le profil d'un autre.
 - Stockage du navigateur effacé : profil et clé disparaissent ensemble ; un nouveau profil protégé est créé (la progression gardée sur le serveur pour l'ancien profil n'est plus accessible, comme avant).
-- **Album** d'autocollants : route **ouverte** (choix assumé, aucune donnée personnelle ni score) ; l'en-tête y est ignoré.
+- **Album** d'autocollants : session seule, sans clé du profil (aucune donnée personnelle ni score) ; l'en-tête y est ignoré.
+- **Profils d'enfants du compte** (`/api/profils`, voir « Profils d'enfants ») : session seule ; un profil d'enfant n'est lisible et modifiable que par son compte. Toute route `/api/profils/{profilId}/…` (progression, réglages, album comprises) visant le profil d'enfant d'un **autre compte** reçoit `403`.
 
 | Route | Accès |
 | --- | --- |
 | `GET /api/sante` | ouvert |
-| `GET /api/profils/{profilId}/progression` | cle-parent |
-| `PUT /api/profils/{profilId}/progression/{operation}` | cle-parent |
-| `GET /api/profils/{profilId}/reglages` | cle-parent |
-| `PUT /api/profils/{profilId}/reglages` | cle-parent |
-| `GET /api/profils/{profilId}/album` | ouvert |
-| `PUT /api/profils/{profilId}/album/{autocollant}` | ouvert |
+| `POST /api/compte` | ouvert |
+| `POST /api/session` | ouvert |
+| `GET /api/session` | session |
+| `DELETE /api/session` | session |
+| `GET /api/profils` | session |
+| `POST /api/profils` | session |
+| `PATCH /api/profils/{profilId}` | session |
+| `DELETE /api/profils/{profilId}` | session |
+| `GET /api/profils/{profilId}/progression` | session+cle-parent |
+| `PUT /api/profils/{profilId}/progression/{operation}` | session+cle-parent |
+| `GET /api/profils/{profilId}/reglages` | session+cle-parent |
+| `PUT /api/profils/{profilId}/reglages` | session+cle-parent |
+| `GET /api/profils/{profilId}/album` | session |
+| `PUT /api/profils/{profilId}/album/{autocollant}` | session |
 
 Ce tableau est la copie de `server/src/acces.js` (vérifiée par les tests) : toute nouvelle route doit y être classée. Garde-fous communs : identifiants validés (UUID v4, autocollant et notion connus), corps limité à 10 Ko, renvois dédoublonnés (numéro de série ou identifiant), niveau recalculé par le serveur (jamais de baisse), limites de requêtes (ci-dessous).
 
+## Compte parent
+
+Aucun service tiers d'authentification. Les règles de l'e-mail et du mot de passe sont communes à l'interface et à l'API (`partage/compte.js`).
+
+### POST /api/compte
+
+Crée un compte. Corps : `{ "email": "parent@exemple.fr", "motDePasse": "…" }`.
+
+- `email` : forme `nom@domaine.ext`, 254 caractères au plus, **enregistré en minuscules** (espaces retirés).
+- `motDePasse` : **au moins 8 caractères** (7 → `400`), 72 octets au plus (limite de bcrypt). Seul son hachage **bcrypt (coût 12)** est enregistré ; il n'apparaît jamais en clair, ni dans la base ni dans les journaux.
+- Réponse `200` `{ "message": "Si cette adresse n’avait pas encore de compte, il vient d’être créé : connectez-vous avec cet e-mail et ce mot de passe." }` **dans tous les cas**, que l'adresse soit nouvelle ou déjà utilisée (le compte existant n'est pas modifié) : la réponse ne confirme jamais l'existence d'un compte.
+
+### POST /api/session
+
+Connexion. Corps : `{ "email": "…", "motDePasse": "…" }`.
+
+- Réussie : `200` `{ "email": "parent@exemple.fr" }` et en-tête `Set-Cookie: lmej_session=<identifiant>.<signature>; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict` (+ `Secure` dès que l'application est servie en HTTPS : `X-Forwarded-Proto: https` transmis par nginx depuis un relais HTTPS). La session (30 jours) est enregistrée côté serveur (collection `sessions`, index TTL) ; le cookie porte un identifiant aléatoire de 256 bits signé par HMAC-SHA256 avec `SESSION_SECRET`, la base n'en garde que l'empreinte SHA-256.
+- E-mail inconnu **ou** mauvais mot de passe : `401` `{ "erreur": "E-mail ou mot de passe incorrect" }`, exactement identique (même durée de calcul : un hachage factice est comparé si l'e-mail est inconnu).
+- Après **5 échecs en 15 minutes** pour un même couple e-mail + adresse IP : toute tentative (même juste) reçoit `429` `{ "erreur": "Trop de tentatives : réessayez plus tard" }` avec `Retry-After`. Compteur dans MongoDB (collection `tentatives`, clé = empreinte de l'e-mail et de l'adresse IP, index TTL) : il survit au redémarrage de l'API et repart 15 minutes après le premier échec ; une connexion réussie le remet à zéro.
+- Corps sans `email` ou `motDePasse` texte : `400`.
+
+### GET /api/session
+
+Session en cours : `200` `{ "email": "parent@exemple.fr" }` ; sans session valide : `401`.
+
+### DELETE /api/session
+
+Déconnexion : la session est supprimée côté serveur et le cookie effacé (`Max-Age=0`) ; réponse `204`. L'ancien cookie, réutilisé ensuite, reçoit `401` sur toutes les routes.
+
+## Profils d'enfants
+
+Profils des enfants du compte connecté (gérés depuis « Mes enfants » du mode parent). Un profil = un **surnom** et un **avatar**, rien d'autre (ni nom réel, ni âge, ni photo ; tout autre champ envoyé est ignoré). Règles communes à l'interface et à l'API (`partage/enfants.js`) :
+
+- `surnom` : de **1 à 20 caractères** (comptés un à un, accents compris), espaces de début et de fin retirés avant le contrôle et l'enregistrement, sans caractère de contrôle ; sinon `400` `{ "erreur": "Surnom invalide : de 1 à 20 caractères" }`.
+- `avatarId` : un des avatars embarqués dans l'application (dessins SVG, aucun service externe) : `chat`, `chien`, `lapin`, `panda`, `renard`, `tortue`, `dauphin`, `licorne` ; sinon `400` `{ "erreur": "Avatar inconnu" }`.
+- **6 profils au plus par compte** : le 7e reçoit `400` (limite garantie par la base même pour des créations simultanées).
+- Sans session : `401` sur chaque route. Profil d'un autre compte : `403` `{ "erreur": "Ce profil appartient à un autre compte" }`. Profil inexistant : `404`. Identifiant illisible (pas un UUID v4) : `400`.
+
+### GET /api/profils
+
+`200` `{ "profils": [{ "id": "…", "surnom": "Lou", "avatarId": "chat" }], "max": 6 }` : profils du compte, du plus ancien au plus récent.
+
+### POST /api/profils
+
+Corps `{ "surnom": "Lou", "avatarId": "chat" }` → `201` `{ "id": "<UUID v4>", "surnom": "Lou", "avatarId": "chat" }`.
+
+### PATCH /api/profils/{profilId}
+
+Corps `{ "surnom"?: "…", "avatarId"?: "…" }` (au moins l'un des deux, sinon `400`) → `200` profil modifié.
+
+### DELETE /api/profils/{profilId}
+
+`204` : le profil **et toutes ses données** sont effacés de la base : progression (niveaux, séries, totaux, donc états des notions) dans `progressions`, album dans `albums`, réglages (opérations choisies, sons) dans `reglages`, puis le profil lui-même. Seuls les compteurs techniques de limites de requêtes (`limites`, sans donnée de jeu) s'effacent d'eux-mêmes à la fin de leur fenêtre.
+
 ## Limites de requêtes
 
-Toutes les routes `/api/profils/…` (ouvertes ou protégées) sont limitées (`server/src/limiteur.js`, fenêtre fixe alignée sur l'horloge) ; les compteurs sont tenus par MongoDB (collection `limites`) :
+Toutes les routes `/api/profils/…`, `/api/compte` et `/api/session` sont limitées par adresse IP ; les routes de profil aussi par profil (`server/src/limiteur.js`, fenêtre fixe alignée sur l'horloge) ; les compteurs sont tenus par MongoDB (collection `limites`) :
 
 | Limite | Portée | Maximum |
 | --- | --- | --- |
@@ -172,13 +237,13 @@ Ajoute un exemplaire de l'autocollant gagné en fin de série (choisi par le nav
 
 | Code | Cas |
 | --- | --- |
-| `400` | identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (`id` qui n'est pas un UUID v4, `numero`, `le`, `cumul` ou `niveauxReussis` illisibles), `operationsActives` vide, inconnue ou en double, autocollant inconnu ou `id` d'attribution qui n'est pas un UUID v4, corps JSON illisible |
-| `401` | progression ou réglages sans en-tête `X-Cle-Parent`, ou clé mal formée |
+| `400` | e-mail invalide ou mot de passe de moins de 8 caractères (création de compte), identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (`id` qui n'est pas un UUID v4, `numero`, `le`, `cumul` ou `niveauxReussis` illisibles), `operationsActives` vide, inconnue ou en double, autocollant inconnu ou `id` d'attribution qui n'est pas un UUID v4, corps JSON illisible |
+| `401` | session du compte parent absente, falsifiée, expirée ou fermée (toutes les routes sauf santé, création de compte et connexion) ; connexion refusée (« E-mail ou mot de passe incorrect ») ; progression ou réglages sans en-tête `X-Cle-Parent`, ou clé mal formée |
 | `403` | progression ou réglages avec une clé différente de celle qui protège le profil, ou profil libre dont l'identifiant n'est pas dérivé de la clé |
 | `404` | route inconnue sous `/api` |
-| `429` | trop de requêtes (voir « Limites de requêtes ») ; en-tête `Retry-After` |
+| `429` | trop de requêtes (voir « Limites de requêtes ») ou 5 connexions manquées en 15 minutes (même e-mail et même adresse IP) ; en-tête `Retry-After` |
 | `500` | erreur interne (sans détail technique) |
-| `503` | base de données pas encore connectée (routes de progression, de réglages et d'album) |
+| `503` | base de données pas encore connectée (compte, session, progression, réglages, album) |
 
 Toutes les erreurs ont la forme :
 
