@@ -11,6 +11,10 @@ import { DELAI_ATTENTE_MS, DELAI_TEST_MS, NAVIGATEURS, cibleE2e, facteurDelais, 
 const cible = cibleE2e(process.env.E2E_URL, process.env.E2E_BUILD_FAIT);
 export const SERVEUR_INTERFACE = cible.webServer?.[1];
 const facteur = facteurDelais();
+// Chaque test lance son navigateur puis installe un service worker qui précache tout le build (police, sons, js) :
+// ces préparatifs comptent dans le délai du test. Délai de la suite application = 2 × celui de la suite e2e
+// (30 s dépassées par Firefox sur une machine chargée : répétition du déploiement de l'image tests).
+export const MULTIPLE_DELAI_APPLICATION = 2;
 
 // Fichiers *.pwa.js joués par les trois moteurs ; les autres (application.pwa.js) par Chromium seul.
 export const FICHIERS_TOUS_MOTEURS = ['horsConnexion.pwa.js'];
@@ -31,7 +35,7 @@ export default defineConfig({
   testMatch: '**/*.pwa.js',
   fullyParallel: true,
   workers: nombreWorkers(process.env.E2E_WORKERS),
-  timeout: DELAI_TEST_MS * facteur,
+  timeout: DELAI_TEST_MS * MULTIPLE_DELAI_APPLICATION * facteur,
   expect: { timeout: DELAI_ATTENTE_MS * facteur },
   retries: 0,
   failOnFlakyTests: true,
