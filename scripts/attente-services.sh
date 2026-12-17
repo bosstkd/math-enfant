@@ -46,7 +46,8 @@ attendre_services() {
         echec_service "$attendu" "docker compose up a échoué (code $code_up), santé et état : $etat_attendu"
       fi
     fi
-    [ "$SECONDS" -lt "$fin" ] || echec_service "$attendu" "toujours « $etat_attendu » après $DELAI_SANTE s"
+    # -le : SECONDS est entier, « -lt » pouvait déclarer le délai dépassé après quelques millisecondes seulement.
+    [ "$SECONDS" -le "$fin" ] || echec_service "$attendu" "toujours « $etat_attendu » après $DELAI_SANTE s"
     sleep "$PAUSE_SANTE"
   done
   if [ -n "$pid_up" ]; then wait "$pid_up" 2>/dev/null; pid_up=; fi
