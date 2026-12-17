@@ -1,12 +1,18 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MESSAGE_AUTRE_QUESTION } from '../src/components/ControleParental.jsx';
 import { NOTE_DIZAINES } from '../src/components/TableauParent.jsx';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
 import { CLE_NIVEAUX, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES, operationsActivesLocales } from '../src/services/reglages.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 // Résout la question affichée (nombres en lettres) en s'appuyant sur la fonction testée ailleurs.
 async function resoudre(utilisateur) {
@@ -65,8 +71,8 @@ describe('Accès au mode parent', () => {
 
 describe('Consultation des progrès', () => {
   it('affiche pour chaque opération le niveau atteint et le taux de bonnes réponses', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 3, division: 2 }));
-    localStorage.setItem(CLE_TOTAUX, JSON.stringify({ addition: { bonnes: 18, exercices: 25 }, division: { bonnes: 2, exercices: 5 } }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 3, division: 2 }));
+    localStorage.setItem(cle(CLE_TOTAUX), JSON.stringify({ addition: { bonnes: 18, exercices: 25 }, division: { bonnes: 2, exercices: 5 } }));
     const utilisateur = await ouvrirModeParent();
     await resoudre(utilisateur);
     const ligne = (op) => screen.getByTestId(`parent-${op}`);
@@ -79,8 +85,8 @@ describe('Consultation des progrès', () => {
   });
 
   it('jeu « Dizaines et unités » : ligne en lecture seule avec niveau et taux, sans case à cocher', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ dizaines: 2 }));
-    localStorage.setItem(CLE_TOTAUX, JSON.stringify({ dizaines: { bonnes: 9, exercices: 10 } }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ dizaines: 2 }));
+    localStorage.setItem(cle(CLE_TOTAUX), JSON.stringify({ dizaines: { bonnes: 9, exercices: 10 } }));
     const utilisateur = await ouvrirModeParent();
     await resoudre(utilisateur);
     const lignes = within(screen.getByRole('list', { name: 'Progrès par opération' })).getAllByRole('listitem');
@@ -130,7 +136,7 @@ describe('Choix des opérations', () => {
   });
 
   it('la dernière opération active ne peut pas être désactivée', async () => {
-    localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: ['addition', 'multiplication'], le: '2026-12-01T10:00:00.000Z' }));
+    localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: ['addition', 'multiplication'], le: '2026-12-01T10:00:00.000Z' }));
     const utilisateur = await ouvrirModeParent();
     await resoudre(utilisateur);
     const caseDe = (op) => within(screen.getByTestId(`parent-${op}`)).getByRole('checkbox');
@@ -155,7 +161,7 @@ describe('Choix des opérations', () => {
 
 describe("Accueil de l'enfant", () => {
   it("n'affiche que les opérations actives ; une opération désactivée n'est plus accessible par son adresse", () => {
-    localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: ['soustraction'], le: '2026-12-01T10:00:00.000Z' }));
+    localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: ['soustraction'], le: '2026-12-01T10:00:00.000Z' }));
     rendreApp('/operation/addition');
     const grille = screen.getByRole('navigation', { name: 'Choisir une opération' });
     expect(within(grille).getAllByRole('button')).toHaveLength(1);

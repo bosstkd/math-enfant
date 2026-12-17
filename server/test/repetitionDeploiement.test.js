@@ -48,7 +48,7 @@ describe('.dockerignore interprété comme Docker', () => {
   it.each([
     ['.env', true], ['client/.env.local', true], ['.git/HEAD', true], ['client/node_modules/vite/index.js', true],
     ['client/dist/index.html', true], ['.env.example', false], ['docs/README.md', false], ['server/src/app.js', false],
-    ['partage/profil.js', false],
+    ['partage/enfants.js', false],
   ])('%s exclu : %s', (chemin, attendu) => {
     expect(exclu(chemin, regles)).toBe(attendu);
   });
@@ -112,7 +112,7 @@ describe('image api : disposition rejouée puis API réellement démarrée', () 
     expect(finale.workdir).toBe('/app/server');
     expect(finale.cmd).toEqual(['node', 'src/index.js']);
     expect(finale.variables.NODE_ENV).toBe('production');
-    expect(existsSync(join(finale.racineFinale, 'app/partage/profil.js'))).toBe(true);
+    expect(existsSync(join(finale.racineFinale, 'app/partage/enfants.js'))).toBe(true);
     const lignes = [];
     await verifierImageApi(finale, { journal: (l) => lignes.push(l) });
     expect(lignes.join('\n')).toMatch(/contrôle de santé OK/);
@@ -158,7 +158,7 @@ describe('image tests : suite Vitest lancée dans la disposition de l’image, s
     expect(finale.cmd).toEqual(['bash', 'tests/lancer-tests.sh']);
     expect(finale.variables.CI).toBe('1');
     const app = join(finale.racineFinale, 'app');
-    for (const f of ['server/node_modules', 'client/node_modules', 'tests/lancer-tests.sh', 'partage/profil.js']) expect(existsSync(join(app, f)), f).toBe(true);
+    for (const f of ['server/node_modules', 'client/node_modules', 'tests/lancer-tests.sh', 'partage/enfants.js']) expect(existsSync(join(app, f)), f).toBe(true);
     expect(existsSync(join(app, '.git'))).toBe(false);
     // CMD remplacée par une sonde : dépôt Git absent, variables de l'image et de la préparation MongoDB seulement
     writeFileSync(join(app, 'tests/lancer-tests.sh'), 'git rev-parse 2>/dev/null && exit 7; [ "$CI" = 1 ] || exit 8; [ -z "${MONGO_OBLIGATOIRE:-}" ] || exit 9; echo "MONGOMS=$MONGOMS_VERSION"\n');
@@ -187,7 +187,7 @@ describe.skipIf(!dansGit)('contexte de build (fichiers du dépôt moins .dockeri
   it('garde sources, docs et .env.example ; écarte .env, dépendances et builds', () => {
     const d = dossier();
     expect(preparerContexte(racine, d)).toBeGreaterThan(50);
-    for (const f of ['server/src/index.js', 'client/nginx.conf', 'partage/profil.js', '.env.example', 'docs/README.md']) {
+    for (const f of ['server/src/index.js', 'client/nginx.conf', 'partage/enfants.js', '.env.example', 'docs/README.md']) {
       expect(existsSync(join(d, f)), f).toBe(true);
     }
     for (const f of ['.env', 'client/node_modules', 'server/node_modules', 'client/dist', '.git']) {

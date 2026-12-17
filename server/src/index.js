@@ -53,6 +53,12 @@ async function connecterBase() {
       const nouveau = creerDepotMongo(db);
       await nouveau.initialiser();
       depot = nouveau;
+      // Données d'avant les profils d'enfants (story #258) : rattachées une seule fois ; échec → nouvel essai à la
+      // prochaine création de profil (app.js) ou au prochain démarrage, sans bloquer l'API.
+      nouveau
+        .migrerDonneesSansProfil()
+        .then((r) => r.etat === 'faite' && console.log(`Données sans profil rattachées au profil ${r.profilId}`))
+        .catch((err) => console.error('Migration des données sans profil impossible :', err?.message ?? err));
     },
   });
   console.log(`MongoDB connecté (authentification ${authentification ? 'active' : 'désactivée'})`);

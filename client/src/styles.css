@@ -983,6 +983,48 @@ body {
   width: 100%;
 }
 
+/* Sélecteur de profil du mode parent (story #258) : avatars des enfants, le profil choisi est encadré. */
+.selecteur-profil {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--espace-s);
+  margin: 0 0 var(--espace-m);
+}
+
+.bouton-selecteur-profil {
+  min-width: var(--touche);
+  min-height: var(--touche);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-s);
+  padding: var(--espace-xs) var(--espace-m) var(--espace-xs) var(--espace-xs);
+  border: 3px solid var(--couleur-bordure);
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-surface);
+  color: var(--couleur-texte);
+  font: inherit;
+  font-size: var(--texte-normal);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-selecteur-profil[aria-pressed='true'] {
+  border-color: var(--couleur-accent);
+  background: var(--couleur-surface-douce);
+  font-weight: 700;
+}
+
+.bouton-selecteur-profil__surnom {
+  overflow-wrap: anywhere;
+}
+
+.consultation-parent__profil {
+  margin: 0 0 var(--espace-s);
+  font-size: var(--texte-normal);
+  text-align: center;
+}
+
 .tableau-parent {
   width: 100%;
   margin: 0;

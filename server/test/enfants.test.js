@@ -1,12 +1,11 @@
 // Profils d'enfants du compte parent (story #256) : surnom (1 à 20 caractères, espaces retirés), avatar embarqué,
 // 6 profils au plus, renommage, suppression en cascade, session exigée (401) et appartenance au compte (403).
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { IDS_AVATARS, PROFILS_MAX, SURNOM_MAX, avatarValide, normaliserSurnom, surnomValide } from '../../partage/enfants.js';
 import { creerApp } from '../src/app.js';
 import { COLLECTIONS_DU_PROFIL } from '../src/enfants.js';
 import { creerDepotMemoire } from '../src/progression.js';
-import { empreinteCle } from '../src/reglages.js';
 import { demarrerApi, fetchAvecCookie, ouvrirSession } from './session.js';
 
 let serveur;
@@ -17,7 +16,7 @@ let fetch;
 let depot;
 async function demarrer() {
   depot = creerDepotMemoire();
-  ({ serveur, base, fetch } = await demarrerApi(creerApp, { obtenirDepot: () => depot }));
+  ({ serveur, base, fetch } = await demarrerApi(creerApp, { obtenirDepot: () => depot, profils: 0 }));
 }
 
 const envoyer = (f, methode, chemin, corps) =>
@@ -129,10 +128,8 @@ describe('API des profils d’enfants', () => {
     expect((await envoyer(autre, 'DELETE', `/api/profils/${id}`)).status).toBe(403);
     expect((await autre(`${base}/api/profils/${id}/album`)).status).toBe(403);
     expect((await envoyer(autre, 'PUT', `/api/profils/${id}/album/soleil`, { id: randomUUID() })).status).toBe(403);
-    const cle = randomBytes(32).toString('hex');
-    const entetes = { 'X-Cle-Parent': cle };
-    expect((await autre(`${base}/api/profils/${id}/progression`, { headers: entetes })).status).toBe(403);
-    expect((await autre(`${base}/api/profils/${id}/reglages`, { headers: entetes })).status).toBe(403);
+    expect((await autre(`${base}/api/profils/${id}/progression`)).status).toBe(403);
+    expect((await autre(`${base}/api/profils/${id}/reglages`)).status).toBe(403);
     expect((await lister()).profils).toEqual([{ id, surnom: 'Lou', avatarId: 'chat' }]);
   });
 
@@ -143,7 +140,7 @@ describe('API des profils d’enfants', () => {
     for (const p of [id, garde]) {
       await depot.enregistrer(p, 'addition', 2, { niveau: 1, bonnes: 5, numero: 1 });
       await depot.enregistrer(p, 'dizaines', 1, { niveau: 1, bonnes: 2, numero: 2 });
-      await depot.enregistrerReglages(p, ['addition'], empreinteCle(randomBytes(32).toString('hex')), false);
+      await depot.enregistrerReglages(p, ['addition'], false);
       expect((await envoyer(fetch, 'PUT', `/api/profils/${p}/album/soleil`, { id: randomUUID() })).status).toBe(200);
       expect(depot.contientDonnees(p)).toBe(true);
     }

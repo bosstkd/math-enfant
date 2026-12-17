@@ -93,7 +93,7 @@ function FormulaireProfil({ titre, initial, onValider, onAnnuler }) {
 }
 
 /** Liste des profils du compte, ajout, modification (surnom, avatar) et suppression avec confirmation. */
-export default function MesEnfants({ onSessionPerdue = () => {} }) {
+export default function MesEnfants({ onSessionPerdue = () => {}, onProfils = () => {} }) {
   const [etat, setEtat] = useState('chargement');
   const [profils, setProfils] = useState([]);
   // null | { mode: 'ajout' } | { mode: 'modifier', id } | { mode: 'supprimer', id }
@@ -101,6 +101,13 @@ export default function MesEnfants({ onSessionPerdue = () => {} }) {
   const [message, setMessage] = useState(null);
   const sessionPerdue = useRef(onSessionPerdue);
   sessionPerdue.current = onSessionPerdue;
+  const profilsLus = useRef(onProfils);
+  profilsLus.current = onProfils;
+
+  // Liste à jour transmise au mode parent (sélecteur de profil du tableau, story #258).
+  useEffect(() => {
+    if (etat === 'pret') profilsLus.current(profils);
+  }, [etat, profils]);
 
   useEffect(() => {
     let actif = true;

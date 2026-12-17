@@ -29,3 +29,15 @@ export function etatEntree({ session, liste = null, refus = false, memorises = n
 
 /** Profil actif encore présent dans la liste (sinon null : profil supprimé par le parent). */
 export const joueurDansListe = (actif, liste) => (actif && liste.find((p) => p.id === actif.id)) ?? null;
+
+/**
+ * Profil suivi dans le mode parent (story #258) : celui choisi s'il est encore dans la liste, sinon le profil actif
+ * de l'appareil, sinon le premier ; null si le compte n'a aucun profil (données de l'appareil sans profil).
+ */
+export function profilSuivi(profils, choisi = null, actif = null) {
+  const liste = Array.isArray(profils) ? profils : [];
+  const present = (id) => id && liste.some((p) => p.id === id);
+  if (present(choisi)) return choisi;
+  if (present(actif)) return actif;
+  return liste[0]?.id ?? null;
+}

@@ -1,9 +1,8 @@
 // Limites de requêtes (protection contre les abus) : unité (limiteur.js) et API (429 + Retry-After).
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { profilDepuisCle } from '../../partage/profil.js';
 import { creerApp } from '../src/app.js';
-import { COUT_TESTS, demarrerApi, fetchAvecCookie, ouvrirSession } from './session.js';
+import { COUT_TESTS, creerProfils, demarrerApi, fetchAvecCookie, ouvrirSession } from './session.js';
 import {
   CLES_MAX, INSTANCES_MAX, LIMITES, cleCompteur, creerLimiteur, creerLimiteurPartage, debutFenetre, instancesApi, maxSecours,
 } from '../src/limiteur.js';
@@ -114,10 +113,13 @@ describe('API : limites de requêtes sur les routes de profil', () => {
   afterEach(() => {
     for (const s of serveurs.splice(0)) s.close();
   });
+  // Profils d'enfants du compte de la session (story #258 : données de jeu d'un profil du compte seulement).
+  let profils = [];
   async function lancer(options) {
-    const { serveur: instance, base, fetch: f } = await demarrerApi(creerApp, options);
+    const { serveur: instance, base, fetch: f, profils: p } = await demarrerApi(creerApp, options);
     serveurs.push(instance);
     fetch = f;
+    profils = p;
     return `${base}/api`;
   }
   async function demarrer(options) {
@@ -134,7 +136,7 @@ describe('API : limites de requêtes sur les routes de profil', () => {
   it('album (route ouverte) : ajouts limités par profil → 429 + Retry-After, rien d’ajouté au-delà', async () => {
     let t = 0;
     const url = await demarrer({ horloge: () => t, limites: { ...LIMITES, album: { max: 3, fenetreMs: 60_000 } } });
-    const profil = randomUUID();
+    const [profil, autre] = profils;
     for (let i = 0; i < 3; i++) expect((await ajouter(url, profil)).status).toBe(200);
     const refus = await ajouter(url, profil);
     expect(refus.status).toBe(429);
@@ -142,48 +144,47 @@ describe('API : limites de requêtes sur les routes de profil', () => {
     expect(await refus.json()).toEqual({ erreur: 'Trop de requêtes : réessayez plus tard' });
     expect((await (await fetch(`${url}/profils/${profil}/album`)).json()).autocollants).toEqual({ soleil: 3 });
     // un autre profil n'est pas touché ; la lecture reste possible
-    expect((await ajouter(url, randomUUID())).status).toBe(200);
+    expect((await ajouter(url, autre)).status).toBe(200);
     // fenêtre suivante : de nouveau accepté
     t = 60_000;
     expect((await ajouter(url, profil)).status).toBe(200);
   });
 
-  it('progression : séries limitées par profil, même avec la bonne clé', async () => {
-    const cle = 'a'.repeat(64);
-    const profil = profilDepuisCle(cle);
+  it('progression : séries limitées par profil, même pour le profil du compte', async () => {
     const url = await demarrer({ limites: { ...LIMITES, progression: { max: 2, fenetreMs: 60_000 } } });
+    const [profil] = profils;
     const envoyer = (numero) =>
       fetch(`${url}/profils/${profil}/progression/addition`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'X-Cle-Parent': cle },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ niveau: 1, serie: { niveau: 1, bonnes: 3, numero } }),
       });
     expect((await envoyer(1)).status).toBe(200);
     expect((await envoyer(2)).status).toBe(200);
     expect((await envoyer(3)).status).toBe(429);
     // lecture toujours possible (limite d'écriture seulement)
-    expect((await fetch(`${url}/profils/${profil}/progression`, { headers: { 'X-Cle-Parent': cle } })).status).toBe(200);
+    expect((await fetch(`${url}/profils/${profil}/progression`)).status).toBe(200);
   });
 
   it('toutes les routes d’un profil (lectures comprises) sont limitées', async () => {
     const url = await demarrer({ limites: { ...LIMITES, profil: { max: 2, fenetreMs: 60_000 } } });
-    const profil = randomUUID();
+    const [profil] = profils;
     expect((await fetch(`${url}/profils/${profil}/album`)).status).toBe(200);
-    expect((await fetch(`${url}/profils/${profil}/reglages`)).status).toBe(401);
+    expect((await fetch(`${url}/profils/${profil}/reglages`)).status).toBe(200);
     expect((await fetch(`${url}/profils/${profil}/album`)).status).toBe(429);
   });
 
   it('par adresse IP (derrière nginx : X-Forwarded-For), quel que soit le profil ; /api/sante jamais limitée', async () => {
-    const url = await demarrer({ limites: { ip: { max: 2, fenetreMs: 60_000 } } });
+    // 5 par IP : l'ouverture de la session et les 2 profils de test (depuis 127.0.0.1) restent sous la limite
+    const url = await demarrer({ limites: { ip: { max: 5, fenetreMs: 60_000 } } });
     const depuis = (ip) => ({ 'X-Forwarded-For': ip });
-    expect((await ajouter(url, randomUUID(), depuis('203.0.113.7'))).status).toBe(200);
-    expect((await ajouter(url, randomUUID(), depuis('203.0.113.7'))).status).toBe(200);
-    expect((await ajouter(url, randomUUID(), depuis('203.0.113.7'))).status).toBe(429);
+    for (let i = 0; i < 5; i++) expect((await ajouter(url, profils[i % 2], depuis('203.0.113.7'))).status).toBe(200);
+    expect((await ajouter(url, profils[0], depuis('203.0.113.7'))).status).toBe(429);
     // autre client (adresse publique différente relayée par le proxy de confiance) : compteur distinct
-    expect((await ajouter(url, randomUUID(), depuis('198.51.100.9'))).status).toBe(200);
+    expect((await ajouter(url, profils[1], depuis('198.51.100.9'))).status).toBe(200);
     // une adresse insérée par un client public avant la sienne ne change rien : seule la dernière publique compte
-    expect((await ajouter(url, randomUUID(), depuis('10.0.0.1, 203.0.113.7'))).status).toBe(429);
-    expect((await ajouter(url, randomUUID(), depuis('198.51.100.1, 203.0.113.7'))).status).toBe(429);
+    expect((await ajouter(url, profils[0], depuis('10.0.0.1, 203.0.113.7'))).status).toBe(429);
+    expect((await ajouter(url, profils[1], depuis('198.51.100.1, 203.0.113.7'))).status).toBe(429);
     expect((await fetch(`${url}/sante`)).status).toBe(200);
   });
 });
@@ -200,8 +201,11 @@ describe('API : plusieurs instances derrière le même relais, une seule base', 
     await new Promise((r) => s.once('listening', r));
     const base = `http://127.0.0.1:${s.address().port}`;
     // une session pour toutes les instances (même base, même secret)
-    if (depot && !sessions.has(depot)) sessions.set(depot, await ouvrirSession(base));
-    fetch = fetchAvecCookie(sessions.get(depot));
+    if (depot && !sessions.has(depot)) {
+      const cookie = await ouvrirSession(base);
+      sessions.set(depot, { cookie, profil: (await creerProfils(base, cookie, 1))[0] });
+    }
+    fetch = fetchAvecCookie(sessions.get(depot)?.cookie);
     return `${base}/api`;
   }
   const sessions = new Map();
@@ -215,7 +219,7 @@ describe('API : plusieurs instances derrière le même relais, une seule base', 
   it('la limite vaut pour l’ensemble des instances (pas multipliée par leur nombre), même après redémarrage', async () => {
     const depot = creerDepotMemoire();
     const [a, b] = [await instance(depot), await instance(depot)];
-    const profil = randomUUID();
+    const { profil } = sessions.get(depot);
     expect((await ajouter(a, profil)).status).toBe(200);
     expect((await ajouter(b, profil)).status).toBe(200);
     expect((await ajouter(a, profil)).status).toBe(200);

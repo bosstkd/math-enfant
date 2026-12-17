@@ -27,7 +27,7 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 5. Aucun profil encore créé : Pilou et un seul bouton « Parents » s'affichent ; il ouvre l'espace parent, toujours protégé par sa question. Les profils se créent, se renomment et se suppriment **uniquement** dans « Mes enfants » de l'espace parent, jamais depuis l'écran des avatars.
 6. L'écran des avatars n'a ni lien vers l'extérieur, ni publicité, ni champ à remplir.
 
-À ce jour, les progrès, l'album et les réglages restent ceux de l'appareil (communs à tous les avatars choisis sur cet appareil) : ils ne sont pas encore rangés séparément par enfant.
+Chaque enfant a **ses propres** progrès, étoiles, notions, autocollants, opérations proposées et réglage du son : quand Lou puis Sam jouent l'un après l'autre sur le même appareil, rien de Lou n'apparaît chez Sam. Ses données le suivent sur tout appareil où le parent est connecté. Seule une partie interrompue en cours de série reste commune à l'appareil.
 
 ## Jouer sans connexion
 
@@ -229,7 +229,7 @@ Chaque opération a **trois niveaux**, affichés sous le titre par **trois étoi
 
 Le niveau **ne redescend jamais**. Aucun score n'est affiché à l'enfant.
 
-Le niveau de chaque opération est **retenu automatiquement** : en revenant plus tard dans l'application (sur le même navigateur), l'enfant retrouve ses étoiles. Pour cela, l'application crée un identifiant aléatoire anonyme (une suite de lettres et de chiffres, sans nom ni information personnelle), gardé dans le navigateur. Si les données du navigateur sont effacées, la progression repart au niveau 1.
+Le niveau de chaque opération est **retenu automatiquement** pour l'enfant qui joue (son avatar) : en revenant plus tard dans l'application, il retrouve ses étoiles, gardées dans le navigateur et sur le serveur avec le compte parent. Si les données du navigateur sont effacées, elles reviennent du serveur dès que le parent est connecté.
 
 ## Les encouragements de Pilou
 
@@ -301,7 +301,7 @@ Une série quittée avant la fin (bouton « Accueil », retour…) ne donne pas 
 3. Aucun chiffre n'est affiché (ni total, ni nombre d'exemplaires), et l'album n'est montré nulle part ailleurs : ni dans l'espace parent, ni en partage, ni en classement.
 4. Touchez **« Accueil »** pour revenir.
 
-Les autocollants sont gardés dans le navigateur (ils restent après un rechargement de la page) et sauvegardés sur le serveur avec le même profil anonyme que la progression ; aucune information personnelle n'est demandée.
+Les autocollants sont gardés dans le navigateur (ils restent après un rechargement de la page) et sauvegardés sur le serveur avec le profil de l'enfant (son avatar), comme la progression ; aucune information personnelle n'est demandée.
 
 ## Voir mes progrès
 
@@ -373,11 +373,13 @@ Un surnom vide ou trop long est refusé avec le message « Le surnom doit compte
 
 **Supprimer un profil** : touchez **« Supprimer »** à côté du surnom. La question « Supprimer [surnom] et toute sa progression ? » s'affiche. Touchez **« Oui, supprimer »** pour confirmer, ou « Annuler ». La suppression est **définitive** : le profil et toutes ses données (niveaux, séries, notions, album, opérations choisies, réglage du son) sont effacés du serveur.
 
-Bon à savoir : les profils sont gardés sur le serveur avec votre compte (ils nécessitent une connexion) ; ils ne sont visibles que par votre compte. Pour l'instant, l'enfant joue encore sur le profil de l'appareil : le choix d'un profil depuis l'espace enfant viendra plus tard.
+Bon à savoir : les profils et leurs données sont gardés sur le serveur avec votre compte (ils nécessitent une connexion) ; ils ne sont visibles que par votre compte.
+
+**Progrès d'avant les profils** : la première fois que vous voyez « Mes enfants » sur un appareil où un enfant jouait déjà, ses progrès, son album et ses réglages sont rangés automatiquement dans le **premier profil** de la liste (une seule fois, rien n'est effacé). De même, sur le serveur, les données enregistrées avant les comptes sont rangées dans le premier profil créé par le premier compte de l'installation.
 
 ### Consulter les progrès
 
-Une fois la question résolue et le compte connecté, une carte par opération, puis une carte « Dizaines et unités », indiquent :
+Une fois la question résolue et le compte connecté, la rangée **« Enfant suivi »** montre l'avatar de chacun de vos enfants : touchez un avatar pour voir **ses** progrès et régler **ses** jeux (l'avatar choisi s'entoure d'un cadre ; au départ, c'est l'enfant qui joue sur cet appareil). Sans aucun profil, le tableau montre les données de l'appareil. En dessous, une carte par opération, puis une carte « Dizaines et unités », indiquent :
 
 - le **niveau atteint** : « Niveau 2 sur 3 » ;
 - le **taux de bonnes réponses** : la part des calculs réussis du premier coup, sur toutes les séries jouées dans cette opération, par exemple « Bonnes réponses : 72 % (18 sur 25) ». Une opération jamais jouée indique « Pas encore pratiquée ».
@@ -390,12 +392,12 @@ La carte « Dizaines et unités » se consulte seulement (niveau et taux de bonn
 2. Décochez la case pour retirer l'opération : elle disparaît aussitôt de la page d'accueil (et son adresse renvoie à l'accueil). Cochez-la de nouveau pour la remettre.
 3. Il reste toujours au moins une opération : la case de la dernière opération proposée ne peut pas être décochée.
 
-Le choix est enregistré automatiquement, dans le navigateur et sur le serveur. Les progrès de l'opération retirée sont conservés.
+Le choix est enregistré automatiquement, dans le navigateur et sur le serveur, **pour l'enfant suivi seulement** : chaque enfant a ses propres opérations. Les progrès de l'opération retirée sont conservés.
 
 ### Couper les sons
 
 1. Sous le tableau, la case **« Sons »** est cochée par défaut : les sons sont autorisés.
-2. Décochez-la pour couper tous les sons de l'espace enfant. Le bouton son de l'enfant reste visible, mais bloqué sur « son coupé », avec un petit cadenas : l'enfant ne peut pas remettre le son.
+2. Décochez-la pour couper tous les sons de l'espace enfant (pour l'enfant suivi seulement). Le bouton son de l'enfant reste visible, mais bloqué sur « son coupé », avec un petit cadenas : l'enfant ne peut pas remettre le son.
 3. Recochez-la pour autoriser de nouveau les sons : le dernier choix de l'enfant (son actif ou coupé) s'applique aussitôt.
 
 Ce réglage est enregistré automatiquement avec les autres réglages, dans le navigateur et sur le serveur.
@@ -461,5 +463,5 @@ Tous les écrans de l'enfant suivent la même présentation, pour qu'il s'y retr
 - Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois. Si le serveur reste en panne alors que le réseau est là, l'application réessaie aussi d'elle-même, de plus en plus espacé (15 s, 30 s, 1 min, 2 min, puis toutes les 5 min), sans rien afficher à l'enfant.
 - Aucun chronomètre ni classement ; les autocollants ne sont ni comptés ni partagés.
 - Les sons sont rangés dans l'application elle-même : aucun son n'est chargé depuis un autre site.
-- La progression et l'album sont rattachés à un identifiant anonyme créé par l'appareil, sans aucune information personnelle. L'appareil crée aussi une clé secrète, sans rien demander : seul cet appareil peut ensuite lire ou enregistrer la progression et les réglages. Si le stockage du navigateur est effacé, l'identifiant et la clé disparaissent ensemble et l'application repart d'un nouveau profil.
+- La progression, l'album et les réglages sont rattachés au profil de l'enfant (surnom et avatar, sans aucune information personnelle) dans le compte parent : seul ce compte peut les lire ou les modifier ; un autre compte est refusé.
 - Une série jouée hors ligne garde la date où elle a été jouée, même si elle est envoyée plus tard ; même après de très nombreuses séries hors ligne, aucun calcul n'est perdu dans les totaux de l'espace parent.

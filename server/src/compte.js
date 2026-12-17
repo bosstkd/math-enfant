@@ -169,6 +169,11 @@ export function depotComptesMongo(db) {
     async effacerTentatives(cle) {
       await tentatives.deleteOne({ _id: cle });
     },
+    /** Identifiant du premier compte créé sur l'installation (migration, story #258), ou null. */
+    async premierCompteId() {
+      const [document] = await comptes.find({}, { projection: { _id: 1 } }).sort({ creeLe: 1, _id: 1 }).limit(1).toArray();
+      return document ? String(document._id) : null;
+    },
   };
 }
 
@@ -208,6 +213,10 @@ export function depotComptesMemoire() {
     },
     async effacerTentatives(cle) {
       tentatives.delete(cle);
+    },
+    async premierCompteId() {
+      const [premier] = comptes.values();
+      return premier?.id ?? null;
     },
     /** Tests : contenu brut (aucun mot de passe en clair attendu). */
     contenuComptes() {

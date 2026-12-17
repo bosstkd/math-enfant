@@ -1,7 +1,7 @@
 // Jeu « Le marché » (espace Addition) : choix de l'étal, paiement au toucher, correction, progression, autocollant.
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import { ETALS } from '../src/data/marche.js';
 import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.js';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
@@ -9,15 +9,21 @@ import { MESSAGE_AUTOCOLLANT } from '../src/components/Exercice.jsx';
 import { MESSAGE_MARCHE } from '../src/pages/Marche.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
 import { CLE_PARTIES } from '../src/services/parties.js';
-import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, obtenirProfil } from '../src/services/progression.js';
+import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const nombre = (el) => Number(el.textContent.match(/\d+/)[0]);
 const plateau = () => within(screen.getByTestId('plateau')).queryAllByRole('button');
 const totalPanier = () => screen.getAllByTestId('prix').map(nombre).reduce((s, p) => s + p, 0);
-const activer = (operations) => localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: operations, version: 1 }));
+const activer = (operations) => localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: operations, version: 1 }));
 
 async function composer(utilisateur, montant) {
   let reste = montant;
@@ -163,14 +169,14 @@ describe('Le marché', () => {
     }
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
     expect(screen.getByTestId('autocollant-gagne')).toHaveTextContent(MESSAGE_AUTOCOLLANT);
-    expect(Object.values(JSON.parse(localStorage.getItem(CLE_ALBUM)))).toEqual([1]);
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).addition).toBe(2);
-    const series = JSON.parse(localStorage.getItem(CLE_SERIES));
+    expect(Object.values(JSON.parse(localStorage.getItem(cle(CLE_ALBUM))))).toEqual([1]);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).addition).toBe(2);
+    const series = JSON.parse(localStorage.getItem(cle(CLE_SERIES)));
     expect(series.addition).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(series).not.toHaveProperty('marche');
-    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).addition).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
-    expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/addition`);
+    expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/addition`);
     expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('marche-fruits');
 
     // Série suivante au niveau 2 : total au-delà de 20 €, ≤ 100 €.
@@ -186,8 +192,8 @@ describe('Le marché', () => {
     await payerJuste(utilisateur);
     const panier = screen.getByRole('list', { name: 'Panier' }).textContent;
     premiere.unmount();
-    expect(localStorage.getItem(CLE_SERIES)).toBeNull();
-    expect(localStorage.getItem(CLE_ALBUM)).toBeNull();
+    expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull();
+    expect(localStorage.getItem(cle(CLE_ALBUM))).toBeNull();
 
     rendreApp('/operation/addition/marche');
     await ouvrirEtal(utilisateur, 'Jouets');
@@ -196,7 +202,7 @@ describe('Le marché', () => {
   });
 
   it('niveau 3 enregistré : paniers de 3 objets, total ≤ 100 €', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 3 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 3 }));
     const utilisateur = userEvent.setup();
     rendreApp('/operation/addition/marche');
     await ouvrirEtal(utilisateur, 'Boulangerie');

@@ -26,11 +26,26 @@ export const fetchAvecCookie = (cookie) => (adresse, init = {}) =>
 export const baseDe = (adresse) => new URL(adresse).origin;
 
 /**
- * Démarre l'API de test (coût bcrypt abaissé) et, si elle a un dépôt, ouvre une session.
- * Un `obtenirDepot` qui crée un dépôt neuf à chaque appel est figé sur le premier (sinon la session serait perdue).
- * Renvoie { serveur, base, cookie, fetch } : `fetch` envoie le cookie de session à chaque requête.
+ * Crée `nombre` profils d'enfants pour le compte du `cookie` (story #258 : les données de jeu n'existent que pour un
+ * profil d'enfant du compte connecté) ; renvoie leurs identifiants, dans l'ordre de création.
  */
-export async function demarrerApi(creerApp, options = {}) {
+export async function creerProfils(base, cookie, nombre = 2) {
+  const ids = [];
+  for (let i = 0; i < nombre; i++) {
+    const rep = await fetchAvecCookie(cookie)(`${base}/api/profils`, json({ surnom: `Enfant ${i + 1}`, avatarId: 'chat' }));
+    if (rep.status !== 201) throw new Error(`création du profil : ${rep.status}`);
+    ids.push((await rep.json()).id);
+  }
+  return ids;
+}
+
+/**
+ * Démarre l'API de test (coût bcrypt abaissé) et, si elle a un dépôt, ouvre une session et crée deux profils
+ * d'enfants de ce compte (`profils`, story #258 ; `options.profils` = autre nombre).
+ * Un `obtenirDepot` qui crée un dépôt neuf à chaque appel est figé sur le premier (sinon la session serait perdue).
+ * Renvoie { serveur, base, cookie, fetch, profils } : `fetch` envoie le cookie de session à chaque requête.
+ */
+export async function demarrerApi(creerApp, { profils: nombreProfils = 2, ...options } = {}) {
   let obtenir = options.obtenirDepot;
   if (obtenir) {
     const premier = obtenir();
@@ -40,5 +55,6 @@ export async function demarrerApi(creerApp, options = {}) {
   await new Promise((r) => serveur.once('listening', r));
   const base = `http://127.0.0.1:${serveur.address().port}`;
   const cookie = obtenir?.()?.creerCompte ? await ouvrirSession(base) : null;
-  return { serveur, base, cookie, fetch: fetchAvecCookie(cookie) };
+  const profils = cookie && obtenir?.()?.creerProfil ? await creerProfils(base, cookie, nombreProfils) : [];
+  return { serveur, base, cookie, fetch: fetchAvecCookie(cookie), profils };
 }

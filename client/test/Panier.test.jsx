@@ -3,17 +3,23 @@
 // existantes (règle partagée espionnée) et autocollant.
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MESSAGE_AUTOCOLLANT } from '../src/components/Exercice.jsx';
 import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.js';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MESSAGE_PARTAGE, MESSAGE_SACHETS } from '../src/pages/Panier.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
 import { CLE_PARTIES } from '../src/services/parties.js';
-import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, obtenirProfil } from '../src/services/progression.js';
+import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const appels = vi.hoisted(() => []);
 vi.mock('../src/logique/progression.js', async (importOriginal) => {
@@ -28,7 +34,7 @@ vi.mock('../src/logique/progression.js', async (importOriginal) => {
   };
 });
 
-const activer = (operations) => localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: operations, version: 1 }));
+const activer = (operations) => localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: operations, version: 1 }));
 const reserve = () => within(screen.getByRole('list', { name: 'Réserve' })).queryAllByRole('button');
 const nbSachets = () => screen.getAllByTestId('sachet').length;
 const parSachet = () => Number(screen.getByTestId('par-sachet').textContent);
@@ -185,14 +191,14 @@ describe('Mode sachets', () => {
     }
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
     expect(screen.getByTestId('autocollant-gagne')).toHaveTextContent(MESSAGE_AUTOCOLLANT);
-    expect(Object.values(JSON.parse(localStorage.getItem(CLE_ALBUM)))).toEqual([1]);
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).multiplication).toBe(2);
-    const series = JSON.parse(localStorage.getItem(CLE_SERIES));
+    expect(Object.values(JSON.parse(localStorage.getItem(cle(CLE_ALBUM))))).toEqual([1]);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).multiplication).toBe(2);
+    const series = JSON.parse(localStorage.getItem(cle(CLE_SERIES)));
     expect(series.multiplication).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(series).not.toHaveProperty('panier');
-    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).multiplication).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).multiplication).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
-    expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/multiplication`);
+    expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/multiplication`);
     expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('panier-sachets');
   });
 
@@ -204,7 +210,7 @@ describe('Mode sachets', () => {
     await u.click(reserve()[0]);
     expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).toHaveProperty('panier-sachets');
     premiere.unmount();
-    expect(localStorage.getItem(CLE_SERIES)).toBeNull();
+    expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull();
     rendreApp('/operation/multiplication/panier');
     expect(screen.getByRole('list', { name: 'Calcul 2 sur 5' })).toBeInTheDocument();
     expect(screen.getByTestId('consigne-sachets').textContent).toBe(consigne);

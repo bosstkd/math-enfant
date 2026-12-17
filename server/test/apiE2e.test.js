@@ -1,10 +1,10 @@
 // API réelle des tests navigateur (server/e2e/apiE2e.js) : base choisie, repli en mémoire signalé, routes réelles.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ouvrirSession } from './session.js';
+import { COUT_TESTS, creerProfils, ouvrirSession } from './session.js';
+import { COUT_BCRYPT } from '../src/compte.js';
 import { describe, expect, it, vi } from 'vitest';
-import { profilDepuisCle } from '../../partage/profil.js';
-import { PORT_API_E2E, demarrerApiE2e, preparerBase, verifierVersionServeur } from '../e2e/apiE2e.js';
+import { COUT_HACHAGE_E2E, PORT_API_E2E, demarrerApiE2e, preparerBase, verifierVersionServeur } from '../e2e/apiE2e.js';
 import { VERSION_MONGO, echecBibliotheque, lancerMongoTemporaire, messageBinaireImpossible } from '../e2e/mongoTemporaire.js';
 import { versionMongoProduction } from './versionMongo.js';
 
@@ -93,17 +93,16 @@ describe('mongod temporaire figé en MongoDB 4.4.29 (e2e/mongoTemporaire.js)', (
 });
 
 describe('API e2e : application réelle', () => {
-  it('routes de production (santé, clé du profil, progression) sur le port choisi', async () => {
+  it('routes de production (santé, profil d’enfant du compte, progression) sur le port choisi', async () => {
     const api = await demarrerApiE2e({ port: 0, lancerMongo: echec, journal: () => {} });
     try {
       const url = (chemin) => `http://127.0.0.1:${api.port}${chemin}`;
       expect(await (await fetch(url('/api/sante'))).json()).toMatchObject({ statut: 'ok' });
-      // compte parent + session exigés (story #255), en plus de la clé du profil
-      expect((await fetch(url(`/api/profils/${profilDepuisCle('b'.repeat(64))}/progression`))).status).toBe(401);
+      // compte parent + session exigés (story #255), profil d'enfant du compte (story #258)
+      expect((await fetch(url('/api/profils/0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70/progression'))).status).toBe(401);
       const cookie = await ouvrirSession(`http://127.0.0.1:${api.port}`);
-      const cle = 'b'.repeat(64);
-      const profil = profilDepuisCle(cle);
-      const entetes = { 'Content-Type': 'application/json', 'X-Cle-Parent': cle, cookie };
+      const [profil] = await creerProfils(`http://127.0.0.1:${api.port}`, cookie, 1);
+      const entetes = { 'Content-Type': 'application/json', cookie };
       const put = await fetch(url(`/api/profils/${profil}/progression/addition`), {
         method: 'PUT',
         headers: entetes,
@@ -112,10 +111,19 @@ describe('API e2e : application réelle', () => {
       expect(put.status).toBe(200);
       const lu = await (await fetch(url(`/api/profils/${profil}/progression`), { headers: entetes })).json();
       expect(lu.niveaux.addition).toBe(2);
-      expect((await fetch(url(`/api/profils/${profil}/progression`), { headers: { cookie } })).status).toBe(401);
+      // profil d'un autre compte : 403
+      const autre = await ouvrirSession(`http://127.0.0.1:${api.port}`);
+      expect((await fetch(url(`/api/profils/${profil}/progression`), { headers: { cookie: autre } })).status).toBe(403);
     } finally {
       await api.arreter();
     }
+  });
+
+  it('hachage au coût des tests (COUT_HACHAGE_E2E = COUT_TESTS) : parcours « API réelle » tenus sous 30 s', () => {
+    expect(COUT_HACHAGE_E2E).toBe(COUT_TESTS);
+    expect(COUT_HACHAGE_E2E).toBeLessThan(COUT_BCRYPT);
+    const source = readFileSync(join(racine, 'server/e2e/apiE2e.js'), 'utf8');
+    expect(source).toMatch(/creerApp\(\{[^}]*coutHachage: COUT_HACHAGE_E2E[^}]*\}\)/);
   });
 
   it('même port que celui relayé par Playwright (client/playwright.config.js)', () => {

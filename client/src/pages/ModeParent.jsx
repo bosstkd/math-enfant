@@ -6,9 +6,12 @@ import MesEnfants from '../components/MesEnfants.jsx';
 import InstallerApplication from '../components/InstallerApplication.jsx';
 import MiseAJourApplication from '../components/MiseAJourApplication.jsx';
 import ReglageSons from '../components/ReglageSons.jsx';
+import SelecteurProfil from '../components/SelecteurProfil.jsx';
 import TableauParent from '../components/TableauParent.jsx';
+import { profilSuivi } from '../logique/joueurs.js';
 import { basculerOperation } from '../logique/reglages.js';
 import { lireSession } from '../services/compte.js';
+import { joueurActif, joueursMemorises, memoriserJoueurs } from '../services/joueurs.js';
 import { progressionLocale, synchroniserProgression } from '../services/progression.js';
 import {
   enregistrerOperationsActives,
@@ -21,7 +24,8 @@ import Dessin from '../components/Dessin.jsx';
 
 // Mode parent (route /parent) : contrôle parental, puis compte parent (connexion ou création, story #255 ; session
 // gardée par un cookie httpOnly), puis « Mes enfants » (profils du compte, story #256 ; compte connecté seulement),
-// puis progrès, choix des opérations, réglage « Sons » et
+// puis progrès, choix des opérations et réglage « Sons » du profil d'enfant choisi (sélecteur d'avatars, story #258),
+// puis
 // installation de l'application (seul endroit où elle est proposée, story #245) et mise à jour vers une nouvelle
 // version déjà téléchargée (story #247, seul endroit où elle est proposée).
 // Le déverrouillage n'est gardé qu'en mémoire : la question est reposée à chaque visite.
@@ -45,6 +49,13 @@ export default function ModeParent() {
 // reste fermée sans session (rien n'est lu ni envoyé tant que le compte n'est pas connecté).
 function EspaceCompte() {
   const [session, setSession] = useState({ etat: 'verification' });
+  // Profils du compte : ceux connus sur l'appareil, puis la liste lue par « Mes enfants » (gardée pour l'appareil).
+  const [profils, setProfils] = useState(() => joueursMemorises() ?? []);
+
+  function profilsLus(liste) {
+    setProfils(liste);
+    memoriserJoueurs(liste);
+  }
 
   useEffect(() => {
     let actif = true;
@@ -67,49 +78,63 @@ function EspaceCompte() {
       {session.etat === 'connecte' ? (
         <>
           <BarreCompte email={session.email} onDeconnecte={() => setSession({ etat: 'deconnecte' })} />
-          <MesEnfants onSessionPerdue={() => setSession({ etat: 'deconnecte' })} />
+          <MesEnfants onSessionPerdue={() => setSession({ etat: 'deconnecte' })} onProfils={profilsLus} />
         </>
       ) : (
         <p className="compte-parent__hors-connexion" data-testid="compte-hors-connexion">
           {MESSAGE_HORS_CONNEXION_COMPTE}
         </p>
       )}
-      <Consultation />
+      <Consultation profils={profils} />
     </>
   );
 }
 
-function Consultation() {
-  const [progression, setProgression] = useState(progressionLocale);
-  const [actives, setActives] = useState(operationsActivesLocales);
-  const [sons, setSons] = useState(sonsAutorisesLocaux);
+// Progrès et réglages du profil d'enfant choisi (story #258). Aucun profil sur le compte : données de cet appareil.
+export const AIDE_SELECTEUR = 'Touchez l’avatar d’un enfant pour voir ses progrès et régler ses jeux.';
+
+function Consultation({ profils = [] }) {
+  const [choisi, setChoisi] = useState(null);
+  const profil = profilSuivi(profils, choisi, joueurActif()?.id);
+  const [progression, setProgression] = useState(() => progressionLocale(profil));
+  const [actives, setActives] = useState(() => operationsActivesLocales(profil));
+  const [sons, setSons] = useState(() => sonsAutorisesLocaux(profil));
 
   useEffect(() => {
     let actif = true;
-    synchroniserProgression().then((p) => actif && setProgression(p));
-    synchroniserReglages().then((a) => {
+    setProgression(progressionLocale(profil));
+    setActives(operationsActivesLocales(profil));
+    setSons(sonsAutorisesLocaux(profil));
+    synchroniserProgression(profil).then((p) => actif && setProgression(p));
+    synchroniserReglages(profil).then((a) => {
       if (!actif) return;
       setActives(a);
-      setSons(sonsAutorisesLocaux());
+      setSons(sonsAutorisesLocaux(profil));
     });
     return () => {
       actif = false;
     };
-  }, []);
+  }, [profil]);
 
   function basculer(id) {
     const nouvelles = basculerOperation(actives, id);
     setActives(nouvelles);
-    enregistrerOperationsActives(nouvelles);
+    enregistrerOperationsActives(nouvelles, profil);
   }
 
   function changerSons(valeur) {
     setSons(valeur);
-    enregistrerSons(valeur);
+    enregistrerSons(valeur, profil);
   }
 
   return (
-    <section className="consultation-parent" aria-label="Progrès et réglages">
+    <section className="consultation-parent" aria-label="Progrès et réglages" data-profil={profil ?? ''}>
+      {profils.length > 0 && (
+        <>
+          <p className="consultation-parent__profil">{AIDE_SELECTEUR}</p>
+          <SelecteurProfil profils={profils} choisi={profil} onChoisir={setChoisi} />
+        </>
+      )}
       <p className="consultation-parent__aide">
         Décochez une opération pour ne plus la proposer à votre enfant (au moins une reste proposée).
       </p>

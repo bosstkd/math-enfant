@@ -7,7 +7,6 @@
 // Version : celle de la production (FROM mongo:4.4.29 de mongo/Dockerfile, seule version du dépôt) ; une autre version
 // est signalée, et refusée si MONGO_VERSION_OBLIGATOIRE=1 (image des tests, CI).
 import { randomBytes, randomUUID } from 'node:crypto';
-import { profilDepuisCle } from '../../partage/profil.js';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { versionMongoProduction } from './versionMongo.js';
@@ -20,9 +19,10 @@ import { CALCUL_JS, CALCUL_MONGO } from '../../partage/niveaux.js';
 import { LIMITES } from '../src/limiteur.js';
 import { controleVersionServeur } from '../src/versionServeur.js';
 import { OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES, verifierOperateurs } from './operateursMongo.js';
-import { COLLECTION_REGLAGES, empreinteCle } from '../src/reglages.js';
+import { COLLECTION_REGLAGES } from '../src/reglages.js';
+import { COLLECTION_MIGRATIONS, MIGRATION_DONNEES_SANS_PROFIL } from '../src/migration.js';
 import { COLLECTION_COMPTES, COLLECTION_SESSIONS, COLLECTION_TENTATIVES, FENETRE_TENTATIVES_MS, NOM_COOKIE } from '../src/compte.js';
-import { COUT_TESTS, motDePasseTest, ouvrirSession } from './session.js';
+import { COUT_TESTS, creerProfils, motDePasseTest, ouvrirSession } from './session.js';
 
 const ATTENTE_DEMARRAGE = 600_000; // premier téléchargement du binaire
 
@@ -187,7 +187,7 @@ describe.skipIf(!disponible)('Profils d’enfants sur une vraie base', { timeout
     for (const p of [id, garde.id]) {
       await dep.enregistrer(p, 'addition', 2, { niveau: 1, bonnes: 5, numero: 1 });
       await dep.enregistrer(p, 'multiplication', 1, { niveau: 1, bonnes: 3, numero: 2 });
-      await dep.enregistrerReglages(p, ['addition'], empreinteCle(randomBytes(32).toString('hex')), false);
+      await dep.enregistrerReglages(p, ['addition'], false);
       await dep.ajouterAutocollant(p, 'soleil', randomUUID());
     }
     expect(await dep.supprimerProfil(id, 'compte-x')).toBe(false);
@@ -199,6 +199,72 @@ describe.skipIf(!disponible)('Profils d’enfants sur une vraie base', { timeout
     expect(await base.collection(COLLECTION_PROFILS).countDocuments({ _id: id })).toBe(0);
     expect(await dep.lireProfil(id)).toBeNull();
     expect((await dep.listerProfils('compte-c')).map((p) => p.id)).toEqual([garde.id]);
+  });
+});
+
+// Story #258 : données d'avant les profils d'enfants rattachées une fois au premier profil du premier compte, sur la
+// vraie base (index uniques compris), sans aucun document effacé.
+describe.skipIf(!disponible)('Migration des données sans profil sur une vraie base', { timeout: 30_000 }, () => {
+  let base;
+  let dep;
+  beforeAll(async () => {
+    base = client.db(`${nomBase}-migration`);
+    dep = creerDepotMongo(base);
+    await dep.initialiser();
+  });
+  afterAll(async () => {
+    await base?.dropDatabase();
+  });
+
+  const compter = async () => {
+    const comptes = {};
+    for (const nom of [COLLECTION, COLLECTION_ALBUMS, COLLECTION_REGLAGES]) comptes[nom] = await base.collection(nom).countDocuments({});
+    return comptes;
+  };
+
+  it('une seule fois, au premier profil du premier compte ; relancée sans effet ; même nombre de documents', async () => {
+    // deux anciens profils d'appareil (le plus récent gagne en cas de conflit), plus un document sans profilId
+    const ancien = randomUUID();
+    const recent = randomUUID();
+    await dep.enregistrer(ancien, 'addition', 1, { niveau: 1, bonnes: 1, numero: 1 });
+    await dep.enregistrer(ancien, 'division', 2, { niveau: 1, bonnes: 5, numero: 2 });
+    await dep.ajouterAutocollant(ancien, 'lune', randomUUID());
+    await new Promise((r) => setTimeout(r, 5));
+    await dep.enregistrer(recent, 'addition', 2, { niveau: 1, bonnes: 4, numero: 1 });
+    await dep.enregistrerReglages(recent, ['multiplication'], false);
+    await base.collection(COLLECTION_ALBUMS).insertOne({ autocollants: { etoile: 1 } });
+    const avant = await compter();
+    expect(await dep.compterDocuments()).toEqual(avant);
+    expect(await dep.migrerDonneesSansProfil()).toEqual({ etat: 'en-attente', profilId: null });
+
+    expect(await dep.creerCompte('premier@exemple.fr', 'h')).toBe(true);
+    expect(await dep.creerCompte('second@exemple.fr', 'h')).toBe(true);
+    const premierCompte = (await dep.lireCompte('premier@exemple.fr')).id;
+    const second = (await dep.lireCompte('second@exemple.fr')).id;
+    await dep.creerProfil(second, 'Autre', 'chien');
+    expect((await dep.migrerDonneesSansProfil()).etat).toBe('en-attente');
+    const cible = (await dep.creerProfil(premierCompte, 'Lou', 'chat')).id;
+    await dep.creerProfil(premierCompte, 'Sam', 'panda');
+
+    const r = await dep.migrerDonneesSansProfil();
+    expect(r).toMatchObject({ etat: 'faite', profilId: cible });
+    expect(r.bilan[COLLECTION]).toEqual({ deplaces: 2, gardes: 1 });
+    const lu = await dep.lire(cible);
+    expect(lu.niveaux).toMatchObject({ addition: 2, division: 2 });
+    expect(lu.totaux.addition).toEqual({ bonnes: 4, exercices: 5 });
+    expect((await dep.lireReglages(cible)).operationsActives).toEqual(['multiplication']);
+    expect((await dep.lireAlbum(cible)).autocollants).toEqual({ lune: 1 }); // le plus récent ; l'autre gardé
+    expect((await base.collection(COLLECTION).findOne({ profilId: ancien, operation: 'addition' })).totaux.bonnes).toBe(1);
+    expect(await base.collection(COLLECTION).findOne({ profilId: cible, operation: 'division' })).toMatchObject({ profilIdOrigine: ancien });
+    expect(await compter()).toEqual(avant);
+    expect(await base.collection(COLLECTION_MIGRATIONS).findOne({ _id: MIGRATION_DONNEES_SANS_PROFIL })).toMatchObject({ profilId: cible });
+
+    // relancée (démarrage de l'API, création d'un autre profil, script) : aucun effet
+    expect(await dep.migrerDonneesSansProfil()).toMatchObject({ etat: 'deja-faite', profilId: cible });
+    await Promise.all([dep.migrerDonneesSansProfil(), dep.migrerDonneesSansProfil()]);
+    expect(await compter()).toEqual(avant);
+    expect(await dep.lire(cible)).toEqual(lu);
+    expect(await base.collection(COLLECTION_MIGRATIONS).countDocuments({})).toBe(1);
   });
 });
 
@@ -359,17 +425,6 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect(lu.totaux.division).toEqual({ bonnes: 6, exercices: 15 });
   });
 
-  it('clé du profil : première empreinte retenue (même en simultané), sans créer de version de réglages', async () => {
-    const p = profil();
-    const resultats = await Promise.all(['e1', 'e2', 'e3', 'e1'].map((e) => depot.verifierCle(p, e)));
-    const gagnante = (await db.collection(COLLECTION_REGLAGES).findOne({ profilId: p })).empreinteCleParent;
-    expect(resultats).toEqual(['e1', 'e2', 'e3', 'e1'].map((e) => e === gagnante));
-    expect(await depot.verifierCle(p, gagnante)).toBe(true);
-    expect(await depot.lireReglages(p)).toMatchObject({ version: 0 });
-    expect(await depot.enregistrerReglages(p, ['addition'], gagnante)).toMatchObject({ version: 1 });
-    expect(await depot.enregistrerReglages(p, ['addition'], gagnante === 'e1' ? 'e2' : 'e1')).toBeNull();
-  });
-
   it('envois simultanés : aucun doublon de document ni de série', async () => {
     const p = profil();
     const id = randomUUID();
@@ -378,23 +433,24 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     expect((await depot.lire(p)).totaux.division).toEqual({ bonnes: 4, exercices: 5 });
   });
 
-  it('réglages : protégés par la première clé, version incrémentée, empreinte jamais renvoyée', async () => {
+  it('réglages : par profil, version incrémentée (même en simultané)', async () => {
     const p = profil();
-    const cle = empreinteCle('a'.repeat(64));
     expect(await depot.lireReglages(p)).toMatchObject({ operationsActives: ['addition', 'soustraction', 'multiplication', 'division'], version: 0 });
-    const r1 = await depot.enregistrerReglages(p, ['addition'], cle);
+    const r1 = await depot.enregistrerReglages(p, ['addition']);
     expect(r1).toMatchObject({ operationsActives: ['addition'], version: 1 });
-    expect(r1).not.toHaveProperty('empreinteCleParent');
-    expect(await depot.enregistrerReglages(p, ['division'], empreinteCle('b'.repeat(64)))).toBeNull();
-    expect(await depot.enregistrerReglages(p, ['division', 'addition'], cle)).toMatchObject({
+    const simultanes = profil();
+    await Promise.all(Array.from({ length: 4 }, () => depot.enregistrerReglages(simultanes, ['division'])));
+    expect(await depot.lireReglages(simultanes)).toMatchObject({ version: 4 });
+    expect(await db.collection(COLLECTION_REGLAGES).countDocuments({ profilId: simultanes })).toBe(1);
+    expect(await depot.enregistrerReglages(p, ['division', 'addition'])).toMatchObject({
       operationsActives: ['addition', 'division'],
       version: 2,
     });
     expect((await depot.lireReglages(p)).operationsActives).toEqual(['addition', 'division']);
     // réglage « Sons » (story #232) : autorisés par défaut, coupés par le parent, gardés si absents
     expect((await depot.lireReglages(p)).sons).toBe(true);
-    expect(await depot.enregistrerReglages(p, ['addition'], cle, false)).toMatchObject({ sons: false, version: 3 });
-    expect(await depot.enregistrerReglages(p, ['division'], cle)).toMatchObject({ sons: false, version: 4 });
+    expect(await depot.enregistrerReglages(p, ['addition'], false)).toMatchObject({ sons: false, version: 3 });
+    expect(await depot.enregistrerReglages(p, ['division'])).toMatchObject({ sons: false, version: 4 });
   });
 
   it('album : $inc par autocollant, attribution renvoyée comptée une fois (même en simultané)', async () => {
@@ -429,8 +485,8 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     );
     await Promise.all(serveurs.map((s) => new Promise((r) => (s.listening ? r() : s.once('listening', r)))));
     try {
-      const p = randomUUID();
       const cookie = await ouvrirSession(`http://127.0.0.1:${serveurs[0].address().port}`);
+      const [p] = await creerProfils(`http://127.0.0.1:${serveurs[0].address().port}`, cookie, 1);
       const ajouter = (s) =>
         fetch(`http://127.0.0.1:${s.address().port}/api/profils/${p}/album/soleil`, {
           method: 'PUT',
@@ -567,26 +623,23 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
     }
   });
 
-  it('API complète branchée sur la vraie base : PUT puis GET', async () => {
-    const cleNavigateur = randomBytes(32).toString('hex');
-    const p = profilDepuisCle(cleNavigateur); // profil dérivé de la clé (partage/profil.js)
-    // Profil libre, réservation refusée (clé dont il n'est pas dérivé) : rien n'est écrit.
-    expect(await depot.verifierCle(p, empreinteCle('e'.repeat(64)), false)).toBe(false);
-    expect(await db.collection(COLLECTION_REGLAGES).countDocuments({ profilId: p })).toBe(0);
+  it('API complète branchée sur la vraie base : PUT puis GET, profil d’un autre compte refusé (403)', async () => {
     const serveur = creerApp({ obtenirDepot: () => depot, coutHachage: COUT_TESTS }).listen(0);
     await new Promise((r) => serveur.once('listening', r));
     try {
-      const url = `http://127.0.0.1:${serveur.address().port}/api/profils/${p}/progression`;
-      const cookie = await ouvrirSession(`http://127.0.0.1:${serveur.address().port}`);
-      const cle = { 'X-Cle-Parent': cleNavigateur, cookie };
+      const base = `http://127.0.0.1:${serveur.address().port}`;
+      const cookie = await ouvrirSession(base);
+      const [p] = await creerProfils(base, cookie, 1);
+      const url = `${base}/api/profils/${p}/progression`;
       const rep = await fetch(`${url}/addition`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', ...cle },
+        headers: { 'Content-Type': 'application/json', cookie },
         body: JSON.stringify({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: randomUUID() } }),
       });
       expect(rep.status).toBe(200);
-      expect((await fetch(url, { headers: { 'X-Cle-Parent': 'e'.repeat(64), cookie } })).status).toBe(403);
-      const lu = await (await fetch(url, { headers: cle })).json();
+      const autre = await ouvrirSession(base);
+      expect((await fetch(url, { headers: { cookie: autre } })).status).toBe(403);
+      const lu = await (await fetch(url, { headers: { cookie } })).json();
       expect(lu).toMatchObject({ profilId: p, niveaux: { addition: 2 }, series: { addition: { niveau: 1, bonnes: 4 } }, totaux: { addition: { bonnes: 4, exercices: 5 } } });
     } finally {
       serveur.close();

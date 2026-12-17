@@ -1,33 +1,25 @@
 // Parcours contre l'API RÉELLE : aucune interception de /api/** (pas de page.route). En local, Playwright lance
 // server/e2e/apiE2e.js (Express + MongoDB) relayé par « vite preview » ; avec E2E_URL, ce sont les services
-// démarrés (nginx → api → mongo). Chaque test a son propre profil (clé neuve dans un contexte de navigateur neuf).
+// démarrés (nginx → api → mongo). Chaque test a son propre compte et ses profils (contexte de navigateur neuf).
 // Compte parent (story #255) : toute route de profil exige la session du compte ; chaque test crée son compte
-// (e-mail et mot de passe aléatoires) depuis l'écran du mode parent, comme un parent.
+// (e-mail et mot de passe aléatoires) depuis l'écran du mode parent, comme un parent. Story #258 : les données de
+// jeu sont celles d'un profil d'enfant du compte (403 pour un autre compte).
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { deverrouillerParent, resultatAffiche } from './outils.js';
+import { clePartie, injecterParties, partieDernierCalcul } from './partiesCourtes.js';
 
 test.use({ viewport: { width: 360, height: 640 } });
 
-const stockage = (page, cle) => page.evaluate((c) => localStorage.getItem(c), cle);
 const enAttente = (page, cle) => page.evaluate((c) => JSON.parse(localStorage.getItem(c) ?? '[]').length, cle);
 
-// Profil et clé du navigateur, puis lecture directe de l'API (même adresse que l'interface, sous le préfixe).
-async function identite(page) {
-  return { profil: await stockage(page, 'maths-en-jouant.profil'), cle: await stockage(page, 'maths-en-jouant.cle-parent') };
-}
-async function lireApi(page, chemin, cle) {
-  const reponse = await page.request.get(chemin, { headers: cle ? { 'X-Cle-Parent': cle } : {} });
+// Lecture directe de l'API (même adresse que l'interface, sous le préfixe ; cookie de session du contexte).
+async function lireApi(page, chemin) {
+  const reponse = await page.request.get(chemin);
   return { statut: reponse.status(), corps: reponse.ok() ? await reponse.json() : null };
 }
-// Stockage local effacé sauf la clé du profil (nouvel appareil du même parent) : tout vient alors du serveur.
-async function oublierSaufCle(page) {
-  await page.evaluate(() => {
-    const cle = localStorage.getItem('maths-en-jouant.cle-parent');
-    localStorage.clear();
-    localStorage.setItem('maths-en-jouant.cle-parent', cle);
-  });
-}
+// Clé locale d'une donnée de jeu d'un profil (`cleDuProfil` de src/services/stockage.js).
+const cleDuProfil = (base, profil) => `maths-en-jouant.${base}.${profil}`;
 
 // Identifiants aléatoires (aucun mot de passe écrit dans le dépôt) ; e-mail saisi avec des majuscules.
 const nouveauCompte = () => ({ email: `Parent-${randomUUID()}@Exemple.fr`, motDePasse: `e2e-${randomUUID()}` });
@@ -52,15 +44,61 @@ async function creerEtConnecter(page, compte = nouveauCompte()) {
   return compte;
 }
 
-/** Écran des avatars (story #257) : un profil d'enfant créé pour le compte connecté, puis son avatar touché au
- *  lancement (`./`) → accueil de l'enfant. Renvoie le profil créé. */
-async function entrerCommeEnfant(page, surnom = 'Lou', avatarId = 'tortue') {
+/** Compte créé et session ouverte par l'API (cookie du contexte de la page) : pour les tests dont l'objet n'est pas
+ *  l'écran du compte (couvert par creerEtConnecter dans les deux premiers tests), plus court sous Firefox/WebKit. */
+async function connecterParApi(page, compte = nouveauCompte()) {
+  expect((await page.request.post('api/compte', { data: compte })).status()).toBe(200);
+  expect((await page.request.post('api/session', { data: compte })).status()).toBe(200);
+  return compte;
+}
+
+/** Profil d'enfant créé pour le compte connecté (API réelle). */
+async function creerProfil(page, surnom = 'Lou', avatarId = 'tortue') {
   const creation = await page.request.post('api/profils', { data: { surnom, avatarId } });
   expect(creation.status()).toBe(201);
+  return creation.json();
+}
+
+/** Écran des avatars (story #257) : avatar touché au lancement (`./`) → accueil de l'enfant, pour ce profil. */
+async function toucherAvatar(page, surnom) {
   await page.goto('./');
   await page.getByRole('button', { name: surnom }).click();
   await expect(page.getByRole('navigation', { name: 'Choisir une opération' })).toBeVisible();
-  return creation.json();
+}
+
+/** Profil d'enfant créé puis choisi sur l'écran des avatars. Renvoie le profil créé. */
+async function entrerCommeEnfant(page, surnom = 'Lou', avatarId = 'tortue') {
+  const profil = await creerProfil(page, surnom, avatarId);
+  await toucherAvatar(page, surnom);
+  return profil;
+}
+
+/** Parties quittées au dernier calcul (e2e/partiesCourtes.js) dans ces opérations, écrites avant le premier
+ *  chargement : la série suivante de l'opération se termine en un calcul (4 premiers réussis), sous 30 s même sous
+ *  Firefox/WebKit chargés. Parties communes à l'appareil : chaque profil qui joue l'opération la reprend. */
+const seriesCourtes = (page, operations) =>
+  injecterParties(page, Object.fromEntries(operations.map((op) => [clePartie('calcul', op), partieDernierCalcul('calcul', op)])));
+
+/** Série de calculs justes dans l'opération (accueil de l'enfant ouvert ; `calculs` restants, 1 avec `seriesCourtes`) ;
+ *  renvoie l'autocollant gagné. */
+async function jouerSerie(page, operation, calculs = 5) {
+  await page.getByRole('button', { name: operation }).click();
+  for (let i = 0; i < calculs; i++) {
+    await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
+    await page.getByRole('button', { name: 'Suivant' }).click();
+  }
+  await expect(page.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
+  await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
+  return page.getByTestId('autocollant-gagne').getByRole('img').getAttribute('data-autocollant');
+}
+
+/** Un autre compte parent (autre famille) dans un contexte de navigateur neuf ; renvoie son contexte connecté. */
+async function autreFamille(browser, baseURL) {
+  const contexte = await browser.newContext({ baseURL });
+  const compte = nouveauCompte();
+  expect((await contexte.request.post('api/compte', { data: compte })).status()).toBe(200);
+  expect((await contexte.request.post('api/session', { data: compte })).status()).toBe(200);
+  return contexte;
 }
 
 test('API réelle : compte parent créé, connexion, déconnexion ; ancien cookie refusé (401), messages identiques', async ({ page, browser }) => {
@@ -103,63 +141,135 @@ test('API réelle : compte parent créé, connexion, déconnexion ; ancien cooki
   await expect(page.getByTestId('parent-addition')).toBeVisible();
 });
 
-test('API réelle : série enregistrée, autocollant gardé, clé du profil exigée, progrès relus depuis le serveur', async ({ page }) => {
+test('API réelle : série enregistrée pour le profil choisi, autocollant gardé, autre famille refusée (403), progrès relus', async ({ page, browser, baseURL }) => {
   const sante = await lireApi(page, 'api/sante');
   expect(sante.corps).toMatchObject({ statut: 'ok' });
   // Sans compte connecté, le lancement ouvre la connexion parent (story #257) : le parent se connecte, l'enfant
-  // touche son avatar puis joue ; série et autocollant sont acceptés par le serveur.
+  // touche son avatar puis joue ; série et autocollant sont acceptés par le serveur pour ce profil.
+  await seriesCourtes(page, ['addition']);
   await creerEtConnecter(page);
-  await entrerCommeEnfant(page);
-  await page.getByRole('button', { name: /Addition/ }).click();
-  for (let i = 0; i < 5; i++) {
-    await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
-    await page.getByRole('button', { name: 'Suivant' }).click();
-  }
-  await expect(page.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
-  await expect(page.getByTestId('autocollant-gagne')).toBeVisible();
-  const gagne = await page.getByTestId('autocollant-gagne').getByRole('img').getAttribute('data-autocollant');
-  await expect.poll(() => enAttente(page, 'maths-en-jouant.envois')).toBe(0);
-  await expect.poll(() => enAttente(page, 'maths-en-jouant.envois-album')).toBe(0);
+  const { id: profil } = await entrerCommeEnfant(page);
+  const gagne = await jouerSerie(page, 'Addition', 1);
+  await expect.poll(() => enAttente(page, cleDuProfil('envois', profil))).toBe(0);
+  await expect.poll(() => enAttente(page, cleDuProfil('envois-album', profil))).toBe(0);
 
-  const { profil, cle } = await identite(page);
-  expect(profil).toMatch(/^[0-9a-f-]{36}$/);
-  const progression = await lireApi(page, `api/profils/${profil}/progression`, cle);
+  const progression = await lireApi(page, `api/profils/${profil}/progression`);
   expect(progression.statut).toBe(200);
   expect(progression.corps.niveaux.addition).toBe(2);
   expect(progression.corps.series.addition).toMatchObject({ niveau: 1, bonnes: 5 });
   expect(progression.corps.totaux.addition).toEqual({ bonnes: 5, exercices: 5 });
   expect((await lireApi(page, `api/profils/${profil}/album`)).corps.autocollants).toEqual({ [gagne]: 1 });
-  // Session du compte ET clé du profil exigées par le vrai serveur : clé absente → 401, autre clé → 403.
-  expect((await lireApi(page, `api/profils/${profil}/progression`)).statut).toBe(401);
-  expect((await lireApi(page, `api/profils/${profil}/progression`, 'a'.repeat(64))).statut).toBe(403);
 
-  // Même clé, stockage local perdu : niveau et autocollant reviennent du serveur.
-  await oublierSaufCle(page);
+  // Autre famille (autre compte) : ni lecture, ni écriture, ni suppression du profil (403), données intactes.
+  const autre = await autreFamille(browser, baseURL);
+  try {
+    for (const chemin of ['progression', 'reglages', 'album']) {
+      expect((await autre.request.get(`api/profils/${profil}/${chemin}`)).status(), chemin).toBe(403);
+    }
+    const ecriture = await autre.request.put(`api/profils/${profil}/progression/addition`, { data: { niveau: 1, serie: { niveau: 1, bonnes: 0, numero: 9 } } });
+    expect(ecriture.status()).toBe(403);
+    expect((await autre.request.put(`api/profils/${profil}/reglages`, { data: { operationsActives: ['division'] } })).status()).toBe(403);
+    expect((await autre.request.put(`api/profils/${profil}/album/soleil`, { data: { id: randomUUID() } })).status()).toBe(403);
+    expect((await autre.request.delete(`api/profils/${profil}`)).status()).toBe(403);
+  } finally {
+    await autre.close();
+  }
+  expect((await lireApi(page, `api/profils/${profil}/progression`)).corps.totaux.addition).toEqual({ bonnes: 5, exercices: 5 });
+
+  // Stockage local perdu (nouvel appareil du même parent, session gardée) : l'enfant retouche son avatar, niveau et
+  // autocollant reviennent du serveur.
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  await toucherAvatar(page, 'Lou');
   await page.goto('./progression');
   await expect(page.getByTestId('progres-addition').getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
   await page.goto('./album');
   await expect(page.getByTestId(`autocollant-${gagne}`)).toHaveAttribute('data-etat', 'obtenu');
 });
 
-test('API réelle : opération retirée par le parent, enregistrée par le serveur et appliquée sur un autre appareil', async ({ page }) => {
-  await creerEtConnecter(page);
-  await page.getByTestId('parent-division').getByRole('checkbox').uncheck();
-  await expect.poll(async () => JSON.parse((await stockage(page, 'maths-en-jouant.reglages')) ?? '{}').enAttente ?? false).toBe(false);
+test('API réelle : deux profils jouent l’un après l’autre ; progression et album séparés, tableau parent par profil', async ({ page }) => {
+  await seriesCourtes(page, ['addition', 'soustraction']);
+  await connecterParApi(page);
+  const lou = await creerProfil(page, 'Lou', 'tortue');
+  const sam = await creerProfil(page, 'Sam', 'panda');
 
-  const { profil, cle } = await identite(page);
-  const reglages = await lireApi(page, `api/profils/${profil}/reglages`, cle);
+  // Lou joue une série d'addition.
+  await toucherAvatar(page, 'Lou');
+  const gagneLou = await jouerSerie(page, 'Addition', 1);
+  await expect.poll(() => enAttente(page, cleDuProfil('envois', lou.id))).toBe(0);
+
+  // Puis Sam (« Changer de joueur ») : rien de Lou chez Sam ; Sam joue une série de soustraction.
+  await page.goto('./');
+  await page.getByTestId('changer-joueur').click();
+  await page.getByRole('button', { name: 'Sam' }).click();
+  await page.goto('./progression');
+  await expect(page.getByTestId('progres-addition').locator('.notion')).toHaveAttribute('data-etat', 'a-decouvrir');
+  await page.goto('./album');
+  await expect(page.locator('[data-etat=obtenu]')).toHaveCount(0);
+  await page.goto('./');
+  await jouerSerie(page, 'Soustraction', 1);
+  await expect.poll(() => enAttente(page, cleDuProfil('envois', sam.id))).toBe(0);
+  await expect.poll(() => enAttente(page, cleDuProfil('envois-album', sam.id))).toBe(0);
+
+  // Serveur : chaque profil a sa progression et son album.
+  const progressionLou = (await lireApi(page, `api/profils/${lou.id}/progression`)).corps;
+  const progressionSam = (await lireApi(page, `api/profils/${sam.id}/progression`)).corps;
+  expect(progressionLou.niveaux).toMatchObject({ addition: 2, soustraction: 1 });
+  expect(progressionSam.niveaux).toMatchObject({ addition: 1, soustraction: 2 });
+  expect(progressionLou.totaux.soustraction).toEqual({ bonnes: 0, exercices: 0 });
+  expect(progressionSam.totaux.addition).toEqual({ bonnes: 0, exercices: 0 });
+  expect((await lireApi(page, `api/profils/${lou.id}/album`)).corps.autocollants).toEqual({ [gagneLou]: 1 });
+  expect(Object.values((await lireApi(page, `api/profils/${sam.id}/album`)).corps.autocollants)).toEqual([1]);
+
+  // Mode parent : le sélecteur d'avatars affiche les progrès du profil choisi.
+  await page.goto('./parent');
+  await deverrouillerParent(page);
+  const selecteur = page.getByRole('group', { name: 'Enfant suivi' });
+  await expect(selecteur.getByRole('button', { name: 'Sam' })).toHaveAttribute('aria-pressed', 'true'); // profil actif
+  await expect(page.getByTestId('parent-soustraction').getByTestId('niveau')).toHaveText('Niveau 2 sur 3');
+  await expect(page.getByTestId('parent-addition').getByTestId('niveau')).toHaveText('Niveau 1 sur 3');
+  await selecteur.getByRole('button', { name: 'Lou' }).click();
+  await expect(page.getByTestId('parent-addition').getByTestId('niveau')).toHaveText('Niveau 2 sur 3');
+  await expect(page.getByTestId('parent-soustraction').getByTestId('niveau')).toHaveText('Niveau 1 sur 3');
+});
+
+test('API réelle : opération retirée par le parent pour un profil, enregistrée par le serveur et appliquée sur un autre appareil', async ({ page }) => {
+  await connecterParApi(page);
+  const lou = await creerProfil(page, 'Lou', 'tortue');
+  const sam = await creerProfil(page, 'Sam', 'panda');
+  await page.goto('./parent');
+  await deverrouillerParent(page);
+  const selecteur = page.getByRole('group', { name: 'Enfant suivi' });
+  await selecteur.getByRole('button', { name: 'Sam' }).click();
+  await expect(selecteur.getByRole('button', { name: 'Sam' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByTestId('parent-division').getByRole('checkbox').uncheck();
+  await expect
+    .poll(async () => JSON.parse((await page.evaluate((c) => localStorage.getItem(c), cleDuProfil('reglages', sam.id))) ?? '{}').enAttente ?? true)
+    .toBe(false);
+
+  const reglages = await lireApi(page, `api/profils/${sam.id}/reglages`);
   expect(reglages.statut).toBe(200);
   expect(reglages.corps.operationsActives).toEqual(['addition', 'soustraction', 'multiplication']);
   expect(reglages.corps.version).toBeGreaterThanOrEqual(1);
+  expect((await lireApi(page, `api/profils/${lou.id}/reglages`)).corps.operationsActives).toContain('division');
 
-  await oublierSaufCle(page);
-  await entrerCommeEnfant(page);
+  // Autre appareil (stockage local vide, même compte) : Sam n'a plus la division, Lou l'a toujours.
+  await page.evaluate(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  await toucherAvatar(page, 'Sam');
   await expect(page.getByRole('button', { name: /Addition/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Division/ })).toHaveCount(0);
+  await page.getByTestId('changer-joueur').click();
+  await page.getByRole('button', { name: 'Lou' }).click();
+  await expect(page.getByRole('button', { name: /Division/ })).toBeVisible();
 });
 
 // Mes enfants (story #256) : création, renommage (avatar compris) et suppression par l'écran, contre l'API réelle ;
-// la suppression efface aussi les données rattachées au profil (album écrit pour ce profil, relu vide ensuite).
+// la suppression efface aussi les données rattachées au profil (album écrit pour ce profil, inaccessible ensuite : 403).
 test('API réelle : profils d’enfants créés, renommés et supprimés depuis le mode parent', async ({ page }) => {
   await creerEtConnecter(page);
   const enfants = page.getByTestId('mes-enfants');
@@ -204,6 +314,7 @@ test('API réelle : profils d’enfants créés, renommés et supprimés depuis 
   await page.getByRole('button', { name: 'Oui, supprimer' }).click();
   await expect(page.getByTestId('profil-enfant')).toHaveCount(0);
   expect((await lireApi(page, 'api/profils')).corps.profils).toEqual([]);
-  expect((await lireApi(page, `api/profils/${profil.id}/album`)).corps.autocollants).toEqual({});
+  // Profil supprimé : ses données ne sont plus accessibles (403, profil hors du compte).
+  expect((await lireApi(page, `api/profils/${profil.id}/album`)).statut).toBe(403);
   expect((await page.request.delete(`api/profils/${profil.id}`)).status()).toBe(404);
 });

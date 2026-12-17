@@ -7,13 +7,15 @@ import { creerApp } from '../src/app.js';
 import { demarrerApi } from './session.js';
 import { creerDepotMemoire } from '../src/progression.js';
 
-const PROFIL = '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70';
+// Deux profils d'enfants du compte de la session (créés par demarrerApi, story #258).
+let PROFIL;
+let AUTRE;
 let serveur;
 // fetch du module : envoie le cookie de session ouverte par demarrer() (toutes les routes l'exigent, story #255).
 let fetch = globalThis.fetch;
 let base;
 async function demarrer(options) {
-  ({ serveur, base, fetch } = await demarrerApi(creerApp, options));
+  ({ serveur, base, fetch, profils: [PROFIL, AUTRE] } = await demarrerApi(creerApp, options));
   return `${base}/api/profils`;
 }
 afterEach(() => serveur?.close());
@@ -52,7 +54,7 @@ describe('API album', () => {
     await put(`${url}/${PROFIL}/album/soleil`, { id });
     const rep = await put(`${url}/${PROFIL}/album/soleil`, { id: randomUUID() });
     expect(await rep.json()).toEqual({ profilId: PROFIL, autocollants: { soleil: 2 } });
-    expect((await (await fetch(`${url}/${randomUUID()}/album`)).json()).autocollants).toEqual({});
+    expect((await (await fetch(`${url}/${AUTRE}/album`)).json()).autocollants).toEqual({});
   });
 
   it('refus : autocollant inconnu, attribution absente, profil invalide ; 503 sans base', async () => {

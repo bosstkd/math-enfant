@@ -1,8 +1,25 @@
 import { expect } from '@playwright/test';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
 
+// Profil d'enfant actif (story #258 : seules les données d'un profil d'enfant sont envoyées au serveur).
+export const JOUEUR_E2E = Object.freeze({ id: '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70', surnom: 'Lou', avatarId: 'chat' });
+
+/** Avatar déjà touché dans cet onglet (profil actif connu de l'appareil, entrée faite) : l'enfant joue pour lui. */
+export async function activerJoueur(page, joueur = JOUEUR_E2E) {
+  await page.addInitScript((j) => {
+    localStorage.setItem('maths-en-jouant.joueurs', JSON.stringify([j]));
+    localStorage.setItem('maths-en-jouant.joueur', JSON.stringify(j));
+    sessionStorage.setItem('maths-en-jouant.entree', '1');
+  }, joueur);
+}
+
+/** Clé locale d'une donnée de jeu du profil (`cleDuProfil` de src/services/stockage.js). */
+export const cleDuJoueur = (base, joueur = JOUEUR_E2E) => `maths-en-jouant.${base}.${joueur.id}`;
+
 // API simulée : les envois de progression réussissent (et sont journalisés), le reste est hors ligne.
-export async function simulerApi(page) {
+// `joueur` : profil d'enfant actif (sans lui, rien n'est envoyé : données de l'appareil sans profil).
+export async function simulerApi(page, { joueur = false } = {}) {
+  if (joueur) await activerJoueur(page);
   const envois = [];
   await page.route('**/api/**', (route) => {
     const req = route.request();

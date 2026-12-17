@@ -12,7 +12,7 @@ import {
   MESSAGE_TROP_DE_TENTATIVES, NOM_COOKIE, SECRET_SESSION_MIN, idSession, lireCookie, nouvelleSession, secretSession,
 } from '../src/compte.js';
 import { creerDepotMemoire } from '../src/progression.js';
-import { COUT_TESTS, motDePasseTest } from './session.js';
+import { COUT_TESTS, creerProfils, motDePasseTest } from './session.js';
 
 let serveur;
 afterEach(() => {
@@ -160,7 +160,8 @@ describe('Connexion et déconnexion : /api/session', () => {
     const motDePasse = motDePasseTest();
     await creer(url, adresse, motDePasse);
     const cookie = cookieDe(await connecter(url, adresse, motDePasse));
-    const album = `${url}/api/profils/${randomUUID()}/album`;
+    const [profil] = await creerProfils(url, cookie, 1);
+    const album = `${url}/api/profils/${profil}/album`;
     expect((await fetch(album, { headers: { cookie } })).status).toBe(200);
     const sortie = await fetch(`${url}/api/session`, { method: 'DELETE', headers: { cookie } });
     expect(sortie.status).toBe(204);

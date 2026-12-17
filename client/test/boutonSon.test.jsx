@@ -3,7 +3,7 @@
 // l'enfant retrouvé quand le parent remet les sons.
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { LIBELLES_SON } from '../src/components/BoutonSon.jsx';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
 import { SONS, etatSon } from '../src/logique/sons.js';
@@ -11,9 +11,15 @@ import { CLE_SON_ENFANT, choisirSonEnfant, etatSonLocal, sonEnfantLocal } from '
 import { CLE_REGLAGES, enregistrerSons, sonsAutorisesLocaux, synchroniserReglages } from '../src/services/reglages.js';
 import { creerServiceSon } from '../src/services/sons.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const bouton = () => screen.getByTestId('bouton-son');
-const parentCoupe = () => localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: ['addition'], sons: false, version: 1 }));
+const parentCoupe = () => localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: ['addition'], sons: false, version: 1 }));
 
 // Écrans de l'espace enfant (toutes les routes sauf /parent).
 const ECRANS_ENFANT = [
@@ -38,7 +44,7 @@ describe('Règle du son (logique pure)', () => {
 
 describe('Défaut actif et mémorisation sur l’appareil', () => {
   it('premier lancement : sons autorisés par le parent et actifs pour l’enfant', () => {
-    expect(localStorage.getItem(CLE_SON_ENFANT)).toBeNull();
+    expect(localStorage.getItem(cle(CLE_SON_ENFANT))).toBeNull();
     expect(sonsAutorisesLocaux()).toBe(true);
     expect(sonEnfantLocal()).toBe(true);
     expect(etatSonLocal()).toEqual({ actif: true, bloque: false });
@@ -85,7 +91,7 @@ describe('Défaut actif et mémorisation sur l’appareil', () => {
     expect(bouton()).toHaveAttribute('data-etat', 'coupe');
     expect(bouton().querySelector('[data-dessin="son-coupe"]')).not.toBeNull();
     // seule une valeur fixe est gardée sur l'appareil, jamais envoyée au serveur
-    expect(localStorage.getItem(CLE_SON_ENFANT)).toBe('coupe');
+    expect(localStorage.getItem(cle(CLE_SON_ENFANT))).toBe('coupe');
     expect(fetch.mock.calls.some(([, o]) => /son/.test(o?.body ?? ''))).toBe(false);
     unmount();
 
@@ -93,11 +99,11 @@ describe('Défaut actif et mémorisation sur l’appareil', () => {
     expect(bouton()).toHaveAccessibleName(LIBELLES_SON.coupe);
     await utilisateur.click(bouton());
     expect(bouton()).toHaveAccessibleName(LIBELLES_SON.actif);
-    expect(localStorage.getItem(CLE_SON_ENFANT)).toBe('actif');
+    expect(localStorage.getItem(cle(CLE_SON_ENFANT))).toBe('actif');
   });
 
   it('valeur illisible : son actif', () => {
-    localStorage.setItem(CLE_SON_ENFANT, 'n’importe quoi');
+    localStorage.setItem(cle(CLE_SON_ENFANT), 'n’importe quoi');
     expect(sonEnfantLocal()).toBe(true);
   });
 });
@@ -176,7 +182,7 @@ describe('Priorité du réglage parent', () => {
     }
     // le toucher ne change rien
     await userEvent.setup().click(rendreApp('/').getByTestId('bouton-son'));
-    expect(localStorage.getItem(CLE_SON_ENFANT)).toBe('actif');
+    expect(localStorage.getItem(cle(CLE_SON_ENFANT))).toBe('actif');
   });
 
   it.each([
@@ -232,7 +238,7 @@ describe('Réglage « Sons » du mode parent', () => {
     expect(sonsAutorisesLocaux()).toBe(false);
     const appel = fetch.mock.calls.find(([url, o]) => /\/reglages$/.test(url) && o?.method === 'PUT');
     expect(JSON.parse(appel[1].body)).toEqual({ operationsActives: ['addition', 'soustraction', 'multiplication', 'division'], sons: false });
-    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(CLE_REGLAGES))).toMatchObject({ sons: false, version: 1, enAttente: false }));
+    await vi.waitFor(() => expect(JSON.parse(localStorage.getItem(cle(CLE_REGLAGES)))).toMatchObject({ sons: false, version: 1, enAttente: false }));
 
     // retour dans l'espace enfant : bouton bloqué
     await utilisateur.click(screen.getByRole('button', { name: /accueil/i }));
@@ -243,7 +249,7 @@ describe('Réglage « Sons » du mode parent', () => {
   it('hors ligne : le réglage s’applique tout de suite et reste en attente d’envoi', async () => {
     const utilisateur = await ouvrirConsultation();
     await utilisateur.click(within(screen.getByTestId('reglage-sons')).getByRole('checkbox'));
-    expect(JSON.parse(localStorage.getItem(CLE_REGLAGES))).toMatchObject({ sons: false, enAttente: true });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_REGLAGES)))).toMatchObject({ sons: false, enAttente: true });
     expect(etatSonLocal()).toEqual({ actif: false, bloque: true });
   });
 });

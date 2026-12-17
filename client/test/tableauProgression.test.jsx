@@ -1,14 +1,20 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import TableauProgression from '../src/components/TableauProgression.jsx';
 import { NOTIONS } from '../src/data/operations.js';
 import { MESSAGE_HORS_CONNEXION } from '../src/logique/mascotte.js';
 import { LIBELLES_NOTION } from '../src/logique/progression.js';
 import { MESSAGE_PROGRES } from '../src/pages/Progression.jsx';
-import { CLE_NIVEAUX, CLE_SERIES, obtenirProfil } from '../src/services/progression.js';
+import { CLE_NIVEAUX, CLE_SERIES } from '../src/services/progression.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const ligne = (id) => screen.getByTestId(`progres-${id}`);
 const etoiles = (id) => within(ligne(id)).getByRole('img', { name: /^Niveau \d sur 3$/ }).getAttribute('aria-label');
@@ -83,8 +89,8 @@ describe('Page « Mes progrès »', () => {
   });
 
   it('affiche la progression enregistrée dans le navigateur', () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ multiplication: 3 }));
-    localStorage.setItem(CLE_SERIES, JSON.stringify({ multiplication: { niveau: 3, bonnes: 5, le: '2026-12-01T10:00:00.000Z' } }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ multiplication: 3 }));
+    localStorage.setItem(cle(CLE_SERIES), JSON.stringify({ multiplication: { niveau: 3, bonnes: 5, le: '2026-12-01T10:00:00.000Z' } }));
     rendreApp('/progression');
     expect(etoiles('multiplication')).toBe('Niveau 3 sur 3');
     expect(etat('multiplication')).toBe('acquise');
@@ -107,7 +113,7 @@ describe('Page « Mes progrès »', () => {
     expect(await within(ligne('soustraction')).findByRole('img', { name: 'Niveau 2 sur 3' })).toBeInTheDocument();
     expect(etat('soustraction')).toBe('a-revoir');
     // 1er appel de progression (l'entrée dans l'espace enfant lit d'abord la session, story #257).
-    expect(fetch.mock.calls.map(([url]) => url).find((u) => u.endsWith('/progression'))).toBe(`/api/profils/${obtenirProfil()}/progression`);
+    expect(fetch.mock.calls.map(([url]) => url).find((u) => u.endsWith('/progression'))).toBe(`/api/profils/${PROFIL_TEST}/progression`);
   });
 
   it('ne contient ni lien externe ni champ de saisie', () => {

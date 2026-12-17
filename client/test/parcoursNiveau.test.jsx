@@ -1,11 +1,17 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
-import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, obtenirProfil } from '../src/services/progression.js';
+import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_PARTIES } from '../src/services/parties.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const reponses = () => within(screen.getByRole('group', { name: 'Réponses' })).getAllByRole('button');
 const calcul = () => {
@@ -43,9 +49,9 @@ describe('Progression de niveau adaptative', () => {
 
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
     expect(niveauAffiche()).toBe('Niveau 2 sur 3');
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).addition).toBe(2);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).addition).toBe(2);
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
-    expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/addition`);
+    expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/addition`);
     expect(JSON.parse(put[1].body)).toEqual({ niveau: 2, serie: { niveau: 1, bonnes: 4, id: expect.any(String), numero: 1, le: expect.any(String) } });
 
     await utilisateur.click(screen.getByRole('button', { name: 'Continuer' }));
@@ -54,7 +60,7 @@ describe('Progression de niveau adaptative', () => {
   });
 
   it('5 bonnes réponses au niveau 3 : reste au sommet', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 3 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 3 }));
     const utilisateur = userEvent.setup();
     rendreApp('/operation/addition');
     await jouerSerie(utilisateur, 5);
@@ -71,14 +77,14 @@ describe('Progression de niveau adaptative', () => {
   });
 
   it('2 bonnes réponses ou moins : propose de rejouer le même niveau, sans rétrogradation', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 2 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 2 }));
     const utilisateur = userEvent.setup();
     const { container } = rendreApp('/operation/addition');
     await jouerSerie(utilisateur, 2);
     expect(screen.getByText(MESSAGES_FIN.rejouer)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(MOTS_NEGATIFS);
     expect(niveauAffiche()).toBe('Niveau 2 sur 3');
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).addition).toBe(2);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).addition).toBe(2);
 
     await utilisateur.click(screen.getByRole('button', { name: 'Rejouer' }));
     expect(calcul().resultat).toBeGreaterThanOrEqual(10); // toujours niveau 2
@@ -88,12 +94,12 @@ describe('Progression de niveau adaptative', () => {
     const utilisateur = userEvent.setup();
     const premier = rendreApp('/operation/addition');
     await jouerSerie(utilisateur, 5);
-    const profil = obtenirProfil();
+    const profil = PROFIL_TEST;
     premier.unmount();
 
     rendreApp('/operation/addition');
     expect(niveauAffiche()).toBe('Niveau 2 sur 3');
-    expect(obtenirProfil()).toBe(profil);
+    expect(PROFIL_TEST).toBe(profil);
   });
 
   it('série quittée avant la fin : reprise au même calcul au retour, puis enregistrée une seule fois', async () => {
@@ -105,7 +111,7 @@ describe('Progression de niveau adaptative', () => {
     }
     const enonce = screen.getByTestId('enonce').textContent;
     premier.unmount();
-    expect(localStorage.getItem(CLE_SERIES)).toBeNull(); // rien enregistré par réponse
+    expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull(); // rien enregistré par réponse
     expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).toHaveProperty('calcul-addition');
 
     rendreApp('/operation/addition');
@@ -116,13 +122,13 @@ describe('Progression de niveau adaptative', () => {
       await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     }
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(CLE_SERIES)).addition).toMatchObject({ niveau: 1, bonnes: 5 });
-    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).addition).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_SERIES))).addition).toMatchObject({ niveau: 1, bonnes: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
     expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).not.toHaveProperty('calcul-addition');
   });
 
   it('partie d’une autre opération ou d’un autre niveau : nouvelle série', () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 2 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 2 }));
     const serie = Array.from({ length: 5 }, () => ({ operation: 'addition', a: 1, b: 1, resultat: 2, propositions: [1, 2, 3], enonce: '1 + 1 = ?' }));
     localStorage.setItem(CLE_PARTIES, JSON.stringify({ 'calcul-addition': { niveau: 1, serie, index: 2, premiers: [true, true] } }));
     rendreApp('/operation/addition');
@@ -130,7 +136,7 @@ describe('Progression de niveau adaptative', () => {
   });
 
   it('chaque opération a son propre niveau', () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 3 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 3 }));
     rendreApp('/operation/division');
     expect(niveauAffiche()).toBe('Niveau 1 sur 3');
   });
@@ -142,7 +148,7 @@ describe('Progression de niveau adaptative', () => {
     rendreApp('/operation/multiplication');
     expect(await screen.findByRole('img', { name: 'Niveau 3 sur 3' })).toBeInTheDocument();
     // 1er appel de progression (l'entrée dans l'espace enfant lit d'abord la session, story #257).
-    expect(fetch.mock.calls.map(([url]) => url).find((u) => u.endsWith('/progression'))).toBe(`/api/profils/${obtenirProfil()}/progression`);
+    expect(fetch.mock.calls.map(([url]) => url).find((u) => u.endsWith('/progression'))).toBe(`/api/profils/${PROFIL_TEST}/progression`);
   });
 });
 

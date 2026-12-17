@@ -3,11 +3,17 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { CLE_ENVOIS, enregistrerNiveau, envoisEnAttente } from '../src/services/progression.js';
 import { enregistrerOperationsActives, reglagesEnAttente } from '../src/services/reglages.js';
 import { DELAIS_RENVOI_MS, delaiRenvoi, demarrerRenvoiAutomatique, relancerEnvois } from '../src/services/renvoi.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const ok = () => Promise.resolve(new Response('{"version":1}', { status: 200 }));
 const putsProgression = () => fetch.mock.calls.filter(([url, o]) => o?.method === 'PUT' && /\/progression\/[a-z]+$/.test(url));
@@ -230,7 +236,7 @@ describe('Renvoi périodique (serveur en panne, réseau présent, même écran)'
 describe('Renvoi automatique dans l’application', () => {
   it('au démarrage : une série restée en attente est envoyée dès l’ouverture', async () => {
     localStorage.setItem(
-      CLE_ENVOIS,
+      cle(CLE_ENVOIS),
       JSON.stringify([{ id: '3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b', operation: 'division', niveau: 2, serie: { niveau: 2, bonnes: 5 } }]),
     );
     fetch.mockImplementation(ok);

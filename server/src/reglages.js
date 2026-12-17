@@ -1,19 +1,14 @@
 // Réglages du mode parent : opérations proposées à l'enfant (au moins une) et sons autorisés (story #232).
-// Collection `reglages` : { profilId (unique), operationsActives: [ids], sons: booléen, version, misAJourLe, empreinteCleParent }.
+// Collection `reglages` : { profilId (unique, profil d'enfant du compte, story #258), operationsActives: [ids], sons: booléen,
+// version, misAJourLe }.
 // - `sons` : false = le parent coupe tous les sons de l'espace enfant ; absent = autorisés (défaut).
 // - `version` : compteur incrémenté par le serveur à chaque enregistrement ; le client fusionne d'après lui
 //   (jamais d'après des dates venant d'horloges différentes).
-// - `empreinteCleParent` : SHA-256 de la clé parent (secret aléatoire du navigateur) ; la première clé reçue
-//   protège le profil, les modifications suivantes doivent présenter la même clé. Jamais renvoyée par l'API.
-import { createHash } from 'node:crypto';
+// - Accès : session du compte parent et profil appartenant à ce compte (app.js, story #258). D'anciens documents
+//   peuvent garder un champ `empreinteCleParent` (clé de profil anonyme d'avant les comptes) : jamais lu ni renvoyé.
 import { OPERATIONS, operationValide } from './progression.js';
 
 export const COLLECTION_REGLAGES = 'reglages';
-export const ENTETE_CLE_PARENT = 'x-cle-parent';
-
-const FORMAT_CLE = /^[0-9a-f]{64}$/;
-export const cleParentValide = (cle) => typeof cle === 'string' && FORMAT_CLE.test(cle);
-export const empreinteCle = (cle) => createHash('sha256').update(cle).digest('hex');
 
 // Liste non vide d'opérations connues, sans doublon.
 export const operationsActivesValides = (liste) =>

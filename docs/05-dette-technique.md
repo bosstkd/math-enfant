@@ -21,7 +21,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Recettes sur appareils réels en attente | Stories #253 et #247 | Avant toute publication |
 | Ouverte | Hors connexion non constaté sur vrais appareils | Stories #246 et #253 | Avant de clore #246 |
 | Ouverte | Compte parent : pas de réinitialisation du mot de passe par e-mail | Story #255 | Avant toute mise en production |
-| Ouverte | Espace enfant non relié aux profils d'enfants du compte | Stories #255 et #256 | Avant de promettre les données « sur tous les appareils » |
+| Ouverte | Parties en cours communes à l'appareil ; anciens profils en conflit non rattachés | Story #258 | Avant de promettre les données « sur tous les appareils » |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -165,12 +165,15 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Risque** : parent bloqué hors de son compte ; ses envois restent en attente sur l'appareil tant qu'aucune session n'est ouverte.
 - **Fermeture** : story dédiée (envoi de lien à usage unique, expiration courte, même message neutre que la création).
 
-## Espace enfant non relié aux profils d'enfants du compte
+## Parties en cours communes à l'appareil ; anciens profils en conflit non rattachés
 
-- **Constat (stories #255 et #256)** : le parent gère maintenant jusqu'à 6 profils d'enfants rattachés à son compte (collection `profils`, contrôle du compte sur chaque route `/api/profils/{profilId}/…`, suppression en cascade). Mais l'espace enfant joue toujours sur le **profil anonyme de l'appareil** (dérivé de la clé du navigateur), qui n'est rattaché à aucun compte : aucune donnée n'est encore écrite sous un profil d'enfant du compte, et l'enfant ne choisit pas encore son profil. Hors connexion, l'espace parent montre les données de l'appareil sans vérifier le compte (le serveur reste fermé sans session).
-- **Risque** : l'objectif « retrouver les données sur mes appareils » n'est pas encore atteint ; un compte d'un autre parent qui connaîtrait l'UUID du profil anonyme d'un appareil pourrait encore lire ou ajouter des autocollants à son album (anonyme, sans score).
-- **Réduit (story #257)** : l'enfant choisit maintenant son avatar au lancement (écran `/joueurs`, profils du compte lus par `GET /api/profils`, profil actif mémorisé sur l'appareil). Mais le choix n'est encore qu'**affiché** (bouton « Changer de joueur ») : progression, album, réglages et parties en cours restent ceux du profil anonyme de l'appareil, communs à tous les avatars de cet appareil.
-- **Fermeture** : story dédiée : progression/réglages/album/parties écrits sous le profil choisi (stockage local séparé par profil, routes de progression acceptant la session du compte à la place de la clé pour un profil du compte), reprise du profil anonyme de l'appareil dans un profil du compte à la première connexion.
+- **Constat (story #258)** : la partie interrompue en cours de série (`maths-en-jouant.parties`) est commune à l'appareil : un autre enfant ouvrant le même jeu au même niveau la reprend. Migration serveur : si plusieurs anciens profils anonymes ont une même notion (ou un album, des réglages), seul le plus récent est rattaché ; les autres restent sous leur ancien identifiant, sans fusion ni accès (rien n'est effacé). Données sans profil écrites après la migration (ancienne version d'un navigateur) : jamais rattachées. Côté navigateur, un envoi refusé par 403 (profil supprimé, autre compte) est abandonné (les données restent seulement sur l'appareil).
+- **Risque** : faible ; progrès d'un autre ancien appareil non retrouvés dans le profil.
+- **Fermeture** : séparer les parties en cours par profil ; outil parent de rattachement manuel des anciens profils restés sous leur identifiant.
+
+## Dettes fermées par la story #258
+
+- **Espace enfant non relié aux profils d'enfants du compte** (stories #255 à #257) : progression, notions, album, opérations choisies et réglage du son sont écrits et lus pour le profil d'enfant actif (stockage local suffixé par profil, routes `/api/profils/{profilId}/…` réservées aux profils du compte connecté : 401 sans session, 403 sinon) ; la clé de profil anonyme `X-Cle-Parent` est retirée ; données sans profil migrées (serveur : premier profil du premier compte ; appareil : premier profil du compte connecté).
 
 ## Dettes fermées par la story #247
 

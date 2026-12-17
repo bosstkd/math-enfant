@@ -1,13 +1,19 @@
 // Compte parent (story #255) : connexion, création, déconnexion dans le mode parent, en plus du contrôle parental.
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import {
   MESSAGE_COMPTE_CREE, MESSAGE_HORS_CONNEXION_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_MOT_DE_PASSE_COURT, MESSAGE_TROP_DE_TENTATIVES,
 } from '../src/components/CompteParent.jsx';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
 import { echecTransitoire, enregistrerNiveau, envoisEnAttente } from '../src/services/progression.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const EMAIL = 'parent@exemple.fr';
 // mot de passe fictif construit à l'exécution (aucun mot de passe en littéral)

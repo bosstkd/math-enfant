@@ -3,8 +3,10 @@
 // - `maths-en-jouant.joueur` : profil actif (dernier avatar touché), gardé sur l'appareil.
 // - `maths-en-jouant.entree` (sessionStorage) : entrée faite dans CET onglet. Relancer l'application (nouvel onglet,
 //   application rouverte) repart de l'écran des avatars, jamais directement dans un profil ; recharger la page, non.
+// Story #258 : le profil actif est celui dont les données de jeu (progression, album, réglages, son) sont lues et
+// enregistrées dans l'espace enfant (`profilJoue`).
 import { joueursValides, joueurValide } from '../logique/joueurs.js';
-import { ecrire, lire } from './progression.js';
+import { ecrire, effacer, lire } from './stockage.js';
 
 export const CLE_JOUEURS = 'maths-en-jouant.joueurs';
 export const CLE_JOUEUR = 'maths-en-jouant.joueur';
@@ -17,12 +19,14 @@ const lu = (cle) => {
     return null;
   }
 };
-const effacer = (cle) => {
-  try {
-    globalThis.localStorage?.removeItem(cle);
-  } catch {
-    // stockage indisponible
-  }
+// Abonnés prévenus quand le profil actif change (bouton son : choix propre à chaque enfant).
+const abonnes = new Set();
+export function abonnerJoueur(fonction) {
+  abonnes.add(fonction);
+  return () => abonnes.delete(fonction);
+}
+const prevenir = () => {
+  for (const fonction of [...abonnes]) fonction();
 };
 
 /** Profils connus sur l'appareil, ou null. */
@@ -38,19 +42,31 @@ export function joueurActif() {
   return joueurValide(j) ? j : null;
 }
 
+/** Identifiant du profil actif (données de jeu de l'espace enfant), ou null (données de l'appareil sans profil). */
+export const profilJoue = () => joueurActif()?.id ?? null;
+
+/** Profils dont l'appareil peut garder des données en attente d'envoi : profil actif puis profils connus. */
+export function profilsDeLAppareil() {
+  const ids = [profilJoue(), ...(joueursMemorises() ?? []).map((j) => j.id)].filter(Boolean);
+  return [...new Set(ids)];
+}
+
 export function choisirJoueur({ id, surnom, avatarId }) {
   ecrire(CLE_JOUEUR, JSON.stringify({ id, surnom, avatarId }));
   marquerEntree();
+  prevenir();
 }
 
 export function oublierJoueurActif() {
   effacer(CLE_JOUEUR);
+  prevenir();
 }
 
 /** Parent déconnecté : profils et profil actif oubliés, l'entrée sera refaite. */
 export function oublierJoueurs() {
   effacer(CLE_JOUEURS);
   effacer(CLE_JOUEUR);
+  prevenir();
   try {
     globalThis.sessionStorage?.removeItem(CLE_ENTREE);
   } catch {

@@ -525,7 +525,13 @@ for (const { nom, viewport } of ECRANS) {
       await deverrouillerParent(page);
       await expect(page.getByTestId('mes-enfants')).toHaveAttribute('data-etat', 'pret');
       await expect(page.getByTestId('profil-enfant')).toHaveCount(5);
+      // Sélecteur de profil (story #258) : un avatar par enfant, au-dessus du tableau de l'enfant suivi.
+      await expect(page.getByTestId('choix-profil')).toHaveCount(5);
+      await expect(page.getByTestId('choix-profil').first()).toHaveAttribute('aria-pressed', 'true');
       await verifierMiseEnPage(page, 'parent (mes enfants)');
+      await page.getByTestId('choix-profil').nth(4).click();
+      await expect(page.getByTestId('choix-profil').nth(4)).toHaveAttribute('aria-pressed', 'true');
+      await verifierMiseEnPage(page, 'parent (autre enfant suivi)');
       await page.getByRole('button', { name: 'Ajouter un enfant' }).click();
       await expect(page.getByRole('group', { name: 'Avatar' }).getByRole('button')).toHaveCount(8);
       await verifierMiseEnPage(page, 'parent (nouveau profil)');

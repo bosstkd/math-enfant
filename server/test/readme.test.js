@@ -292,7 +292,7 @@ describe('docs/ : limites connues', () => {
   const limites = architecture.split(/^## Limites connues$/m)[1]?.split('\n## ')[0] ?? '';
 
   it.each([
-    ['album ouvert (décision assumée)', /Album ouvert/],
+    ['parties en cours communes à l’appareil (story #258)', /Parties en cours communes à l'appareil/],
     ['vérifications Docker réelles en attente', /Vérifications Docker réelles[\s\S]*compose-devpilot/],
     ['tests conteneurisés réels seulement avec Docker', /Tests conteneurisés réels seulement avec Docker[\s\S]*readme-tests-docker/],
     ['preuves Docker réelles produites par la CI (artefacts)', /Tests conteneurisés réels[\s\S]*preuves-docker[\s\S]*preuves-echecs-forces/],

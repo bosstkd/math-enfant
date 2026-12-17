@@ -7,11 +7,10 @@ import {
   MESSAGE_TROP_DE_TENTATIVES, NOM_COOKIE, cleTentatives, empreinte, enteteCookie, idSession, lireCookie, nouvelleSession,
 } from './compte.js';
 import { PROFILS_MAX, avatarValide, normaliserSurnom, surnomValide } from '../../partage/enfants.js';
-import { profilDepuisCle } from '../../partage/profil.js';
 import { attributionValide, autocollantValide } from './album.js';
 import { LIMITES, creerLimiteurPartage } from './limiteur.js';
 import { niveauValide, notionValide, profilValide, serieValide } from './progression.js';
-import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides, sonsValide } from './reglages.js';
+import { operationsActivesValides, sonsValide } from './reglages.js';
 
 // Crée l'application Express.
 // - `etatBase` renvoie true si MongoDB est joignable.
@@ -172,6 +171,7 @@ export function creerApp({
 
   // --- Profils d'enfants du compte (story #256) : surnom + avatar seulement, PROFILS_MAX par compte ---
   // Un profil n'est visible et modifiable que par son compte : profil d'un autre compte → 403, inexistant → 404.
+  const MESSAGE_PROFIL_REFUSE = 'Ce profil n’appartient pas à votre compte';
   const MESSAGE_SURNOM = 'Surnom invalide : de 1 à 20 caractères';
   const MESSAGE_AVATAR = 'Avatar inconnu';
 
@@ -194,6 +194,7 @@ export function creerApp({
     try {
       const profil = await depot.creerProfil(req.session.compteId, normaliserSurnom(surnom), avatarId);
       if (!profil) return res.status(400).json({ erreur: `Nombre maximal de profils atteint (${PROFILS_MAX})` });
+      await migrerSansBloquer(depot);
       res.status(201).json(profil);
     } catch (err) {
       next(err);
@@ -263,47 +264,47 @@ export function creerApp({
     return depot;
   }
 
-  // Données d'un profil d'enfant (story #256) : jamais lues ni écrites par un autre compte que le sien (403).
-  async function compteAccepte(req, res, depot, profilId) {
-    const profil = await depot.lireProfil(profilId);
-    if (profil && profil.compteId !== req.session.compteId) {
-      res.status(403).json({ erreur: 'Ce profil appartient à un autre compte' });
-      return false;
+  // Migration des données d'avant les profils d'enfants (migration.js, story #258) : tentée après chaque création de
+  // profil tant qu'elle n'est pas faite (le premier profil du premier compte la déclenche) ; sans effet ensuite.
+  // Un échec n'empêche pas la création du profil (relancée à la création suivante, au démarrage ou par migrer.js).
+  async function migrerSansBloquer(depot) {
+    try {
+      await depot.migrerDonneesSansProfil?.();
+    } catch (err) {
+      console.error('Migration des données sans profil impossible pour l’instant :', err?.message ?? err);
     }
-    return true;
   }
 
-  // Clé du profil (en-tête X-Cle-Parent, secret aléatoire du navigateur) : exigée pour la progression et les
-  // réglages. Un profil encore libre n'est réservé que par la clé dont il est dérivé (identifiant =
-  // profilDepuisCle(clé), partage/profil.js) : connaître l'UUID ne suffit pas pour se l'approprier. Une fois
-  // réservé, toute autre clé est refusée (403). Renvoie true si la requête peut continuer.
-  async function cleAcceptee(req, res, depot, profilId) {
-    if (!(await compteAccepte(req, res, depot, profilId))) return false;
-    const cle = req.get(ENTETE_CLE_PARENT);
-    if (!cleParentValide(cle)) {
-      res.status(401).json({ erreur: 'Clé du profil manquante ou invalide' });
-      return false;
-    }
-    if (!(await depot.verifierCle(profilId, empreinteCle(cle), profilDepuisCle(cle) === profilId))) {
-      res.status(403).json({ erreur: 'Clé refusée pour ce profil' });
-      return false;
-    }
-    return true;
-  }
-
-  app.get('/api/profils/:profilId/progression', async (req, res, next) => {
+  // Contrôle d'appartenance (story #258), appliqué à TOUTES les routes de données d'un profil (progression, réglages,
+  // album) : le profil doit être un profil d'enfant du compte connecté. Profil d'un autre compte, ou inconnu → 403
+  // (aucune donnée lue ni écrite). Identifiant illisible → 400 ; base indisponible → 503.
+  // Le dépôt vérifié est passé à la route dans `req.depot`.
+  async function profilDuCompteConnecte(req, res, next) {
     const { profilId } = req.params;
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
-      if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      res.json({ profilId, ...(await depot.lire(profilId)) });
+      const profil = await depot.lireProfil(profilId);
+      if (!profil || profil.compteId !== req.session.compteId) {
+        return res.status(403).json({ erreur: MESSAGE_PROFIL_REFUSE });
+      }
+      req.depot = depot;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  app.get('/api/profils/:profilId/progression', profilDuCompteConnecte, async (req, res, next) => {
+    const { profilId } = req.params;
+    try {
+      res.json({ profilId, ...(await req.depot.lire(profilId)) });
     } catch (err) {
       next(err);
     }
   });
 
-  app.put('/api/profils/:profilId/progression/:operation', async (req, res, next) => {
+  app.put('/api/profils/:profilId/progression/:operation', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId, operation } = req.params;
     if (!notionValide(operation)) return res.status(400).json({ erreur: 'Opération inconnue' });
     const niveau = req.body?.niveau;
@@ -314,30 +315,24 @@ export function creerApp({
         .status(400)
         .json({ erreur: 'Série invalide ({ niveau: 1 à 3, bonnes: 0 à 5, id?: UUID, numero?: entier ≥ 1, le?: date ISO, cumul? })' });
     }
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      res.json({ profilId, operation, niveau: await depot.enregistrer(profilId, operation, niveau, serie) });
+      res.json({ profilId, operation, niveau: await req.depot.enregistrer(profilId, operation, niveau, serie) });
     } catch (err) {
       next(err);
     }
   });
 
   // Réglages du mode parent : opérations proposées à l'enfant et sons autorisés.
-  app.get('/api/profils/:profilId/reglages', async (req, res, next) => {
+  app.get('/api/profils/:profilId/reglages', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId } = req.params;
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      res.json({ profilId, ...(await depot.lireReglages(profilId)) });
+      res.json({ profilId, ...(await req.depot.lireReglages(profilId)) });
     } catch (err) {
       next(err);
     }
   });
 
-  app.put('/api/profils/:profilId/reglages', async (req, res, next) => {
+  app.put('/api/profils/:profilId/reglages', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId } = req.params;
     const actives = req.body?.operationsActives;
     if (!operationsActivesValides(actives)) {
@@ -345,41 +340,30 @@ export function creerApp({
     }
     const sons = req.body?.sons;
     if (!sonsValide(sons)) return res.status(400).json({ erreur: 'Réglage des sons invalide (vrai ou faux)' });
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      const reglages = await depot.enregistrerReglages(profilId, actives, empreinteCle(req.get(ENTETE_CLE_PARENT)), sons);
-      if (!reglages) return res.status(403).json({ erreur: 'Clé parent refusée pour ce profil' });
-      res.json({ profilId, ...reglages });
+      res.json({ profilId, ...(await req.depot.enregistrerReglages(profilId, actives, sons)) });
     } catch (err) {
       next(err);
     }
   });
 
   // Album d'autocollants (espace enfant) : lecture, et ajout d'un autocollant gagné en fin de série.
-  app.get('/api/profils/:profilId/album', async (req, res, next) => {
+  app.get('/api/profils/:profilId/album', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId } = req.params;
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await compteAccepte(req, res, depot, profilId))) return;
-      res.json({ profilId, ...(await depot.lireAlbum(profilId)) });
+      res.json({ profilId, ...(await req.depot.lireAlbum(profilId)) });
     } catch (err) {
       next(err);
     }
   });
 
-  app.put('/api/profils/:profilId/album/:autocollant', async (req, res, next) => {
+  app.put('/api/profils/:profilId/album/:autocollant', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId, autocollant } = req.params;
     if (!autocollantValide(autocollant)) return res.status(400).json({ erreur: 'Autocollant inconnu' });
     const id = req.body?.id;
     if (!attributionValide(id)) return res.status(400).json({ erreur: "Identifiant d'attribution invalide (UUID)" });
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await compteAccepte(req, res, depot, profilId))) return;
-      res.json({ profilId, ...(await depot.ajouterAutocollant(profilId, autocollant, id)) });
+      res.json({ profilId, ...(await req.depot.ajouterAutocollant(profilId, autocollant, id)) });
     } catch (err) {
       next(err);
     }
