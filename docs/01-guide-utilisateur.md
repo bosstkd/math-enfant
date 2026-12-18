@@ -359,7 +359,15 @@ Bon à savoir :
 
 - Sans compte connecté sur l'appareil, l'enfant joue normalement : ses progrès et autocollants sont gardés sur l'appareil et envoyés au serveur dès que vous vous connectez.
 - Si le serveur est injoignable (pas de réseau), l'espace parent affiche les progrès enregistrés sur cet appareil, avec la mention « Serveur injoignable : compte non vérifié ».
-- **Mot de passe oublié** : il n'existe pas encore de réinitialisation par e-mail. Créez un nouveau compte avec une autre adresse.
+- Un appareil prêté qui ne revoit plus un compte pendant **90 jours** (ni connexion de ce parent, ni partie d'un de ses enfants) oublie les jeux de ce compte encore en attente d'envoi, ainsi que les progrès et parties gardés pour ses enfants sur cet appareil. Ce que le serveur a déjà reçu reste dans le compte.
+
+**Mot de passe oublié** :
+
+1. Dans l'écran du compte, touchez **« Mot de passe oublié »**, écrivez votre adresse e-mail puis touchez **« Recevoir un lien »**.
+2. Le message « Si un compte existe pour cette adresse, un e-mail vient de lui être envoyé… » s'affiche (le même si l'adresse n'a pas de compte). Un seul e-mail par minute au plus ; une nouvelle demande remplace le lien précédent.
+3. Ouvrez le lien reçu (valable **30 minutes**, une seule fois) : l'espace parent s'ouvre ; répondez à la question de contrôle.
+4. Écrivez le **nouveau mot de passe** (au moins 8 caractères) puis touchez **« Changer le mot de passe »**. « Mot de passe changé » s'affiche : connectez-vous avec le nouveau mot de passe. Tous les appareils déjà connectés devront se reconnecter.
+5. Lien expiré ou déjà utilisé : « Lien invalide ou expiré » ; touchez **« Annuler »** puis redemandez un lien.
 - Aucun service extérieur n'est utilisé et l'écran de connexion ne contient aucun lien.
 
 ### Gérer les profils de vos enfants (« Mes enfants »)

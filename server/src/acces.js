@@ -1,6 +1,6 @@
 // Modèle d'accès de l'API (décision assumée, testée par test/acces.test.js et documentée dans docs/04-api.md).
-// - `ouvert` : aucune authentification ; seulement la santé du service, la création de compte et la connexion
-//   (story #255).
+// - `ouvert` : aucune authentification ; seulement la santé du service, la création de compte, la connexion
+//   (story #255) et le mot de passe oublié (story #282 : demande de lien, nouveau mot de passe avec le lien).
 // - `session` : cookie de session du compte parent exigé (401 sans session valide) : état de la session,
 //   déconnexion, profils d'enfants du compte (story #256 : profil d'un autre compte → 403, inconnu → 404).
 // - `session+profil` : session ET profil d'enfant appartenant au compte connecté (story #258, middleware
@@ -15,6 +15,8 @@ export const ACCES_ROUTES = Object.freeze({
   'GET /api/sante': OUVERT,
   'POST /api/compte': OUVERT,
   'POST /api/session': OUVERT,
+  'POST /api/compte/reinitialisation': OUVERT,
+  'POST /api/compte/mot-de-passe': OUVERT,
   'GET /api/session': SESSION,
   'DELETE /api/session': SESSION,
   'GET /api/profils': SESSION,

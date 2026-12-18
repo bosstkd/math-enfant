@@ -9,7 +9,7 @@ import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MESSAGE_PARTAGE, MESSAGE_SACHETS } from '../src/pages/Panier.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { cleParties } from '../src/services/parties.js';
 import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
@@ -199,7 +199,7 @@ describe('Mode sachets', () => {
     expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).multiplication).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
     expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/multiplication`);
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('panier-sachets');
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('panier-sachets');
   });
 
   it('série quittée : reprise au même calcul (partie « panier-sachets »)', async () => {
@@ -208,7 +208,7 @@ describe('Mode sachets', () => {
     await sachetsJustes(u);
     const consigne = screen.getByTestId('consigne-sachets').textContent;
     await u.click(reserve()[0]);
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).toHaveProperty('panier-sachets');
+    expect(JSON.parse(localStorage.getItem(cleParties()))).toHaveProperty('panier-sachets');
     premiere.unmount();
     expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull();
     rendreApp('/operation/multiplication/panier');

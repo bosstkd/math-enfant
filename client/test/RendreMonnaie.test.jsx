@@ -9,7 +9,7 @@ import { exempleMonnaie } from '../src/logique/marche.js';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MESSAGE_MONNAIE } from '../src/pages/Marche.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { cleParties } from '../src/services/parties.js';
 import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
@@ -179,7 +179,7 @@ describe('Rendre la monnaie', () => {
     expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).soustraction).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
     expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/soustraction`);
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('monnaie-fruits');
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('monnaie-fruits');
 
     await utilisateur.click(screen.getByRole('button', { name: 'Continuer' }));
     expect(billet()).toBeLessThanOrEqual(100);
@@ -191,7 +191,7 @@ describe('Rendre la monnaie', () => {
     const premiere = await ouvrir(utilisateur, 'Boulangerie');
     await rendreJuste(utilisateur);
     const achat = screen.getByTestId('enonce-monnaie').textContent;
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).toHaveProperty('monnaie-boulangerie');
+    expect(JSON.parse(localStorage.getItem(cleParties()))).toHaveProperty('monnaie-boulangerie');
     premiere.unmount();
     expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull();
     expect(localStorage.getItem(cle(CLE_ALBUM))).toBeNull();

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BarreCompte,
   EcranCompte,
+  EcranNouveauMotDePasse,
   MESSAGE_HORS_CONNEXION_COMPTE,
   MESSAGE_RECONNEXION,
   TITRE_RECONNEXION,
@@ -36,9 +37,23 @@ import Dessin from '../components/Dessin.jsx';
 // installation de l'application (seul endroit où elle est proposée, story #245) et mise à jour vers une nouvelle
 // version déjà téléchargée (story #247, seul endroit où elle est proposée).
 // Le déverrouillage n'est gardé qu'en mémoire : la question est reposée à chaque visite.
+// Lien « mot de passe oublié » reçu par e-mail (story #282) : /parent?reinitialisation=<jeton> → après la question de
+// contrôle, choix du nouveau mot de passe ; le jeton est retiré de l'adresse dès qu'il a servi (ou abandonné).
 export default function ModeParent() {
   const naviguer = useNavigate();
   const [deverrouille, setDeverrouille] = useState(false);
+  const [parametres, setParametres] = useSearchParams();
+  const jeton = parametres.get('reinitialisation');
+  const [messageCompte, setMessageCompte] = useState(null);
+
+  function reinitialisationTerminee(message) {
+    setMessageCompte(message);
+    setParametres({}, { replace: true });
+  }
+
+  let contenu = <ControleParental onDeverrouiller={() => setDeverrouille(true)} />;
+  if (deverrouille && jeton) contenu = <EcranNouveauMotDePasse jeton={jeton} onTermine={reinitialisationTerminee} />;
+  else if (deverrouille) contenu = <EspaceCompte messageCompte={messageCompte} />;
 
   return (
     <main className="page mode-parent" data-sans-son="">
@@ -46,7 +61,7 @@ export default function ModeParent() {
         <Dessin nom="maison" /> Accueil
       </button>
       <h1 className="titre-app">Espace parent</h1>
-      {deverrouille ? <EspaceCompte /> : <ControleParental onDeverrouiller={() => setDeverrouille(true)} />}
+      {contenu}
     </main>
   );
 }
@@ -54,7 +69,7 @@ export default function ModeParent() {
 // Compte parent exigé en plus du contrôle parental : sans session, écran de connexion / création. Serveur injoignable
 // (hors connexion, application installée) : consultation des données de cet appareil, signalée ; l'API, elle,
 // reste fermée sans session (rien n'est lu ni envoyé tant que le compte n'est pas connecté).
-function EspaceCompte() {
+function EspaceCompte({ messageCompte = null }) {
   const [session, setSession] = useState({ etat: 'verification' });
   // Profils du compte : ceux connus sur l'appareil, puis la liste lue par « Mes enfants » (gardée pour l'appareil).
   const [profils, setProfils] = useState(() => joueursMemorises() ?? []);
@@ -90,7 +105,7 @@ function EspaceCompte() {
             <p>{MESSAGE_RECONNEXION}</p>
           </div>
         )}
-        <EcranCompte onConnecte={(email) => setSession({ etat: 'connecte', email })} />
+        <EcranCompte messageInitial={messageCompte} onConnecte={(email) => setSession({ etat: 'connecte', email })} />
       </>
     );
   }

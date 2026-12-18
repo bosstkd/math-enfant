@@ -50,6 +50,11 @@ services:
       # démarrage par mongo/demarrer-mongo.sh dans le volume secrets-mongo. Sans l'un ni l'autre, l'API refuse de démarrer.
       SESSION_SECRET: ${SESSION_SECRET:-}
       SESSION_SECRET_FILE: /secrets/session-secret
+      # Mot de passe oublié (story #282) : serveur d'envoi SMTP (vide = lien écrit dans le journal de l'API),
+      # expéditeur et adresse publique de l'interface (base du lien envoyé).
+      SMTP_URL: ${SMTP_URL:-}
+      EMAIL_EXPEDITEUR: ${EMAIL_EXPEDITEUR:-}
+      URL_APPLICATION: ${URL_APPLICATION:-http://localhost:8080/}
     volumes:
       - secrets-mongo:/secrets:ro
     depends_on:

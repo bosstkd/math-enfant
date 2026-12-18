@@ -3,8 +3,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
-  MESSAGE_COMPTE_CREE, MESSAGE_HORS_CONNEXION_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_MOT_DE_PASSE_COURT, MESSAGE_RECONNEXION,
-  MESSAGE_TROP_DE_TENTATIVES,
+  MESSAGE_COMPTE_CREE, MESSAGE_HORS_CONNEXION_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_LIEN_ENVOYE, MESSAGE_LIEN_INVALIDE,
+  MESSAGE_MOT_DE_PASSE_CHANGE, MESSAGE_MOT_DE_PASSE_COURT, MESSAGE_RECONNEXION, MESSAGE_TROP_DE_TENTATIVES,
 } from '../src/components/CompteParent.jsx';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
 import { echecTransitoire, enregistrerNiveau, envoisEnAttente } from '../src/services/progression.js';
@@ -24,7 +24,7 @@ const reponse = (corps, status = 200) =>
   Promise.resolve(new Response(status === 204 ? null : JSON.stringify(corps), { status, headers: { 'Content-Type': 'application/json' } }));
 
 // API simulée : session (GET/POST/DELETE /api/session), compte (POST /api/compte) ; le reste répond 401.
-function simulerApi({ connecte = false, connexion = 200, creation = 200 } = {}) {
+function simulerApi({ connecte = false, connexion = 200, creation = 200, reinitialisation = 200, motDePasse = 200 } = {}) {
   const etat = { connecte, appels: [] };
   fetch.mockImplementation((url, options = {}) => {
     const methode = options.method ?? 'GET';
@@ -41,14 +41,17 @@ function simulerApi({ connecte = false, connexion = 200, creation = 200 } = {}) 
       return reponse(null, 204);
     }
     if (chemin.endsWith('api/compte')) return reponse({ message: 'neutre' }, creation);
+    if (chemin.endsWith('api/compte/reinitialisation')) return reponse({ message: 'neutre' }, reinitialisation);
+    if (chemin.endsWith('api/compte/mot-de-passe')) return reponse({ message: 'changé' }, motDePasse);
     return etat.connecte ? reponse({}) : reponse({}, 401);
   });
   return etat;
 }
 
-async function passerControle() {
+async function passerControle(adresse = '/parent') {
   const utilisateur = userEvent.setup();
-  rendreApp('/parent');
+  rendreApp(adresse);
+  expect(screen.queryByTestId('nouveau-mot-de-passe')).toBeNull(); // contrôle parental toujours d'abord
   const enonce = screen.getByTestId('question-controle').textContent;
   const m = enonce.match(/^Combien font (.+) plus (.+) \?$/);
   const valeur = (texte) => Array.from({ length: 100 }, (_, n) => n).find((n) => nombreEnLettres(n) === texte);
@@ -199,5 +202,57 @@ describe('Mode parent : reconnexion nécessaire', () => {
     await passerControle();
     await screen.findByTestId('compte-parent');
     expect(screen.queryByTestId('reconnexion-necessaire')).toBeNull();
+  });
+});
+
+// Story #282 : mot de passe oublié — lien à usage unique reçu par e-mail, puis nouveau mot de passe.
+describe('Mode parent : mot de passe oublié', () => {
+  const JETON = 'j'.repeat(43);
+
+  it('demande du lien : message neutre, e-mail envoyé à l’API, aucun mot de passe demandé', async () => {
+    const etat = simulerApi();
+    const utilisateur = await passerControle();
+    await screen.findByTestId('compte-parent');
+    await utilisateur.click(screen.getByRole('button', { name: 'Mot de passe oublié' }));
+    expect(screen.getByTestId('compte-parent')).toHaveAttribute('data-mode', 'oubli');
+    const formulaire = screen.getByRole('form', { name: 'Mot de passe oublié' });
+    expect(within(formulaire).queryByLabelText('Mot de passe')).toBeNull();
+    await utilisateur.click(within(formulaire).getByRole('button', { name: 'Recevoir un lien' }));
+    expect(screen.getByTestId('message-compte')).toHaveTextContent('Adresse e-mail invalide.');
+    expect(etat.appels.some((a) => a.chemin.endsWith('reinitialisation'))).toBe(false);
+    await utilisateur.type(screen.getByLabelText('E-mail'), EMAIL);
+    await utilisateur.click(within(formulaire).getByRole('button', { name: 'Recevoir un lien' }));
+    expect(await screen.findByText(MESSAGE_LIEN_ENVOYE)).toBeInTheDocument();
+    expect(etat.appels.find((a) => a.chemin.endsWith('api/compte/reinitialisation')).corps).toEqual({ email: EMAIL });
+  });
+
+  it('lien ouvert : contrôle parental d’abord, puis nouveau mot de passe ; changé → connexion avec message', async () => {
+    const etat = simulerApi();
+    const utilisateur = await passerControle(`/parent?reinitialisation=${JETON}`);
+    const formulaire = await screen.findByRole('form', { name: 'Nouveau mot de passe' });
+    await utilisateur.type(within(formulaire).getByLabelText('Nouveau mot de passe'), 'court');
+    await utilisateur.click(within(formulaire).getByRole('button', { name: 'Changer le mot de passe' }));
+    expect(screen.getByTestId('message-compte')).toHaveTextContent(MESSAGE_MOT_DE_PASSE_COURT);
+    expect(etat.appels.some((a) => a.chemin.endsWith('mot-de-passe'))).toBe(false);
+    await utilisateur.type(within(formulaire).getByLabelText('Nouveau mot de passe'), MOT_DE_PASSE);
+    await utilisateur.click(within(formulaire).getByRole('button', { name: 'Changer le mot de passe' }));
+    expect(await screen.findByText(MESSAGE_MOT_DE_PASSE_CHANGE)).toBeInTheDocument();
+    expect(screen.getByTestId('compte-parent')).toHaveAttribute('data-mode', 'connexion');
+    expect(etat.appels.find((a) => a.chemin.endsWith('api/compte/mot-de-passe')).corps).toEqual({
+      jeton: JETON,
+      motDePasse: `court${MOT_DE_PASSE}`,
+    });
+  });
+
+  it('lien expiré ou déjà utilisé : message, formulaire gardé ; « Annuler » revient à la connexion', async () => {
+    simulerApi({ motDePasse: 400 });
+    const utilisateur = await passerControle(`/parent?reinitialisation=${JETON}`);
+    const formulaire = await screen.findByRole('form', { name: 'Nouveau mot de passe' });
+    await utilisateur.type(within(formulaire).getByLabelText('Nouveau mot de passe'), MOT_DE_PASSE);
+    await utilisateur.click(within(formulaire).getByRole('button', { name: 'Changer le mot de passe' }));
+    expect(await screen.findByText(MESSAGE_LIEN_INVALIDE)).toBeInTheDocument();
+    await utilisateur.click(screen.getByRole('button', { name: 'Annuler' }));
+    expect(await screen.findByTestId('compte-parent')).toHaveAttribute('data-mode', 'connexion');
+    expect(screen.queryByTestId('nouveau-mot-de-passe')).toBeNull();
   });
 });

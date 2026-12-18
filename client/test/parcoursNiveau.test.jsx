@@ -3,10 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, beforeEach } from 'vitest';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { cleParties } from '../src/services/parties.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
-import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+import { AUTRE_JOUEUR, JOUEUR_TEST, PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
 
 // Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
 beforeEach(() => {
@@ -112,7 +112,7 @@ describe('Progression de niveau adaptative', () => {
     const enonce = screen.getByTestId('enonce').textContent;
     premier.unmount();
     expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull(); // rien enregistré par réponse
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).toHaveProperty('calcul-addition');
+    expect(JSON.parse(localStorage.getItem(cleParties()))).toHaveProperty('calcul-addition');
 
     rendreApp('/operation/addition');
     expect(screen.getByRole('list', { name: 'Calcul 3 sur 5' })).toBeInTheDocument();
@@ -124,13 +124,39 @@ describe('Progression de niveau adaptative', () => {
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem(cle(CLE_SERIES))).addition).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).not.toHaveProperty('calcul-addition');
+    expect(JSON.parse(localStorage.getItem(cleParties()))).not.toHaveProperty('calcul-addition');
+  });
+
+  // Story #282 : parties en cours rangées par profil d'enfant (plus communes à l'appareil).
+  it('partie quittée par un enfant : jamais reprise par un autre profil de l’appareil, retrouvée par le sien', async () => {
+    const utilisateur = userEvent.setup();
+    const lou = rendreApp('/operation/addition');
+    for (let i = 0; i < 2; i += 1) {
+      await utilisateur.click(screen.getByRole('button', { name: String(calcul().resultat) }));
+      await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
+    }
+    const enonce = screen.getByTestId('enonce').textContent;
+    lou.unmount();
+
+    jouerAvecProfil(AUTRE_JOUEUR);
+    const sam = rendreApp('/operation/addition');
+    expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
+    await utilisateur.click(screen.getByRole('button', { name: String(calcul().resultat) }));
+    await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
+    sam.unmount();
+    expect(JSON.parse(localStorage.getItem(cleParties(AUTRE_JOUEUR.id)))['calcul-addition'].index).toBe(1);
+
+    jouerAvecProfil(JOUEUR_TEST);
+    rendreApp('/operation/addition');
+    expect(screen.getByRole('list', { name: 'Calcul 3 sur 5' })).toBeInTheDocument();
+    expect(screen.getByTestId('enonce').textContent).toBe(enonce);
+    expect(cleParties(PROFIL_TEST)).toBe(`maths-en-jouant.parties.${PROFIL_TEST}`);
   });
 
   it('partie d’une autre opération ou d’un autre niveau : nouvelle série', () => {
     localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 2 }));
     const serie = Array.from({ length: 5 }, () => ({ operation: 'addition', a: 1, b: 1, resultat: 2, propositions: [1, 2, 3], enonce: '1 + 1 = ?' }));
-    localStorage.setItem(CLE_PARTIES, JSON.stringify({ 'calcul-addition': { niveau: 1, serie, index: 2, premiers: [true, true] } }));
+    localStorage.setItem(cleParties(), JSON.stringify({ 'calcul-addition': { niveau: 1, serie, index: 2, premiers: [true, true] } }));
     rendreApp('/operation/addition');
     expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
   });

@@ -9,7 +9,7 @@ import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { CONSIGNES_BALANCE, LIBELLE_CONTROLES, MESSAGE_BALANCE } from '../src/pages/Balance.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { cleParties } from '../src/services/parties.js';
 import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
@@ -42,7 +42,7 @@ const sonsJoues = () => jouerSon.mock.calls.map(([nom]) => nom);
 
 const activer = (operations) => localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: operations, version: 1 }));
 function exerciceCourant(op = 'addition') {
-  const partie = JSON.parse(localStorage.getItem(CLE_PARTIES))[`balance-${op}`];
+  const partie = JSON.parse(localStorage.getItem(cleParties()))[`balance-${op}`];
   return partie.serie[partie.index];
 }
 const controles = () => screen.getByRole('group', { name: LIBELLE_CONTROLES });
@@ -223,7 +223,7 @@ describe('Progression et autocollant', () => {
     expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
     expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/addition`);
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('balance-addition');
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('balance-addition');
   });
 
   it('3 sur 5 en soustraction : notion « à revoir » par la règle partagée, autocollant quand même', async () => {

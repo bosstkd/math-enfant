@@ -8,7 +8,7 @@ import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MESSAGE_AUTOCOLLANT } from '../src/components/Exercice.jsx';
 import { MESSAGE_MARCHE } from '../src/pages/Marche.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { cleParties } from '../src/services/parties.js';
 import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
@@ -177,7 +177,7 @@ describe('Le marché', () => {
     expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
     expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/addition`);
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('marche-fruits');
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('marche-fruits');
 
     // Série suivante au niveau 2 : total au-delà de 20 €, ≤ 100 €.
     await utilisateur.click(screen.getByRole('button', { name: 'Continuer' }));

@@ -20,9 +20,7 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 | Ouverte | Docker réel non exécuté pour l'application installable | Stories #244 à #247 | Avant de clore #244 et #246 |
 | Ouverte | Recettes sur appareils réels en attente | Stories #253 et #247 | Avant toute publication |
 | Ouverte | Hors connexion non constaté sur vrais appareils | Stories #246 et #253 | Avant de clore #246 |
-| Ouverte | Compte parent : pas de réinitialisation du mot de passe par e-mail | Story #255 | Avant toute mise en production |
-| Ouverte | Parties en cours communes à l'appareil ; anciens profils en conflit non rattachés | Story #258 | Avant de promettre les données « sur tous les appareils » |
-| Ouverte | Séries en attente d'un compte absent gardées sans limite sur l'appareil | Story #259 | Avant d'installer l'application sur des appareils partagés entre familles |
+| Ouverte | Anciens profils en conflit non rattachés | Story #258 | Avant de promettre les données « sur tous les appareils » |
 
 ## MongoDB 4.4 en fin de vie
 
@@ -160,23 +158,17 @@ Dettes techniques ouvertes, à résorber avant les étapes indiquées. Chaque en
 - **Reportée (story #260)** : `docs/preuves/installation-recette.md` reçoit un tableau « Contrôles hors connexion » (mode avion avec et sans installation, page ouverte directement, message rassurant de Pilou dans « Mes progrès » et « Mon album », série envoyée au retour du réseau, application fermée puis rouverte, réouverture après plusieurs jours), consigné appareil par appareil comme le reste de la fiche ; l'outil de consignation accepte désormais une saisie par appareil (`modele … --colonne "<appareil>"` : un testeur consigne son téléphone ou sa tablette sans toucher aux autres colonnes ni à la décision de l'équipe) et `node scripts/consigner-recette.mjs bilan` affiche, pour toutes les fiches `docs/preuves/*-recette.md`, le statut et les cases restantes par appareil ; `verifier` sans argument contrôle toutes les fiches. Testé par `server/test/recettes.test.js`. Aucun téléphone ni tablette dans l'environnement de développement : le tableau reste EN ATTENTE, aucun résultat inventé.
 - **Fermeture** : remplir le tableau « Contrôles hors connexion » de `docs/preuves/installation-recette.md` sur Safari iOS et Chrome Android (statut CONFORME avec le reste de la fiche).
 
-## Compte parent : pas de réinitialisation du mot de passe par e-mail
+## Anciens profils en conflit non rattachés
 
-- **Constat (story #255)** : aucun envoi de courrier ni service tiers ; un parent qui oublie son mot de passe ne peut que créer un nouveau compte avec une autre adresse (documenté dans le README et le guide utilisateur).
-- **Risque** : parent bloqué hors de son compte ; ses envois restent en attente sur l'appareil tant qu'aucune session n'est ouverte.
-- **Fermeture** : story dédiée (envoi de lien à usage unique, expiration courte, même message neutre que la création).
-
-## Parties en cours communes à l'appareil ; anciens profils en conflit non rattachés
-
-- **Constat (story #258)** : la partie interrompue en cours de série (`maths-en-jouant.parties`) est commune à l'appareil : un autre enfant ouvrant le même jeu au même niveau la reprend. Migration serveur : si plusieurs anciens profils anonymes ont une même notion (ou un album, des réglages), seul le plus récent est rattaché ; les autres restent sous leur ancien identifiant, sans fusion ni accès (rien n'est effacé). Données sans profil écrites après la migration (ancienne version d'un navigateur) : jamais rattachées. Côté navigateur (story #259), un envoi refusé par 403/404 n'est abandonné que si la session relue est bien celle du compte du profil (profil supprimé) ; sous un autre compte, il attend.
+- **Constat (story #258)** : migration serveur : si plusieurs anciens profils anonymes ont une même notion (ou un album, des réglages), seul le plus récent est rattaché ; les autres restent sous leur ancien identifiant, sans fusion ni accès (rien n'est effacé). Données sans profil écrites après la migration (ancienne version d'un navigateur) : jamais rattachées. Côté navigateur (story #259), un envoi refusé par 403/404 n'est abandonné que si la session relue est bien celle du compte du profil (profil supprimé) ; sous un autre compte, il attend (au plus 90 jours sans retour de ce compte, story #282).
 - **Risque** : faible ; progrès d'un autre ancien appareil non retrouvés dans le profil.
-- **Fermeture** : séparer les parties en cours par profil ; outil parent de rattachement manuel des anciens profils restés sous leur identifiant.
+- **Fermeture** : outil parent de rattachement manuel des anciens profils restés sous leur identifiant.
 
-## Séries en attente d'un compte absent gardées sans limite sur l'appareil
+## Dettes fermées par la story #282
 
-- **Constat (story #259)** : les séries, autocollants et réglages en attente d'un compte parent ne partent que sous ce compte. Si ce compte ne se reconnecte jamais sur l'appareil (appareil prêté, compte abandonné), ils restent dans le stockage local sans durée limite ni moyen de les effacer depuis l'interface (hors effacement des données du navigateur). Un serveur ne renvoyant pas `compteId` (ancienne API) ne permet pas de distinguer « profil supprimé » et « autre compte » : la file est alors abandonnée comme avant.
-- **Risque** : faible ; quelques kilo-octets gardés ; progrès d'un enfant envoyés seulement au retour de son parent.
-- **Fermeture** : purge après une durée (par exemple 90 jours) ou bouton « Oublier les jeux en attente d'un autre compte » dans l'espace parent.
+- **Compte parent : pas de réinitialisation du mot de passe par e-mail** : « Mot de passe oublié » dans l'écran du compte (après la question de contrôle) demande un lien (`POST /api/compte/reinitialisation`, réponse neutre identique que l'adresse ait un compte ou non, au plus un e-mail par minute et par compte). Le lien `<URL_APPLICATION>parent?reinitialisation=<jeton>` (jeton aléatoire de 256 bits, seule son empreinte SHA-256 est enregistrée dans la collection `reinitialisations`, index TTL) est valable 30 minutes et une seule fois ; une nouvelle demande annule le précédent. `POST /api/compte/mot-de-passe` enregistre le nouveau hachage bcrypt et ferme toutes les sessions du compte. E-mail envoyé par le serveur SMTP de l'exploitant (`SMTP_URL`, nodemailer ; sans lui, message écrit dans le journal de l'API). Testé par `server/test/reinitialisation.test.js`, `server/test/acces.test.js`, `client/test/compteParent.test.jsx` (« mot de passe oublié ») et `client/e2e/miseEnPage.e2e.js` (« mot de passe oublié »).
+- **Parties en cours communes à l'appareil** : les parties interrompues sont rangées par profil d'enfant (`maths-en-jouant.parties.<profil>`, comme le dernier mode des dizaines `maths-en-jouant.mode-dizaines.<profil>`) ; un autre enfant du même appareil ne reprend jamais la partie d'un autre. Anciennes parties communes : rattachées au premier profil par la migration locale (`CLES_PAR_PROFIL`), effacées avec le profil supprimé. Testé par `client/test/parcoursNiveau.test.jsx` (deux profils, même jeu), `client/test/brouillons.test.js`, `client/test/profilsDonnees.test.jsx` ; e2e `parcours`/`apiReelle` (parties injectées par profil).
+- **Séries en attente d'un compte absent gardées sans limite sur l'appareil** : l'appareil note la dernière date où chaque compte y a été vu (`maths-en-jouant.comptes-vus` : session lue ou ouverte, série ou autocollant d'un de ses profils). Avant chaque relance des envois, un compte absent depuis plus de 90 jours (`DELAI_COMPTE_ABSENT_MS`) et qui n'est pas le compte connu de l'appareil est oublié : files de séries, d'autocollants et de réglages, progrès, album et parties de ses profils effacés sur l'appareil (ce que le serveur a déjà reçu reste dans le compte). Compte trouvé sans date : son délai commence à sa découverte. Testé par `client/test/comptesAbsents.test.js`.
 
 ## Dettes fermées par la story #258
 

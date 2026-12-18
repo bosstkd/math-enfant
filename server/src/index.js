@@ -2,6 +2,7 @@ import { creerApp } from './app.js';
 import { secretSession } from './compte.js';
 import { instancesApi } from './limiteur.js';
 import { configurationMongo } from './configuration.js';
+import { creerCourrier, urlApplication } from './courrier.js';
 import { baseJoignable, connecter } from './db.js';
 import { creerDepotMongo } from './progression.js';
 import { connecterSansLimite } from './reconnexion.js';
@@ -32,6 +33,12 @@ if (refus) {
 }
 if (mongoUri && !authentification) {
   console.warn('MongoDB sans authentification (développement). Docker Compose active l’authentification par défaut.');
+}
+
+// E-mails (lien « mot de passe oublié », story #282) : serveur SMTP de l'exploitant (SMTP_URL), sinon journal.
+const courrier = creerCourrier(process.env);
+if (courrier.mode === 'journal') {
+  console.warn('SMTP_URL non défini : les e-mails « mot de passe oublié » ne partent pas, ils sont écrits dans ce journal.');
 }
 
 // Dépôt de progression, disponible une fois MongoDB connecté (sinon l'API répond 503).
@@ -73,6 +80,8 @@ creerApp({
   obtenirDepot: () => depot,
   instances: instancesApi(process.env.INSTANCES_API),
   secretSession: session.secret,
+  courrier,
+  urlApplication: urlApplication(process.env),
 }).listen(port, () => {
   console.log(`API à l'écoute sur le port ${port}`);
 });

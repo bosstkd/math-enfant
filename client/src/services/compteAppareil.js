@@ -7,13 +7,18 @@
 //   la liste des profils de l'écran des avatars est effacée ; retiré quand le profil est supprimé.
 // - `maths-en-jouant.reconnexion` : « 1 » quand la session du compte connu a expiré (401) : le mode parent affiche
 //   « Reconnexion nécessaire » ; effacé dès que le compte est de nouveau connecté.
+// - `maths-en-jouant.comptes-vus` : { compteId: date (ms) } = dernière fois que chaque compte a été vu sur l'appareil
+//   (session lue/ouverte, ou série/autocollant d'un de ses profils) ; sert à oublier un compte absent depuis
+//   DELAI_COMPTE_ABSENT_MS (story #282, services/comptesAbsents.js).
 // Règle d'envoi : une file n'est envoyée que si son compte est celui connecté (ou inconnu). Les séries d'un compte
 // ne partent jamais sous un autre compte connecté sur le même appareil : elles attendent le retour du bon compte.
+import { vusValides } from '../logique/comptesAbsents.js';
 import { ecrire, effacer, lire } from './stockage.js';
 
 export const CLE_COMPTE = 'maths-en-jouant.compte';
 export const CLE_PROFILS_COMPTES = 'maths-en-jouant.profils-comptes';
 export const CLE_RECONNEXION = 'maths-en-jouant.reconnexion';
+export const CLE_COMPTES_VUS = 'maths-en-jouant.comptes-vus';
 
 const BASE_API = `${import.meta.env.BASE_URL}api`;
 const idValide = (id) => typeof id === 'string' && id !== '';
@@ -27,11 +32,37 @@ export function compteConnu() {
   return idValide(id) ? id : null;
 }
 
+/** Dernières dates où chaque compte a été vu sur l'appareil `{ compte: ms }`. */
+export function comptesVus() {
+  try {
+    return vusValides(JSON.parse(lire(CLE_COMPTES_VUS) ?? '{}'));
+  } catch {
+    return {};
+  }
+}
+
+/** Compte vu sur l'appareil maintenant (son délai d'absence repart de zéro). */
+export function noterCompteVu(compteId, maintenant = Date.now()) {
+  if (!idValide(compteId)) return;
+  const vus = comptesVus();
+  if (vus[compteId] === maintenant) return;
+  ecrire(CLE_COMPTES_VUS, JSON.stringify({ ...vus, [compteId]: maintenant }));
+}
+
+/** Comptes oubliés (absents) : leur date n'est plus gardée. */
+export function oublierComptesVus(ids) {
+  const vus = comptesVus();
+  if (!ids.some((id) => id in vus)) return;
+  for (const id of ids) delete vus[id];
+  ecrire(CLE_COMPTES_VUS, JSON.stringify(vus));
+}
+
 /** Session lue ou ouverte pour ce compte : il devient le compte connu, la reconnexion n'est plus nécessaire. */
 export function retenirCompte(compteId) {
   if (!idValide(compteId)) return;
   ecrire(CLE_COMPTE, compteId);
   effacer(CLE_RECONNEXION);
+  noterCompteVu(compteId);
 }
 
 /** Déconnexion volontaire : plus aucun compte connu (les files gardent leur compte et attendent son retour). */
@@ -63,6 +94,9 @@ export const compteDuProfil = (profil) => (profil ? (profilsComptes()[profil] ??
 /** Profils rattachés à un compte sur cet appareil (leurs files sont relancées par le renvoi automatique). */
 export const profilsRattaches = () => Object.keys(profilsComptes());
 
+/** Table `{ profil: compte }` des profils rattachés (copie). */
+export const rattachements = () => ({ ...profilsComptes() });
+
 /** Rattache des profils au compte (liste lue sur le serveur pour la session de ce compte). */
 export function rattacherProfils(ids, compteId = compteConnu()) {
   if (!idValide(compteId)) return;
@@ -89,6 +123,7 @@ export function detacherProfil(profil) {
 export function compteDeLEnvoi(profil) {
   const compte = compteDuProfil(profil) ?? compteConnu();
   if (compte && profil) rattacherProfils([profil], compte);
+  if (compte) noterCompteVu(compte); // un de ses profils joue sur l'appareil : le compte n'est pas absent
   return compte;
 }
 

@@ -165,8 +165,10 @@ sans lui). Avec Docker Compose, rien à faire : un secret aléatoire est génér
 openssl rand -hex 32
 ```
 
-Limite connue : **pas de réinitialisation du mot de passe par e-mail**. Mot de passe oublié : créer un nouveau
-compte avec une autre adresse.
+Mot de passe oublié : bouton « Mot de passe oublié » de l'espace parent ; un lien valable 30 minutes est envoyé
+par e-mail. Renseigner dans `.env` le serveur d'envoi `SMTP_URL` (et `EMAIL_EXPEDITEUR`), ainsi que l'adresse publique
+de l'interface `URL_APPLICATION` (base du lien). Sans `SMTP_URL`, aucun e-mail ne part : le message et son lien sont
+écrits dans le journal de l'API (`docker compose logs api`), utile en développement seulement.
 
 ## Jouer hors connexion avec plusieurs profils
 

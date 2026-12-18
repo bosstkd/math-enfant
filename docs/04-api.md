@@ -6,7 +6,7 @@ Le service worker de l'application ne met jamais l'API en cache (stratégie « r
 
 ## Accès
 
-**Compte parent** : toutes les routes, sauf `GET /api/sante`, `POST /api/compte` (création) et `POST /api/session` (connexion), exigent une **session** du compte parent (cookie `lmej_session`, voir « Compte parent ») : sans session valide (absente, falsifiée, expirée ou fermée par la déconnexion) → `401` `{ "erreur": "Connexion au compte parent requise" }`. Le navigateur garde alors ses envois en attente et les renvoie une fois le parent connecté.
+**Compte parent** : toutes les routes, sauf `GET /api/sante`, `POST /api/compte` (création), `POST /api/session` (connexion) et les deux routes du mot de passe oublié (`POST /api/compte/reinitialisation`, `POST /api/compte/mot-de-passe`), exigent une **session** du compte parent (cookie `lmej_session`, voir « Compte parent ») : sans session valide (absente, falsifiée, expirée ou fermée par la déconnexion) → `401` `{ "erreur": "Connexion au compte parent requise" }`. Le navigateur garde alors ses envois en attente et les renvoie une fois le parent connecté.
 
 Les données de jeu (progression, niveaux et états des notions, album, opérations choisies, réglage « Sons ») appartiennent à un **profil d'enfant du compte** (voir « Profils d'enfants ») : `profilId` est l'identifiant renvoyé par `POST /api/profils`.
 
@@ -19,6 +19,8 @@ Les données de jeu (progression, niveaux et états des notions, album, opérati
 | `GET /api/sante` | ouvert |
 | `POST /api/compte` | ouvert |
 | `POST /api/session` | ouvert |
+| `POST /api/compte/reinitialisation` | ouvert |
+| `POST /api/compte/mot-de-passe` | ouvert |
 | `GET /api/session` | session |
 | `DELETE /api/session` | session |
 | `GET /api/profils` | session |
@@ -45,6 +47,23 @@ Crée un compte. Corps : `{ "email": "parent@exemple.fr", "motDePasse": "…" }`
 - `email` : forme `nom@domaine.ext`, 254 caractères au plus, **enregistré en minuscules** (espaces retirés).
 - `motDePasse` : **au moins 8 caractères** (7 → `400`), 72 octets au plus (limite de bcrypt). Seul son hachage **bcrypt (coût 12)** est enregistré ; il n'apparaît jamais en clair, ni dans la base ni dans les journaux.
 - Réponse `200` `{ "message": "Si cette adresse n’avait pas encore de compte, il vient d’être créé : connectez-vous avec cet e-mail et ce mot de passe." }` **dans tous les cas**, que l'adresse soit nouvelle ou déjà utilisée (le compte existant n'est pas modifié) : la réponse ne confirme jamais l'existence d'un compte.
+
+### POST /api/compte/reinitialisation
+
+Mot de passe oublié : demande d'un lien par e-mail. Corps : `{ "email": "parent@exemple.fr" }`.
+
+- Réponse `200` `{ "message": "Si un compte existe pour cette adresse, un e-mail vient de lui être envoyé avec un lien valable 30 minutes." }` **dans tous les cas** (adresse inconnue comprise) : l'existence d'un compte n'est jamais confirmée ; l'e-mail part après la réponse (même durée de réponse).
+- Si le compte existe : jeton aléatoire de 256 bits ; seule son empreinte SHA-256 est enregistrée (collection `reinitialisations`, `{ compteId, email, creeLe, expire }`, index TTL : effacé à l'expiration, **30 minutes**). Une nouvelle demande annule le lien précédent ; **au plus un e-mail par minute** et par compte (demandes plus rapprochées : même réponse, rien n'est envoyé).
+- E-mail en texte seul, envoyé par le serveur SMTP de l'exploitant (`SMTP_URL`, expéditeur `EMAIL_EXPEDITEUR`) ; lien `<URL_APPLICATION>parent?reinitialisation=<jeton>` (adresse publique configurée, jamais déduite de la requête). Sans `SMTP_URL`, rien ne part : le message est écrit dans le journal de l'API (développement).
+- Adresse invalide : `400` ; base indisponible : `503`. Limite par adresse IP commune aux routes du compte.
+
+### POST /api/compte/mot-de-passe
+
+Nouveau mot de passe avec le lien reçu. Corps : `{ "jeton": "…", "motDePasse": "…" }`.
+
+- Lien valable : `200` `{ "message": "Mot de passe changé : connectez-vous avec le nouveau mot de passe." }` ; nouveau hachage bcrypt enregistré, **toutes les sessions du compte fermées** (chaque appareil se reconnecte), lien supprimé (un seul usage).
+- Lien inconnu, déjà utilisé, remplacé ou expiré, ou jeton illisible : `400` `{ "erreur": "Lien invalide ou expiré : demandez un nouveau lien." }`.
+- Mot de passe de moins de 8 caractères ou de plus de 72 octets : `400` (mêmes règles qu'à la création).
 
 ### POST /api/session
 

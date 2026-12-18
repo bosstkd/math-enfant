@@ -21,7 +21,9 @@ import { controleVersionServeur } from '../src/versionServeur.js';
 import { OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES, verifierOperateurs } from './operateursMongo.js';
 import { COLLECTION_REGLAGES } from '../src/reglages.js';
 import { COLLECTION_MIGRATIONS, MIGRATION_DONNEES_SANS_PROFIL } from '../src/migration.js';
-import { COLLECTION_COMPTES, COLLECTION_SESSIONS, COLLECTION_TENTATIVES, FENETRE_TENTATIVES_MS, NOM_COOKIE } from '../src/compte.js';
+import {
+  COLLECTION_COMPTES, COLLECTION_REINITIALISATIONS, COLLECTION_SESSIONS, COLLECTION_TENTATIVES, FENETRE_TENTATIVES_MS, NOM_COOKIE,
+} from '../src/compte.js';
 import { COUT_TESTS, creerProfils, motDePasseTest, ouvrirSession } from './session.js';
 
 const ATTENTE_DEMARRAGE = 600_000; // premier téléchargement du binaire
@@ -87,7 +89,7 @@ describe.skipIf(!disponible)('Compte parent sur une vraie base', { timeout: 30_0
   it('index unique sur l’e-mail ; index TTL (expireAfterSeconds 0) sur sessions et tentatives', async () => {
     const comptes = await base.collection(COLLECTION_COMPTES).indexes();
     expect(comptes.find((i) => i.key.email === 1)?.unique).toBe(true);
-    for (const nom of [COLLECTION_SESSIONS, COLLECTION_TENTATIVES]) {
+    for (const nom of [COLLECTION_SESSIONS, COLLECTION_TENTATIVES, COLLECTION_REINITIALISATIONS]) {
       const ttl = (await base.collection(nom).indexes()).find((i) => i.key.expire === 1);
       expect(ttl?.expireAfterSeconds, nom).toBe(0);
     }
@@ -113,6 +115,33 @@ describe.skipIf(!disponible)('Compte parent sur une vraie base', { timeout: 30_0
       expect((await fetch(`${url}/api/session`, { method: 'DELETE', headers: { cookie } })).status).toBe(204);
       expect(await base.collection(COLLECTION_SESSIONS).countDocuments({ _id: session._id })).toBe(0);
       expect((await fetch(`${url}/api/session`, { headers: { cookie } })).status).toBe(401);
+    } finally {
+      serveur.close();
+    }
+  });
+
+  // Story #282 : mot de passe oublié — lien à usage unique (empreinte seule en base), sessions du compte fermées.
+  it('mot de passe oublié : lien unique (empreinte), consommé une fois, nouveau mot de passe, sessions fermées', async () => {
+    const envoyes = [];
+    const { serveur, url } = await lancer({ courrier: { mode: 'test', envoyer: async (m) => void envoyes.push(m) } });
+    try {
+      const email = `oubli-${randomUUID()}@exemple.fr`;
+      const ancien = motDePasseTest();
+      await poster(url, '/api/compte', { email, motDePasse: ancien });
+      const cookie = (await poster(url, '/api/session', { email, motDePasse: ancien })).headers.get('set-cookie').split(';')[0];
+      expect((await poster(url, '/api/compte/reinitialisation', { email })).status).toBe(200);
+      await new Promise((r) => setImmediate(r));
+      const jeton = new URL(envoyes[0].texte.split('\n').find((l) => l.startsWith('http'))).searchParams.get('reinitialisation');
+      const [lien] = await base.collection(COLLECTION_REINITIALISATIONS).find({ email }).toArray();
+      expect(lien.expire.getTime() - lien.creeLe.getTime()).toBe(30 * 60 * 1000);
+      expect(JSON.stringify(lien)).not.toContain(jeton);
+      const nouveau = motDePasseTest();
+      expect((await poster(url, '/api/compte/mot-de-passe', { jeton, motDePasse: nouveau })).status).toBe(200);
+      expect(await base.collection(COLLECTION_REINITIALISATIONS).countDocuments({ email })).toBe(0);
+      expect((await poster(url, '/api/compte/mot-de-passe', { jeton, motDePasse: nouveau })).status).toBe(400);
+      expect((await fetch(`${url}/api/session`, { headers: { cookie } })).status).toBe(401);
+      expect((await poster(url, '/api/session', { email, motDePasse: ancien })).status).toBe(401);
+      expect((await poster(url, '/api/session', { email, motDePasse: nouveau })).status).toBe(200);
     } finally {
       serveur.close();
     }
@@ -514,9 +543,10 @@ describe.skipIf(!disponible)('Dépôt MongoDB sur une vraie base', { timeout: 30
         [COLLECTION_ALBUMS]: 2,
         [COLLECTION_LIMITES]: 2,
         [COLLECTION_COMPTES]: 2,
-        [COLLECTION_SESSIONS]: 2,
+        [COLLECTION_SESSIONS]: 3,
         [COLLECTION_TENTATIVES]: 2,
-      }; // _id + index déclaré
+        [COLLECTION_REINITIALISATIONS]: 3,
+      }; // _id + index déclarés (sessions et reinitialisations : TTL expire + compteId)
       for (const [nom, nombre] of Object.entries(attendus)) {
         const index = await neuve.collection(nom).indexes();
         expect(index, nom).toHaveLength(nombre);

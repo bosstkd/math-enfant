@@ -497,6 +497,29 @@ for (const { nom, viewport } of ECRANS) {
       expect(await page.locator('a[href]').count()).toBe(0);
     });
 
+    // Mot de passe oublié (story #282) : demande du lien, puis lien ouvert → nouveau mot de passe (API simulée).
+    test('espace parent : mot de passe oublié (demande du lien, nouveau mot de passe)', async ({ page }) => {
+      const json = (status, corps) => ({ status, contentType: 'application/json', body: JSON.stringify(corps) });
+      await page.route('**/api/session', (route) => route.fulfill(json(401, {})));
+      await page.route('**/api/compte/**', (route) => route.fulfill(json(200, { message: 'neutre' })));
+      await page.goto('./parent');
+      await deverrouillerParent(page);
+      await page.getByRole('button', { name: 'Mot de passe oublié' }).click();
+      await page.getByLabel('E-mail').fill('parent@exemple.fr');
+      await page.getByRole('button', { name: 'Recevoir un lien' }).click();
+      await expect(page.getByTestId('message-compte')).toBeVisible();
+      await verifierMiseEnPage(page, 'parent (mot de passe oublié)');
+      await page.goto(`./parent?reinitialisation=${'j'.repeat(43)}`);
+      await deverrouillerParent(page);
+      await expect(page.getByTestId('nouveau-mot-de-passe')).toBeVisible();
+      await verifierMiseEnPage(page, 'parent (nouveau mot de passe)');
+      await page.getByRole('form', { name: 'Nouveau mot de passe' }).getByLabel('Nouveau mot de passe').fill('abcdefgh');
+      await page.getByRole('button', { name: 'Changer le mot de passe' }).click();
+      await expect(page.getByTestId('compte-parent')).toHaveAttribute('data-mode', 'connexion');
+      await expect(page).not.toHaveURL(/reinitialisation/);
+      expect(await page.locator('a[href]').count()).toBe(0);
+    });
+
     // Mes enfants (story #256) : liste, formulaire (surnom + avatars), confirmation, limite de 6 (API simulée).
     test('espace parent : mes enfants (liste, ajout, modification, suppression, limite)', async ({ page }) => {
       const json = (status, corps) => ({ status, contentType: 'application/json', body: JSON.stringify(corps) });

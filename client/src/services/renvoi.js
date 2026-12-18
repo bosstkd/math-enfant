@@ -1,4 +1,5 @@
 import { envoisAlbumEnAttente, envoyerAlbumEnAttente } from './album.js';
+import { oublierComptesAbsents } from './comptesAbsents.js';
 import { profilsDeLAppareil } from './joueurs.js';
 import { envoisEnAttente, envoyerEnAttente } from './progression.js';
 import { envoyerReglagesEnAttente, reglagesEnAttente } from './reglages.js';
@@ -47,6 +48,12 @@ function replanifier() {
 // Relance les envois en attente (rien à faire → aucun appel réseau). Ne rejette jamais.
 // Ce qui reste en attente ensuite est réessayé plus tard (renvoi périodique, s'il est démarré).
 export async function relancerEnvois() {
+  // Story #282 : files d'un compte absent depuis 90 jours oubliées avant la relance (jamais gardées sans limite).
+  try {
+    oublierComptesAbsents();
+  } catch {
+    // stockage illisible : la relance continue
+  }
   const envois = [];
   for (const profil of profilsDeLAppareil()) {
     if (envoisEnAttente(profil).length > 0) envois.push(envoyerEnAttente(profil));

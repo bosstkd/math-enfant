@@ -292,7 +292,8 @@ describe('docs/ : limites connues', () => {
   const limites = architecture.split(/^## Limites connues$/m)[1]?.split('\n## ')[0] ?? '';
 
   it.each([
-    ['parties en cours communes à l’appareil (story #258)', /Parties en cours communes à l'appareil/],
+    ['parties en cours par profil, sur un seul appareil (story #282)', /Parties en cours par profil, sur un seul appareil/],
+    ['réinitialisation du mot de passe : serveur SMTP requis (story #282)', /SMTP_URL/],
     ['vérifications Docker réelles en attente', /Vérifications Docker réelles[\s\S]*compose-devpilot/],
     ['tests conteneurisés réels seulement avec Docker', /Tests conteneurisés réels seulement avec Docker[\s\S]*readme-tests-docker/],
     ['preuves Docker réelles produites par la CI (artefacts)', /Tests conteneurisés réels[\s\S]*preuves-docker[\s\S]*preuves-echecs-forces/],

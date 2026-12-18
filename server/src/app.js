@@ -3,9 +3,12 @@ import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { emailValide, normaliserEmail, verdictMotDePasse } from '../../partage/compte.js';
 import {
-  COUT_BCRYPT, DUREE_SESSION_MS, ECHECS_MAX, FENETRE_TENTATIVES_MS, MESSAGE_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_SESSION,
-  MESSAGE_TROP_DE_TENTATIVES, NOM_COOKIE, cleTentatives, empreinte, enteteCookie, idSession, lireCookie, nouvelleSession,
+  COUT_BCRYPT, DELAI_ENTRE_DEMANDES_MS, DUREE_LIEN_MS, DUREE_SESSION_MS, ECHECS_MAX, FENETRE_TENTATIVES_MS, MESSAGE_COMPTE,
+  MESSAGE_IDENTIFIANTS, MESSAGE_LIEN_INVALIDE, MESSAGE_MOT_DE_PASSE_CHANGE, MESSAGE_REINITIALISATION, MESSAGE_SESSION,
+  MESSAGE_TROP_DE_TENTATIVES, NOM_COOKIE, cleTentatives, empreinte, enteteCookie, idSession, jetonValide, lireCookie,
+  nouveauJeton, nouvelleSession,
 } from './compte.js';
+import { SUJET_REINITIALISATION, URL_APPLICATION_DEFAUT, lienReinitialisation, texteReinitialisation } from './courrier.js';
 import { PROFILS_MAX, avatarValide, normaliserSurnom, surnomValide } from '../../partage/enfants.js';
 import { attributionValide, autocollantValide } from './album.js';
 import { LIMITES, creerLimiteurPartage } from './limiteur.js';
@@ -19,6 +22,10 @@ import { operationsActivesValides, sonsValide } from './reglages.js';
 // - `instances` : nombre d'instances de l'API (INSTANCES_API) ; divise la limite du comptage de secours (sans base).
 // - `secretSession` : secret de signature des cookies de session (SESSION_SECRET, exigé par index.js ; aléatoire par
 //   défaut pour les tests) ; `coutHachage` : coût bcrypt (COUT_BCRYPT = 12 ; abaissé seulement dans les tests).
+// - `courrier` : envoi des e-mails (courrier.js, `creerCourrier(process.env)` dans index.js ; par défaut aucun envoi) ;
+//   `urlApplication` : adresse publique de l'interface, base des liens envoyés (URL_APPLICATION).
+const SANS_COURRIER = Object.freeze({ mode: 'aucun', envoyer: async () => {} });
+
 export function creerApp({
   etatBase = async () => false,
   obtenirDepot = () => null,
@@ -27,6 +34,8 @@ export function creerApp({
   instances = 1,
   secretSession = randomBytes(32).toString('hex'),
   coutHachage = COUT_BCRYPT,
+  courrier = SANS_COURRIER,
+  urlApplication = URL_APPLICATION_DEFAUT,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -128,6 +137,54 @@ export function creerApp({
       await depot.creerSession(empreinte(session.id), compte.id, compte.email, new Date(maintenant + DUREE_SESSION_MS));
       res.set('Set-Cookie', enteteCookie(session.valeur, { secure: req.secure }));
       res.json({ email: compte.email, compteId: String(compte.id) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Mot de passe oublié (story #282) : lien à usage unique envoyé par e-mail, valable 30 minutes ---
+  // Demande : réponse identique que l'adresse ait un compte ou non ; l'e-mail part sans être attendu (même durée de
+  // réponse). Au plus un e-mail par minute et par compte ; une nouvelle demande annule le lien précédent.
+  app.post('/api/compte/reinitialisation', async (req, res, next) => {
+    const { email } = req.body ?? {};
+    if (!emailValide(email)) return res.status(400).json({ erreur: 'Adresse e-mail invalide' });
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      const adresse = normaliserEmail(email);
+      const compte = await depot.lireCompte(adresse);
+      const maintenant = horloge();
+      const derniere = compte ? await depot.derniereReinitialisation(compte.id) : null;
+      if (compte && !(derniere && maintenant - new Date(derniere).getTime() < DELAI_ENTRE_DEMANDES_MS)) {
+        const jeton = nouveauJeton();
+        await depot.creerReinitialisation(empreinte(jeton), compte.id, compte.email, new Date(maintenant), new Date(maintenant + DUREE_LIEN_MS));
+        const texte = texteReinitialisation(lienReinitialisation(urlApplication, jeton));
+        Promise.resolve()
+          .then(() => courrier.envoyer({ a: compte.email, sujet: SUJET_REINITIALISATION, texte }))
+          .catch((err) => console.error('Envoi de l’e-mail de réinitialisation impossible :', err?.message ?? err));
+      }
+      res.status(200).json({ message: MESSAGE_REINITIALISATION });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Nouveau mot de passe : lien valable et jamais utilisé (consommé même si expiré), mêmes règles qu'à la création.
+  // Toutes les sessions du compte sont fermées (chaque appareil se reconnecte avec le nouveau mot de passe).
+  app.post('/api/compte/mot-de-passe', async (req, res, next) => {
+    const { jeton, motDePasse } = req.body ?? {};
+    const verdict = verdictMotDePasse(motDePasse);
+    if (verdict === 'court') return res.status(400).json({ erreur: 'Mot de passe trop court : au moins 8 caractères' });
+    if (verdict === 'long') return res.status(400).json({ erreur: 'Mot de passe trop long : au plus 72 octets' });
+    if (!jetonValide(jeton)) return res.status(400).json({ erreur: MESSAGE_LIEN_INVALIDE });
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      const lien = await depot.consommerReinitialisation(empreinte(jeton));
+      if (!lien || !(new Date(lien.expire).getTime() > horloge())) return res.status(400).json({ erreur: MESSAGE_LIEN_INVALIDE });
+      await depot.changerMotDePasse(lien.email, await bcrypt.hash(motDePasse, coutHachage));
+      await depot.supprimerSessionsDuCompte(lien.compteId);
+      res.status(200).json({ message: MESSAGE_MOT_DE_PASSE_CHANGE });
     } catch (err) {
       next(err);
     }

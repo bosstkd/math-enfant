@@ -70,6 +70,18 @@ export async function seConnecter(email, motDePasse) {
   return { statut: rep.status, email: typeof corps.email === 'string' ? corps.email : email };
 }
 
+/** Mot de passe oublié (story #282) : lien envoyé par e-mail ; `{ statut }` (200 = réponse neutre). */
+export async function demanderReinitialisation(email) {
+  const rep = await statutDe(() => poster('compte/reinitialisation', { email }));
+  return { statut: rep.status };
+}
+
+/** Nouveau mot de passe avec le jeton du lien reçu : `{ statut }` (200 changé, 400 lien invalide/expiré). */
+export async function changerMotDePasse(jeton, motDePasse) {
+  const rep = await statutDe(() => poster('compte/mot-de-passe', { jeton, motDePasse }));
+  return { statut: rep.status };
+}
+
 /** Déconnexion : session invalidée côté serveur ; `{ statut }` (204 attendu). */
 export async function seDeconnecter() {
   const rep = await statutDe(() => fetch(`${BASE_API}/session`, { method: 'DELETE' }));

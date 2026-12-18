@@ -84,7 +84,12 @@ test('série jouée hors ligne : gardée dans le navigateur puis envoyée au ret
 
 // Partie quittée avant la fin (rechargement ou retour à l'accueil) : reprise au même calcul, brouillon compris,
 // puis enregistrée une seule fois en fin de série (jamais par réponse).
-const parties = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('maths-en-jouant.parties') ?? '{}'));
+// Parties du profil actif (story #282 : rangées par profil, `maths-en-jouant.parties.<profil>`).
+const parties = (page) =>
+  page.evaluate(() => {
+    const profil = JSON.parse(localStorage.getItem('maths-en-jouant.joueur') ?? 'null')?.id;
+    return JSON.parse(localStorage.getItem(profil ? `maths-en-jouant.parties.${profil}` : 'maths-en-jouant.parties') ?? '{}');
+  });
 
 test('reprise de partie : série de calcul rechargée, reprise au même calcul puis envoyée une fois', async ({ page }) => {
   const envois = await simulerApi(page, { joueur: true });

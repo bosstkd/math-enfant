@@ -6,14 +6,22 @@
 // - rien n'est effacé : chaque valeur passe de la clé sans profil à la clé du profil ; si ce profil a déjà sa propre
 //   valeur pour cette clé, la donnée sans profil est laissée telle quelle (le nombre de clés ne change jamais).
 import { CLES_ALBUM } from './album.js';
+import { CLE_MODE_DIZAINES, CLE_PARTIES } from './parties.js';
 import { CLE_SON_ENFANT } from './preferenceSon.js';
 import { CLES_PROGRESSION } from './progression.js';
 import { CLE_REGLAGES } from './reglages.js';
 import { cleDuProfil, ecrire, effacer, lire } from './stockage.js';
 
 export const CLE_MIGRATION_PROFILS = 'maths-en-jouant.migration-profils';
-// Toutes les données de jeu rangées par profil.
-export const CLES_PAR_PROFIL = Object.freeze([...CLES_PROGRESSION, ...CLES_ALBUM, CLE_REGLAGES, CLE_SON_ENFANT]);
+// Toutes les données de jeu rangées par profil (story #282 : parties en cours et dernier mode des dizaines compris).
+export const CLES_PAR_PROFIL = Object.freeze([
+  ...CLES_PROGRESSION,
+  ...CLES_ALBUM,
+  CLE_REGLAGES,
+  CLE_SON_ENFANT,
+  CLE_PARTIES,
+  CLE_MODE_DIZAINES,
+]);
 
 /** Profil auquel les données de l'appareil ont été rattachées, ou null si la migration n'est pas encore faite. */
 export const migrationFaite = () => lire(CLE_MIGRATION_PROFILS);

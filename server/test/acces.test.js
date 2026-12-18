@@ -40,9 +40,10 @@ describe('Modèle d’accès déclaré', () => {
     expect(routesDeclarees(creerApp()).sort()).toEqual(Object.keys(ACCES_ROUTES).sort());
   });
 
-  it('seules santé, création de compte et connexion sont ouvertes ; données d’un profil = session + profil du compte', () => {
+  it('seules santé, création de compte, connexion et mot de passe oublié sont ouvertes ; données d’un profil = session + profil du compte', () => {
+    const ouvertes = ['GET /api/sante', 'POST /api/compte', 'POST /api/session', 'POST /api/compte/reinitialisation', 'POST /api/compte/mot-de-passe'];
     for (const [route, acces] of Object.entries(ACCES_ROUTES)) {
-      if (['GET /api/sante', 'POST /api/compte', 'POST /api/session'].includes(route)) expect(acces, route).toBe(OUVERT);
+      if (ouvertes.includes(route)) expect(acces, route).toBe(OUVERT);
       else if (/\/api\/profils\/:profilId\/(progression|reglages|album)/.test(route)) expect(acces, route).toBe(SESSION_PROFIL);
       else expect(acces, route).toBe(SESSION);
     }

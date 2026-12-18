@@ -66,18 +66,15 @@ async function toucherAvatar(page, surnom) {
   await expect(page.getByRole('navigation', { name: 'Choisir une opération' })).toBeVisible();
 }
 
-/** Profil d'enfant créé puis choisi sur l'écran des avatars. Renvoie le profil créé. */
-async function entrerCommeEnfant(page, surnom = 'Lou', avatarId = 'tortue') {
-  const profil = await creerProfil(page, surnom, avatarId);
-  await toucherAvatar(page, surnom);
-  return profil;
-}
-
 /** Parties quittées au dernier calcul (e2e/partiesCourtes.js) dans ces opérations, écrites avant le premier
  *  chargement : la série suivante de l'opération se termine en un calcul (4 premiers réussis), sous 30 s même sous
- *  Firefox/WebKit chargés. Parties communes à l'appareil : chaque profil qui joue l'opération la reprend. */
-const seriesCourtes = (page, operations) =>
-  injecterParties(page, Object.fromEntries(operations.map((op) => [clePartie('calcul', op), partieDernierCalcul('calcul', op)])));
+ *  Firefox/WebKit chargés. Parties rangées par profil (story #282) : écrites pour chacun des `profils` donnés. */
+const seriesCourtes = (page, operations, profils) =>
+  injecterParties(
+    page,
+    Object.fromEntries(operations.map((op) => [clePartie('calcul', op), partieDernierCalcul('calcul', op)])),
+    profils,
+  );
 
 /** Série de calculs justes dans l'opération (accueil de l'enfant ouvert ; `calculs` restants, 1 avec `seriesCourtes`) ;
  *  renvoie l'autocollant gagné. */
@@ -146,9 +143,10 @@ test('API réelle : série enregistrée pour le profil choisi, autocollant gard�
   expect(sante.corps).toMatchObject({ statut: 'ok' });
   // Sans compte connecté, le lancement ouvre la connexion parent (story #257) : le parent se connecte, l'enfant
   // touche son avatar puis joue ; série et autocollant sont acceptés par le serveur pour ce profil.
-  await seriesCourtes(page, ['addition']);
   await creerEtConnecter(page);
-  const { id: profil } = await entrerCommeEnfant(page);
+  const { id: profil } = await creerProfil(page);
+  await seriesCourtes(page, ['addition'], [profil]);
+  await toucherAvatar(page, 'Lou');
   const gagne = await jouerSerie(page, 'Addition', 1);
   await expect.poll(() => enAttente(page, cleDuProfil('envois', profil))).toBe(0);
   await expect.poll(() => enAttente(page, cleDuProfil('envois-album', profil))).toBe(0);
@@ -190,10 +188,10 @@ test('API réelle : série enregistrée pour le profil choisi, autocollant gard�
 });
 
 test('API réelle : deux profils jouent l’un après l’autre ; progression et album séparés, tableau parent par profil', async ({ page }) => {
-  await seriesCourtes(page, ['addition', 'soustraction']);
   await connecterParApi(page);
   const lou = await creerProfil(page, 'Lou', 'tortue');
   const sam = await creerProfil(page, 'Sam', 'panda');
+  await seriesCourtes(page, ['addition', 'soustraction'], [lou.id, sam.id]);
 
   // Lou joue une série d'addition.
   await toucherAvatar(page, 'Lou');
@@ -238,11 +236,11 @@ test('API réelle : deux profils jouent l’un après l’autre ; progression et
 // Story #259 : hors connexion, deux profils jouent ; chaque série est gardée avec son profil et son compte, puis
 // envoyée au retour du réseau (événement `online`) sur le bon profil, une seule fois.
 test('API réelle : hors connexion, deux profils jouent ; au retour du réseau, chaque série arrive sur son profil', async ({ page }) => {
-  await seriesCourtes(page, ['addition', 'soustraction']);
   await connecterParApi(page);
   const { compteId } = (await lireApi(page, 'api/session')).corps;
   const lou = await creerProfil(page, 'Lou', 'tortue');
   const sam = await creerProfil(page, 'Sam', 'panda');
+  await seriesCourtes(page, ['addition', 'soustraction'], [lou.id, sam.id]);
   await toucherAvatar(page, 'Lou'); // liste des profils et avatars gardée sur l'appareil
 
   await page.context().setOffline(true);

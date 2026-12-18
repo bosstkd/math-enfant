@@ -10,7 +10,7 @@ import { etapesSauts } from '../src/logique/grenouille.js';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { LIBELLE_LIGNE, MESSAGE_GRENOUILLE } from '../src/pages/Grenouille.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { cleParties } from '../src/services/parties.js';
 import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
@@ -46,7 +46,7 @@ const ligne = () => screen.getByRole('group', { name: LIBELLE_LIGNE });
 const graduation = (n) => within(ligne()).getByRole('button', { name: String(n), exact: true });
 // Calcul affiché : relu dans la partie mémorisée (clé `grenouille-<op>`).
 function exerciceCourant(op = 'addition') {
-  const partie = JSON.parse(localStorage.getItem(CLE_PARTIES))[`grenouille-${op}`];
+  const partie = JSON.parse(localStorage.getItem(cleParties()))[`grenouille-${op}`];
   return partie.serie[partie.index];
 }
 const autreQue = (e) => [e.fenetre[0], e.fenetre[1]].find((v) => v !== e.resultat);
@@ -314,7 +314,7 @@ describe('Progression et autocollant', () => {
     expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
     expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/addition`);
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('grenouille-addition');
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('grenouille-addition');
   });
 
   it('3 sur 5 en soustraction : notion « à revoir » par la règle partagée, autocollant quand même', async () => {

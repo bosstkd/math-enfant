@@ -7,6 +7,9 @@
 //   l'identifiant signé (HMAC-SHA256 avec SESSION_SECRET) : la base ne contient pas de quoi rejouer une session.
 // - Collection `tentatives` : { _id = empreinte de « e-mail|adresse IP », echecs, expire }. Index TTL `expire` :
 //   compteur effacé 15 minutes après le premier échec ; il survit à un redémarrage de l'API (gardé par MongoDB).
+// - Collection `reinitialisations` (story #282) : { _id = empreinte SHA-256 du jeton du lien envoyé par e-mail,
+//   compteId, email, creeLe, expire }. Index TTL `expire` (30 minutes) ; un seul lien valable par compte (une nouvelle
+//   demande efface les précédents) ; lien consommé une seule fois (`consommerReinitialisation` le supprime).
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
@@ -20,6 +23,11 @@ export const SECRET_SESSION_MIN = 32;
 export const COLLECTION_COMPTES = 'comptes';
 export const COLLECTION_SESSIONS = 'sessions';
 export const COLLECTION_TENTATIVES = 'tentatives';
+export const COLLECTION_REINITIALISATIONS = 'reinitialisations';
+
+// Réinitialisation du mot de passe par e-mail (story #282).
+export const DUREE_LIEN_MS = 30 * 60 * 1000; // lien valable 30 minutes
+export const DELAI_ENTRE_DEMANDES_MS = 60 * 1000; // au plus un e-mail par minute et par compte
 
 // Messages : identiques pour un e-mail inconnu et un mauvais mot de passe ; création neutre (existence jamais confirmée).
 export const MESSAGE_IDENTIFIANTS = 'E-mail ou mot de passe incorrect';
@@ -27,6 +35,11 @@ export const MESSAGE_COMPTE =
   'Si cette adresse n’avait pas encore de compte, il vient d’être créé : connectez-vous avec cet e-mail et ce mot de passe.';
 export const MESSAGE_TROP_DE_TENTATIVES = 'Trop de tentatives : réessayez plus tard';
 export const MESSAGE_SESSION = 'Connexion au compte parent requise';
+// Demande de lien : neutre, que l'adresse ait un compte ou non (existence jamais confirmée).
+export const MESSAGE_REINITIALISATION =
+  'Si un compte existe pour cette adresse, un e-mail vient de lui être envoyé avec un lien valable 30 minutes.';
+export const MESSAGE_LIEN_INVALIDE = 'Lien invalide ou expiré : demandez un nouveau lien.';
+export const MESSAGE_MOT_DE_PASSE_CHANGE = 'Mot de passe changé : connectez-vous avec le nouveau mot de passe.';
 
 const DOUBLON = 11000;
 
@@ -90,6 +103,11 @@ export function idSession(secret, valeur) {
   return attendu.length === recu.length && timingSafeEqual(attendu, recu) ? id : null;
 }
 
+/** Jeton aléatoire (256 bits) d'un lien de réinitialisation ; seule son empreinte est enregistrée. */
+export const nouveauJeton = () => randomBytes(32).toString('base64url');
+/** Forme d'un jeton reçu (43 caractères base64url) : tout autre texte est refusé sans lire la base. */
+export const jetonValide = (jeton) => typeof jeton === 'string' && /^[A-Za-z0-9_-]{43}$/.test(jeton);
+
 /** Valeur d'un cookie dans l'en-tête Cookie (sans dépendance). */
 export function lireCookie(entete, nom) {
   if (typeof entete !== 'string') return undefined;
@@ -114,11 +132,15 @@ export function depotComptesMongo(db) {
   const comptes = db.collection(COLLECTION_COMPTES);
   const sessions = db.collection(COLLECTION_SESSIONS);
   const tentatives = db.collection(COLLECTION_TENTATIVES);
+  const reinitialisations = db.collection(COLLECTION_REINITIALISATIONS);
   return {
     async initialiserComptes() {
       await comptes.createIndex({ email: 1 }, { unique: true });
       await sessions.createIndex({ expire: 1 }, { expireAfterSeconds: 0 });
+      await sessions.createIndex({ compteId: 1 });
       await tentatives.createIndex({ expire: 1 }, { expireAfterSeconds: 0 });
+      await reinitialisations.createIndex({ expire: 1 }, { expireAfterSeconds: 0 });
+      await reinitialisations.createIndex({ compteId: 1 });
     },
     /** Crée le compte ; false si l'e-mail existe déjà (index unique). */
     async creerCompte(email, hash) {
@@ -143,6 +165,28 @@ export function depotComptesMongo(db) {
     },
     async supprimerSession(cle) {
       await sessions.deleteOne({ _id: cle });
+    },
+    /** Toutes les sessions du compte (mot de passe changé) : chaque appareil devra se reconnecter. */
+    async supprimerSessionsDuCompte(compteId) {
+      await sessions.deleteMany({ compteId });
+    },
+    async changerMotDePasse(email, hash) {
+      await comptes.updateOne({ email }, { $set: { hash } });
+    },
+    /** Date de la dernière demande de lien encore enregistrée pour ce compte, ou null. */
+    async derniereReinitialisation(compteId) {
+      const [document] = await reinitialisations.find({ compteId }).sort({ creeLe: -1 }).limit(1).toArray();
+      return document ? document.creeLe : null;
+    },
+    /** Nouveau lien : les liens précédents du compte sont effacés (un seul valable). */
+    async creerReinitialisation(cle, compteId, email, creeLe, expire) {
+      await reinitialisations.deleteMany({ compteId });
+      await reinitialisations.insertOne({ _id: cle, compteId, email, creeLe, expire });
+    },
+    /** Lien consommé (supprimé en une requête atomique : un seul usage) ; renvoie `{ compteId, email, expire }` ou null. */
+    async consommerReinitialisation(cle) {
+      const document = await reinitialisations.findOneAndDelete({ _id: cle });
+      return document ? { compteId: document.compteId, email: document.email, expire: document.expire } : null;
     },
     async lireTentatives(cle) {
       const document = await tentatives.findOne({ _id: cle });
@@ -182,6 +226,7 @@ export function depotComptesMemoire() {
   const comptes = new Map(); // email → { id, email, hash }
   const sessions = new Map(); // empreinte → { compteId, email, expire }
   const tentatives = new Map(); // clé → { echecs, expire }
+  const reinitialisations = new Map(); // empreinte → { compteId, email, creeLe, expire }
   let suivant = 0;
   return {
     async initialiserComptes() {},
@@ -202,6 +247,26 @@ export function depotComptesMemoire() {
     async supprimerSession(cle) {
       sessions.delete(cle);
     },
+    async supprimerSessionsDuCompte(compteId) {
+      for (const [cle, session] of sessions) if (session.compteId === compteId) sessions.delete(cle);
+    },
+    async changerMotDePasse(email, hash) {
+      const compte = comptes.get(email);
+      if (compte) comptes.set(email, { ...compte, hash });
+    },
+    async derniereReinitialisation(compteId) {
+      const dates = [...reinitialisations.values()].filter((r) => r.compteId === compteId).map((r) => r.creeLe);
+      return dates.length ? new Date(Math.max(...dates.map(Number))) : null;
+    },
+    async creerReinitialisation(cle, compteId, email, creeLe, expire) {
+      for (const [c, r] of reinitialisations) if (r.compteId === compteId) reinitialisations.delete(c);
+      reinitialisations.set(cle, { compteId, email, creeLe, expire });
+    },
+    async consommerReinitialisation(cle) {
+      const lien = reinitialisations.get(cle) ?? null;
+      reinitialisations.delete(cle);
+      return lien;
+    },
     async lireTentatives(cle) {
       return tentatives.get(cle) ?? null;
     },
@@ -220,7 +285,12 @@ export function depotComptesMemoire() {
     },
     /** Tests : contenu brut (aucun mot de passe en clair attendu). */
     contenuComptes() {
-      return { comptes: [...comptes.values()], sessions: [...sessions.entries()], tentatives: [...tentatives.entries()] };
+      return {
+        comptes: [...comptes.values()],
+        sessions: [...sessions.entries()],
+        tentatives: [...tentatives.entries()],
+        reinitialisations: [...reinitialisations.entries()],
+      };
     },
   };
 }

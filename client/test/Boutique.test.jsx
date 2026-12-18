@@ -8,7 +8,7 @@ import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MESSAGES_BOUTIQUE } from '../src/pages/Boutique.jsx';
 import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { cleParties } from '../src/services/parties.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
@@ -218,11 +218,11 @@ describe('Petite boutique — validation', () => {
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem(cle(CLE_SERIES))).addition).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('boutique-addition');
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('boutique-addition');
   });
 
   it('partie gardée à un autre niveau ou illisible : nouvelle série', () => {
-    localStorage.setItem(CLE_PARTIES, JSON.stringify({ 'boutique-addition': { niveau: 2, serie: [], index: 3, premiers: [] } }));
+    localStorage.setItem(cleParties(), JSON.stringify({ 'boutique-addition': { niveau: 2, serie: [], index: 3, premiers: [] } }));
     rendreApp('/operation/addition/boutique');
     expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
   });

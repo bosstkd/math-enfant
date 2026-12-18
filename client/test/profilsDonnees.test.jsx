@@ -12,6 +12,7 @@ import { CLE_ALBUM, CLE_ENVOIS_ALBUM, albumLocal, gagnerAutocollant } from '../s
 import { listerProfils, supprimerProfil } from '../src/services/enfants.js';
 import { joueurActif, oublierJoueurActif } from '../src/services/joueurs.js';
 import { CLES_PAR_PROFIL, CLE_MIGRATION_PROFILS, migrerDonneesAppareil } from '../src/services/migrationAppareil.js';
+import { CLE_MODE_DIZAINES, CLE_PARTIES } from '../src/services/parties.js';
 import { CLE_SON_ENFANT } from '../src/services/preferenceSon.js';
 import {
   CLE_ENVOIS, CLE_NIVEAUX, CLE_NUMERO_SERIE, CLE_SERIES, CLE_TOTAUX, enregistrerNiveau, niveauxLocaux, progressionLocale,
@@ -154,15 +155,20 @@ describe('Migration des données locales de l’appareil (sans profil → premie
     localStorage.setItem(CLE_ENVOIS_ALBUM, JSON.stringify([]));
     localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: ['addition'], sons: false, version: 2, enAttente: false }));
     localStorage.setItem(CLE_SON_ENFANT, 'coupe');
+    localStorage.setItem(CLE_PARTIES, JSON.stringify({ 'calcul-addition': { niveau: 1, serie: [], index: 2, premiers: [] } }));
+    localStorage.setItem(CLE_MODE_DIZAINES, 'lire');
   }
 
   beforeEach(() => {
     oublierJoueurActif();
   });
 
-  it('toutes les données de jeu sont rangées par profil (progression, album, réglages, son)', () => {
+  it('toutes les données de jeu sont rangées par profil (progression, album, réglages, son, parties en cours)', () => {
     expect([...CLES_PAR_PROFIL].sort()).toEqual(
-      [CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, CLE_ENVOIS, CLE_NUMERO_SERIE, CLE_ALBUM, CLE_ENVOIS_ALBUM, CLE_REGLAGES, CLE_SON_ENFANT].sort(),
+      [
+        CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, CLE_ENVOIS, CLE_NUMERO_SERIE, CLE_ALBUM, CLE_ENVOIS_ALBUM, CLE_REGLAGES, CLE_SON_ENFANT,
+        CLE_PARTIES, CLE_MODE_DIZAINES,
+      ].sort(),
     );
   });
 
