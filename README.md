@@ -168,7 +168,9 @@ openssl rand -hex 32
 Mot de passe oublié : bouton « Mot de passe oublié » de l'espace parent ; un lien valable 30 minutes est envoyé
 par e-mail. Renseigner dans `.env` le serveur d'envoi `SMTP_URL` (et `EMAIL_EXPEDITEUR`), ainsi que l'adresse publique
 de l'interface `URL_APPLICATION` (base du lien). Sans `SMTP_URL`, aucun e-mail ne part : le message et son lien sont
-écrits dans le journal de l'API (`docker compose logs api`), utile en développement seulement.
+écrits dans le journal de l'API (`docker compose logs api`), utile en développement seulement : avec
+`MISE_EN_PRODUCTION=1`, l'API refuse de démarrer sans `SMTP_URL`. Essai du serveur d'envoi :
+`docker compose exec api node src/essaiCourrier.js <adresse>` (e-mail d'essai, sans lien).
 
 ## Jouer hors connexion avec plusieurs profils
 

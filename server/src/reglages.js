@@ -5,7 +5,8 @@
 // - `version` : compteur incrémenté par le serveur à chaque enregistrement ; le client fusionne d'après lui
 //   (jamais d'après des dates venant d'horloges différentes).
 // - Accès : session du compte parent et profil appartenant à ce compte (app.js, story #258). D'anciens documents
-//   peuvent garder un champ `empreinteCleParent` (clé de profil anonyme d'avant les comptes) : jamais lu ni renvoyé.
+//   peuvent garder un champ `empreinteCleParent` (clé de profil anonyme d'avant les comptes) : jamais renvoyé ;
+//   lu seulement comme preuve par le rattachement des anciens progrès (rattachement.js, story #298).
 import { OPERATIONS, operationValide } from './progression.js';
 
 export const COLLECTION_REGLAGES = 'reglages';

@@ -44,7 +44,7 @@ describe('Modèle d’accès déclaré', () => {
     const ouvertes = ['GET /api/sante', 'POST /api/compte', 'POST /api/session', 'POST /api/compte/reinitialisation', 'POST /api/compte/mot-de-passe'];
     for (const [route, acces] of Object.entries(ACCES_ROUTES)) {
       if (ouvertes.includes(route)) expect(acces, route).toBe(OUVERT);
-      else if (/\/api\/profils\/:profilId\/(progression|reglages|album)/.test(route)) expect(acces, route).toBe(SESSION_PROFIL);
+      else if (/\/api\/profils\/:profilId\/(progression|reglages|album|rattachement)/.test(route)) expect(acces, route).toBe(SESSION_PROFIL);
       else expect(acces, route).toBe(SESSION);
     }
   });

@@ -38,10 +38,10 @@ cp .env.example .env
 | `INSTANCES_API` | serveur, Compose (`api`) | Nombre d'instances de l'API derrière le même relais : tant que MongoDB est absent ou en panne, chaque instance compte les requêtes seule, avec la limite divisée par ce nombre (total inchangé) | `1` |
 | `SESSION_SECRET` | serveur, Compose (`api`) | Secret de signature des cookies de session du compte parent, **obligatoire** (au moins 32 caractères aléatoires, ex. `openssl rand -hex 32`) : sans lui (ni `SESSION_SECRET_FILE`), l'API refuse de démarrer. La valeur de `.env.example` est fictive : sous Compose le secret généré la remplace, hors Compose l'API l'accepte avec un avertissement | Compose : généré au premier démarrage (`/secrets/session-secret`) ; hors Compose : aucun (refus) |
 | `SESSION_SECRET_FILE` | serveur (Compose : `/secrets/session-secret`) | Fichier lu par l'API quand `SESSION_SECRET` est vide (ou fictif) ; généré par `mongo/demarrer-mongo.sh` dans le volume `secrets-mongo` | fixé par Compose |
-| `SMTP_URL` | serveur, Compose (`api`) | Serveur d'envoi des e-mails « mot de passe oublié » (`smtp://serveur:587`, identifiants placés avant `@serveur`, `smtps://…` pour TLS direct). Valeur sensible : seulement dans `.env`, jamais versionnée. Vide : aucun e-mail ne part, le message (avec son lien) est écrit dans le journal de l'API | vide |
+| `SMTP_URL` | serveur, Compose (`api`) | Serveur d'envoi des e-mails « mot de passe oublié » (`smtp://serveur:587`, identifiants placés avant `@serveur`, `smtps://…` pour TLS direct). Valeur sensible : seulement dans `.env`, jamais versionnée. Vide : aucun e-mail ne part, le message (avec son lien) est écrit dans le journal de l'API (développement seulement : refusé avec `MISE_EN_PRODUCTION=1`) ; valeur autre que `smtp://…`/`smtps://…` : l'API refuse de démarrer | vide |
 | `EMAIL_EXPEDITEUR` | serveur, Compose (`api`) | Adresse « De » de ces e-mails | `Les Maths en Jouant <ne-pas-repondre@localhost>` |
 | `URL_APPLICATION` | serveur, Compose (`api`) | Adresse publique de l'interface, terminée par `/` (préfixe compris, ex. `https://exemple.fr/test/les-maths-en-jouant/`) : base du lien envoyé (`<URL_APPLICATION>parent?reinitialisation=…`) ; jamais déduite de la requête | `http://localhost:8080/` |
-| `MISE_EN_PRODUCTION` | serveur | `1` sur un déploiement de production : l'API refuse de démarrer (code 1) si le serveur MongoDB est d'une branche en fin de vie (4.4.29 aujourd'hui, voir `05-dette-technique.md`) ; vide : simple avertissement à chaque connexion. Jamais fixée par les fichiers Compose du dépôt | vide |
+| `MISE_EN_PRODUCTION` | serveur | `1` sur un déploiement de production : l'API refuse de démarrer (code 1) si le serveur MongoDB est d'une branche en fin de vie (4.4.29 aujourd'hui, voir `05-dette-technique.md`) ; refuse aussi de démarrer sans `SMTP_URL` (sinon les liens « mot de passe oublié » seraient écrits dans le journal) ; vide : simple avertissement à chaque connexion. Jamais fixée par les fichiers Compose du dépôt | vide |
 
 ### Authentification MongoDB
 
@@ -64,7 +64,15 @@ Le compte parent (e-mail + mot de passe haché par bcrypt, coût 12) ouvre une s
 
 ### E-mails « mot de passe oublié »
 
-Un parent qui a oublié son mot de passe reçoit par e-mail un lien valable 30 minutes, une seule fois (collection `reinitialisations`, index TTL ; seule l'empreinte du jeton est enregistrée). En production, renseignez dans `.env` le serveur d'envoi de votre messagerie (`SMTP_URL`, `EMAIL_EXPEDITEUR`) et l'adresse publique de l'interface (`URL_APPLICATION`), puis redémarrez l'API. Sans `SMTP_URL` (développement, environnement de test), l'API écrit au démarrage « SMTP_URL non défini … » et place chaque message, lien compris, dans son journal (`docker compose logs api`) : ne laissez pas ce mode sur une installation ouverte aux familles.
+Un parent qui a oublié son mot de passe reçoit par e-mail un lien valable 30 minutes, une seule fois (collection `reinitialisations`, index TTL ; seule l'empreinte du jeton est enregistrée). En production, renseignez dans `.env` le serveur d'envoi de votre messagerie (`SMTP_URL`, `EMAIL_EXPEDITEUR`) et l'adresse publique de l'interface (`URL_APPLICATION`), puis redémarrez l'API. Sans `SMTP_URL` (développement, environnement de test), l'API écrit au démarrage « SMTP_URL non défini … » et place chaque message, lien compris, dans son journal (`docker compose logs api`) : ne laissez pas ce mode sur une installation ouverte aux familles (avec `MISE_EN_PRODUCTION=1`, l'API refuse de démarrer sans `SMTP_URL`, et n'écrirait de toute façon jamais le lien dans son journal).
+
+Au démarrage, l'API vérifie le serveur d'envoi (connexion et identifiants) : « Serveur d’envoi SMTP joignable (identifiants acceptés). » ou un avertissement dans son journal (jamais bloquant). Pour constater l'envoi réel jusqu'à une boîte de réception, lancez dans le conteneur de l'API :
+
+```bash
+docker compose exec api node src/essaiCourrier.js parent@exemple.fr
+```
+
+Un e-mail d'essai (sans lien) part vers l'adresse donnée ; codes de sortie 0 (accepté par le serveur, vérifiez la réception), 1 (serveur injoignable, identifiants ou destinataire refusés), 2 (adresse invalide, `SMTP_URL` absente ou illisible). La valeur de `SMTP_URL` n'est jamais affichée. En `smtps://`, le certificat du serveur doit être valide (un certificat auto-signé est refusé).
 
 Hors Compose (développement : `npm start`), l'API accepte une base sans authentification (`MONGO_AUTH_OBLIGATOIRE` vaut `0` par défaut) et l'indique par un avertissement.
 

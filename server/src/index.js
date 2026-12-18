@@ -2,7 +2,7 @@ import { creerApp } from './app.js';
 import { secretSession } from './compte.js';
 import { instancesApi } from './limiteur.js';
 import { configurationMongo } from './configuration.js';
-import { creerCourrier, urlApplication } from './courrier.js';
+import { controleCourrier, creerCourrier, urlApplication } from './courrier.js';
 import { baseJoignable, connecter } from './db.js';
 import { creerDepotMongo } from './progression.js';
 import { connecterSansLimite } from './reconnexion.js';
@@ -36,9 +36,21 @@ if (mongoUri && !authentification) {
 }
 
 // E-mails (lien « mot de passe oublié », story #282) : serveur SMTP de l'exploitant (SMTP_URL), sinon journal.
-const courrier = creerCourrier(process.env);
-if (courrier.mode === 'journal') {
-  console.warn('SMTP_URL non défini : les e-mails « mot de passe oublié » ne partent pas, ils sont écrits dans ce journal.');
+// Story #298 : refus au démarrage en production sans SMTP_URL (sinon les liens seraient écrits dans le journal).
+const envCourrier = { SMTP_URL: process.env.SMTP_URL, EMAIL_EXPEDITEUR: process.env.EMAIL_EXPEDITEUR, MISE_EN_PRODUCTION: process.env.MISE_EN_PRODUCTION };
+const controleEnvoi = controleCourrier(envCourrier);
+if (controleEnvoi.niveau === 'refus') {
+  console.error(controleEnvoi.message);
+  process.exit(1);
+}
+if (controleEnvoi.niveau === 'avertissement') console.warn(controleEnvoi.message);
+const courrier = creerCourrier(envCourrier);
+if (courrier.mode === 'smtp') {
+  // Constat du serveur d'envoi (connexion + identifiants), jamais bloquant : il peut revenir plus tard.
+  courrier
+    .verifier()
+    .then(() => console.log('Serveur d’envoi SMTP joignable (identifiants acceptés).'))
+    .catch((err) => console.warn('AVERTISSEMENT : serveur d’envoi SMTP injoignable ou refusé :', err?.message ?? err));
 }
 
 // Dépôt de progression, disponible une fois MongoDB connecté (sinon l'API répond 503).

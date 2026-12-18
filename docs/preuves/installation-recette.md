@@ -73,6 +73,7 @@ Les résultats ne s'écrivent pas à la main dans les tableaux : `scripts/consig
 4. `node scripts/consigner-recette.mjs verifier docs/preuves/installation-recette.md` : contrôle de cohérence (aussi rejoué par les tests).
 5. `node scripts/consigner-recette.mjs bilan` : statut de toutes les fiches et cases restantes par appareil (ce qu'il reste à faire).
 6. Un appareil essayé pour les trois recettes d'un coup : `node scripts/consigner-recette.mjs campagne "iPhone (Safari)" campagne.json` (appareil décrit une seule fois, puis les contrôles de chaque fiche), puis `node scripts/consigner-recette.mjs consigner-campagne campagne.json` : les trois fiches sont mises à jour, ou aucune si une case est illisible.
+7. Les quatre appareils préparés d'un coup : `node scripts/consigner-recette.mjs campagnes recette/` écrit `campagne-iphone-safari.json`, `campagne-ipad-safari.json`, `campagne-telephone-android-chrome.json` et `campagne-tablette-android-chrome.json` ; chaque testeur remplit le sien pendant l'essai, puis `node scripts/consigner-recette.mjs consigner-campagne recette/<fichier>` le consigne.
 7. `node scripts/consigner-recette.mjs dettes` : dettes du registre (`docs/05-dette-technique.md`) résorbées par les cases consignées ; une dette se ferme au registre seulement quand ses contrôles sont tous OK (code 1 si le registre ne suit pas les fiches).
 
 ## Conclusion

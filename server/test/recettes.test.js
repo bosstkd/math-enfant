@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   DECISION, DETTES_RECETTES, EN_ATTENTE, INFORMATIONS_APPAREIL, OK, bilanFiche, consigner, consignerCampagne, detteResorbee,
-  ecartsDettes, ecartsFiche, fichesRecette, lireFiche, modeleCampagne, modeleSaisie, statutRecette, texteBilan,
+  ecartsDettes, ecartsFiche, fichesRecette, fichierCampagne, lireFiche, modeleCampagne, modelesCampagnes, modeleSaisie, statutRecette,
+  texteBilan,
 } from '../../scripts/consigner-recette.mjs';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -503,5 +504,54 @@ describe('story #262 : campagne par appareil et dettes liées aux fiches', () =>
       expect(section, d.titre).toContain('**Reportée (story #262)**');
     }
     expect(lire('devpilot-verify.sh')).toContain('node scripts/consigner-recette.mjs dettes');
+  });
+});
+
+describe('story #298 : campagnes des quatre appareils en une commande', () => {
+  const textes = () => Object.fromEntries(FICHES.map((f) => [f, lire(f)]));
+
+  it('une campagne par appareil (iPhone, iPad, téléphone et tablette Android), chacune couvrant les trois fiches', () => {
+    const campagnes = modelesCampagnes(textes());
+    expect(Object.keys(campagnes)).toEqual(COLONNES);
+    for (const [colonne, c] of Object.entries(campagnes)) {
+      expect(c).toEqual(modeleCampagne(textes(), colonne));
+      expect(Object.keys(c.fiches)).toEqual(FICHES);
+    }
+    expect(COLONNES.map(fichierCampagne)).toEqual([
+      'campagne-iphone-safari.json',
+      'campagne-ipad-safari.json',
+      'campagne-telephone-android-chrome.json',
+      'campagne-tablette-android-chrome.json',
+    ]);
+  });
+
+  it('en ligne de commande : « campagnes <dossier> » écrit les quatre fichiers ; consignés OK, les fiches passent EN COURS (décision de l’équipe attendue)', () => {
+    const d = mkdtempSync(join(tmpdir(), 'campagnes-'));
+    try {
+      const r = spawnSync(process.execPath, [join(racine, 'scripts/consigner-recette.mjs'), 'campagnes', d], { encoding: 'utf8', cwd: racine });
+      expect(r.status, r.stderr).toBe(0);
+      let fiches = textes();
+      for (const colonne of COLONNES) {
+        const c = JSON.parse(readFileSync(join(d, fichierCampagne(colonne)), 'utf8'));
+        expect(c.colonne).toBe(colonne);
+        for (const info of Object.keys(c.appareil)) c.appareil[info] = `${info} de test`;
+        for (const { controles } of Object.values(c.fiches)) for (const nom of Object.keys(controles)) controles[nom] = OK;
+        fiches = Object.fromEntries(Object.entries(consignerCampagne(fiches, c)).map(([f, x]) => [f, x.texte]));
+      }
+      for (const f of FICHES) expect(lireFiche(fiches[f]).statut, f).toBe('EN COURS');
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+
+  it('registre : les trois dettes de recette restent « Ouverte » (aucun appareil réel, rien d’inventé), reportées par la story #298', () => {
+    const registre = lire('docs/05-dette-technique.md');
+    for (const titre of ['Recettes sur appareils réels en attente', 'Hors connexion non constaté sur vrais appareils', 'Recette des sons et du bouton son sur téléphone et tablette non faite']) {
+      expect(registre, titre).toContain(`| Ouverte | ${titre}`);
+      const section = registre.split('\n## ').find((x) => x.startsWith(titre.replace(' et du bouton son', '')));
+      expect(section, titre).toContain('**Reportée (story #298)**');
+    }
+    for (const f of FICHES) expect(lireFiche(lire(f)).statut, f).toBe(EN_ATTENTE);
+    expect(lire('docs/preuves/installation-recette.md')).toContain('node scripts/consigner-recette.mjs campagnes');
   });
 });

@@ -12,6 +12,8 @@
 //   node scripts/consigner-recette.mjs campagne <appareil> [campagne.json] → story #262 : une seule saisie pour un
 //        appareil sur TOUTES les fiches (appareil décrit une fois, puis les contrôles de chaque fiche)
 //   node scripts/consigner-recette.mjs consigner-campagne <campagne.json> → toutes les fiches mises à jour, ou aucune
+//   node scripts/consigner-recette.mjs campagnes <dossier> → story #298 : une campagne par appareil des fiches
+//        (iPhone, iPad, téléphone et tablette Android), fichiers `campagne-<appareil>.json` à remettre aux testeurs
 //   node scripts/consigner-recette.mjs dettes [registre.md]  → story #262 : chaque dette de recette ouverte au
 //        registre tant que ses contrôles ne sont pas tous OK, fermée sinon (code 1 si le registre dit autre chose)
 //
@@ -20,7 +22,7 @@
 //                   decisions: {<libellé>: "EN ATTENTE" | "VALIDÉE" | "REFUSÉE : …" | texte (date et participants)} }
 // Statut : EN ATTENTE (rien de noté) ; NON CONFORME (un PROBLÈME ou une décision REFUSÉE) ; CONFORME (toutes les
 // cases OK, chaque appareil décrit, décision VALIDÉE, date et participants notés) ; sinon EN COURS.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -265,6 +267,17 @@ export function consignerCampagne(fiches, campagne) {
   return resultat;
 }
 
+/** Story #298 : nom de fichier d'une campagne (« iPhone (Safari) » → « campagne-iphone-safari.json »). */
+export const fichierCampagne = (colonne) =>
+  `campagne-${colonne.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}.json`;
+
+/** Story #298 : une campagne par appareil (colonnes communes à toutes les fiches) : {colonne: campagne}. */
+export function modelesCampagnes(fiches) {
+  const colonnes = Object.values(fiches).map((t) => lireFiche(t).colonnes);
+  const communes = colonnes[0].filter((c) => colonnes.every((l) => l.includes(c)));
+  return Object.fromEntries(communes.map((c) => [c, modeleCampagne(fiches, c)]));
+}
+
 // Story #262 : dettes du registre résorbées par les recettes sur appareils réels. Une dette est résorbée quand ses
 // contrôles (`controle` : filtre sur le libellé, défaut tous) sont OK pour chaque appareil, chaque appareil décrit,
 // et — si elle porte sur toute la fiche — la fiche CONFORME (décision de l'équipe VALIDÉE).
@@ -331,6 +344,15 @@ function principal([commande, ...tous]) {
     else process.stdout.write(json);
     return 0;
   }
+  if (commande === 'campagnes' && args.length === 1) {
+    mkdirSync(args[0], { recursive: true });
+    for (const [colonne, campagne] of Object.entries(modelesCampagnes(textesFiches()))) {
+      const chemin = join(args[0], fichierCampagne(colonne));
+      writeFileSync(chemin, `${JSON.stringify(campagne, null, 2)}\n`);
+      console.log(`${colonne} : ${chemin}`);
+    }
+    return 0;
+  }
   if (commande === 'consigner-campagne' && args.length === 1) {
     const resultats = consignerCampagne(textesFiches(), JSON.parse(readFileSync(args[0], 'utf8')));
     for (const [chemin, { texte, statut }] of Object.entries(resultats)) {
@@ -377,7 +399,7 @@ function textesFiches() {
 
 function usage() {
   console.error(
-    'Usage : consigner-recette.mjs modele <fiche.md> [saisie.json] [--colonne <appareil>] | consigner <fiche.md> <saisie.json> | verifier [fiche.md…] | bilan [fiche.md…] | campagne <appareil> [campagne.json] | consigner-campagne <campagne.json> | dettes [registre.md]',
+    'Usage : consigner-recette.mjs modele <fiche.md> [saisie.json] [--colonne <appareil>] | consigner <fiche.md> <saisie.json> | verifier [fiche.md…] | bilan [fiche.md…] | campagne <appareil> [campagne.json] | campagnes <dossier> | consigner-campagne <campagne.json> | dettes [registre.md]',
   );
   return 2;
 }

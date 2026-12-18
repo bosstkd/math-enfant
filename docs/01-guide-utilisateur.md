@@ -392,6 +392,14 @@ Bon à savoir : les profils et leurs données sont gardés sur le serveur avec v
 
 **Progrès d'avant les profils** : la première fois que vous voyez « Mes enfants » sur un appareil où un enfant jouait déjà, ses progrès, son album et ses réglages sont rangés automatiquement dans le **premier profil** de la liste (une seule fois, rien n'est effacé). De même, sur le serveur, les données enregistrées avant les comptes sont rangées dans le premier profil créé par le premier compte de l'installation.
 
+**Anciens progrès de cet appareil** : si plusieurs appareils avaient joué avant les comptes, seuls les progrès du plus récent sont rangés automatiquement. Ouvrez alors l'espace parent **sur l'ancien appareil** et connectez-vous : sous « Mes enfants », le bloc « Anciens progrès de cet appareil » apparaît.
+
+1. Touchez l'avatar de l'enfant à qui ajouter ces progrès (« Ajouter à [surnom] »).
+2. La question « Ajouter ces anciens progrès à ceux de [surnom] ? » s'affiche : touchez **« Oui, ajouter »** (ou « Annuler »).
+3. Le message « Anciens progrès ajoutés à ceux de [surnom]. » confirme ; les progrès affichés plus bas sont relus.
+
+Rien n'est écrasé : le niveau le plus haut est gardé, les calculs joués et les autocollants s'additionnent, les opérations choisies de l'enfant ne changent pas. Le bloc ne réapparaît plus ensuite. « Rien à ajouter » signifie que ces progrès sont déjà dans un profil. Serveur injoignable : réessayez plus tard.
+
 ### Consulter les progrès
 
 Une fois la question résolue et le compte connecté, la rangée **« Enfant suivi »** montre l'avatar de chacun de vos enfants : touchez un avatar pour voir **ses** progrès et régler **ses** jeux (l'avatar choisi s'entoure d'un cadre ; au départ, c'est l'enfant qui joue sur cet appareil). Sans aucun profil, le tableau montre les données de l'appareil. En dessous, une carte par opération, puis une carte « Dizaines et unités », indiquent :

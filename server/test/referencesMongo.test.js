@@ -168,9 +168,17 @@ describe('Registre de la dette technique', () => {
       // Story #260 : recettes sur appareils réels et hors connexion, reportées (aucun appareil ici).
       'Recettes sur appareils réels en attente',
       'Hors connexion non constaté sur vrais appareils',
-      // Story #258 : reste le rattachement manuel des anciens profils en conflit (parties par profil : story #282).
-      'Anciens profils en conflit non rattachés',
+      // Story #298 : anciens profils en conflit fermée (rattachement manuel depuis l'espace parent).
     ]);
+    // Story #298 : trois dettes fermées (anciens profils en conflit, lien dans le journal, envoi réel des e-mails).
+    const fermees298 = registre.slice(registre.indexOf('## Dettes fermées par la story #298'), registre.indexOf('## Dettes fermées par la story #268'));
+    for (const titre of [
+      'Anciens profils en conflit non rattachés',
+      'Lien de réinitialisation écrit dans le journal sans SMTP',
+      'Envoi réel des e-mails non constaté',
+    ]) {
+      expect(fermees298, titre).toContain(`**${titre}**`);
+    }
     // Story #282 : trois dettes fermées (réinitialisation par e-mail, parties par profil, comptes absents).
     const fermees282 = registre.slice(registre.indexOf('## Dettes fermées par la story #282'), registre.indexOf('## Dettes fermées par la story #258'));
     for (const titre of [
