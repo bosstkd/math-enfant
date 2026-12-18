@@ -39,6 +39,7 @@ done
 echo "=== Recettes sur appareils réels : cohérence et cases restantes (aucune observation faite ici) ==="
 node scripts/consigner-recette.mjs verifier
 node scripts/consigner-recette.mjs bilan
+node scripts/consigner-recette.mjs dettes
 
 echo "=== client : build (BASE_HREF=/test/les-maths-en-jouant/) ==="
 (cd client && BASE_HREF=/test/les-maths-en-jouant/ npm run build)

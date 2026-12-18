@@ -8,8 +8,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  DECISION, EN_ATTENTE, INFORMATIONS_APPAREIL, OK, bilanFiche, consigner, ecartsFiche, fichesRecette, lireFiche, modeleSaisie,
-  statutRecette, texteBilan,
+  DECISION, DETTES_RECETTES, EN_ATTENTE, INFORMATIONS_APPAREIL, OK, bilanFiche, consigner, consignerCampagne, detteResorbee,
+  ecartsDettes, ecartsFiche, fichesRecette, lireFiche, modeleCampagne, modeleSaisie, statutRecette, texteBilan,
 } from '../../scripts/consigner-recette.mjs';
 
 const racine = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -361,5 +361,147 @@ describe('story #260 : recettes sur appareils réels', () => {
       expect(texte, titre).toContain('**Fermeture**');
     }
     for (const f of FICHES) expect(lireFiche(lire(f)).statut, f).toBe(EN_ATTENTE);
+  });
+});
+
+describe('story #262 : campagne par appareil et dettes liées aux fiches', () => {
+  const textes = () => Object.fromEntries(FICHES.map((f) => [f, lire(f)]));
+  const parNom = (fiches) => Object.fromEntries(Object.entries(fiches).map(([f, t]) => [f.split('/').pop(), t]));
+  const registre = lire('docs/05-dette-technique.md');
+  const IPHONE = COLONNES[0];
+
+  /** Campagne fictive d'un appareil (données de test, jamais écrites dans une fiche versionnée). */
+  function campagneRemplie(fiches, colonne, valeur = () => OK) {
+    const c = modeleCampagne(fiches, colonne);
+    for (const info of Object.keys(c.appareil)) c.appareil[info] = `${info} de test`;
+    for (const [chemin, { controles }] of Object.entries(c.fiches)) for (const nom of Object.keys(controles)) controles[nom] = valeur(chemin, nom);
+    return c;
+  }
+
+  /** Les quatre appareils consignés (OK partout), décisions éventuellement VALIDÉES. */
+  function toutConsigne(valider = true) {
+    let fiches = textes();
+    for (const colonne of COLONNES) {
+      fiches = Object.fromEntries(Object.entries(consignerCampagne(fiches, campagneRemplie(fiches, colonne))).map(([f, r]) => [f, r.texte]));
+    }
+    if (!valider) return fiches;
+    return Object.fromEntries(
+      Object.entries(fiches).map(([f, t]) => {
+        const s = modeleSaisie(t);
+        for (const d of Object.keys(s.decisions)) s.decisions[d] = d === DECISION ? 'VALIDÉE' : 'date et participants de test';
+        return [f, consigner(t, s).texte];
+      }),
+    );
+  }
+
+  it('campagne : un appareil, décrit une fois, avec les contrôles de chaque fiche, sans décision', () => {
+    const c = modeleCampagne(textes(), IPHONE);
+    expect(c.colonne).toBe(IPHONE);
+    expect(Object.keys(c.appareil)).toEqual(INFORMATIONS_APPAREIL);
+    expect(Object.keys(c.fiches)).toEqual(FICHES);
+    for (const f of FICHES) expect(Object.keys(c.fiches[f].controles)).toEqual(Object.keys(lireFiche(lire(f)).controles));
+    expect(JSON.stringify(c)).not.toContain(DECISION);
+    expect(() => modeleCampagne(textes(), 'Ordinateur')).toThrow(/appareil inconnu/);
+  });
+
+  it('consigner-campagne : toutes les fiches reçoivent l’appareil, autres colonnes gardées, EN COURS', () => {
+    const resultats = consignerCampagne(textes(), campagneRemplie(textes(), IPHONE));
+    for (const f of FICHES) {
+      expect(resultats[f].statut, f).toBe('EN COURS');
+      const fiche = lireFiche(resultats[f].texte);
+      expect(fiche.appareils.Modèle[IPHONE]).toBe('Modèle de test');
+      for (const v of Object.values(fiche.controles)) expect(v).toEqual({ ...Object.fromEntries(COLONNES.map((c) => [c, EN_ATTENTE])), [IPHONE]: OK });
+      expect(fiche.decisions[DECISION]).toBe(EN_ATTENTE);
+      expect(ecartsFiche(resultats[f].texte).filter((e) => !e.startsWith('Statut'))).toEqual([]);
+    }
+  });
+
+  it('consigner-campagne : tout ou rien (fiche absente, contrôle illisible, appareil inconnu) — aucune fiche modifiée', () => {
+    const fiches = textes();
+    const sansFiche = campagneRemplie(fiches, IPHONE);
+    delete sansFiche.fiches[FICHES[1]];
+    expect(() => consignerCampagne(fiches, sansFiche)).toThrow(/absente/);
+    const illisible = campagneRemplie(fiches, IPHONE, (f) => (f === FICHES[2] ? 'peut-être' : OK));
+    expect(() => consignerCampagne(fiches, illisible)).toThrow(new RegExp(FICHES[2].replace('.', '\\.')));
+    const inconnu = campagneRemplie(fiches, IPHONE);
+    inconnu.colonne = 'Ordinateur';
+    expect(() => consignerCampagne(fiches, inconnu)).toThrow(/appareil inconnu/);
+    expect(() => consignerCampagne(fiches, {})).toThrow(/colonne, appareil et fiches/);
+    expect(fiches).toEqual(textes());
+  });
+
+  it('dettes : les six dettes de recette sont liées à leurs fiches et à des contrôles existants', () => {
+    expect(DETTES_RECETTES).toHaveLength(6);
+    const fiches = parNom(textes());
+    for (const d of DETTES_RECETTES) {
+      expect(registre, d.titre).toContain(`| Ouverte | ${d.titre}`);
+      for (const f of d.fiches) expect(detteResorbee(d, fiches[f]).controles, `${d.titre} / ${f}`).toBeGreaterThan(0);
+    }
+    const confettis = DETTES_RECETTES.find((d) => d.titre.includes('confettis'));
+    expect(detteResorbee(confettis, fiches['sons-recette.md']).controles).toBe(3);
+  });
+
+  it('dettes : registre versionné cohérent — fiches EN ATTENTE, les six dettes restent ouvertes', () => {
+    expect(ecartsDettes(registre, parNom(textes()))).toEqual([]);
+    for (const d of DETTES_RECETTES) expect(registre).toContain(`| Ouverte | ${d.titre}`);
+    for (const f of FICHES) expect(lireFiche(lire(f)).statut).toBe(EN_ATTENTE);
+  });
+
+  it('dettes : une seule colonne consignée ne résorbe rien ; tout OK + VALIDÉE → dettes à fermer au registre', () => {
+    const unAppareil = parNom(
+      Object.fromEntries(Object.entries(consignerCampagne(textes(), campagneRemplie(textes(), IPHONE))).map(([f, r]) => [f, r.texte])),
+    );
+    expect(ecartsDettes(registre, unAppareil)).toEqual([]);
+    const sansDecision = parNom(toutConsigne(false));
+    // Contrôles tous OK mais décisions de l'équipe absentes : seules les dettes portant sur des lignes précises sont résorbées.
+    expect(ecartsDettes(registre, sansDecision).map((e) => e.split(' »')[0])).toEqual([
+      '« Hors connexion non constaté sur vrais appareils',
+      '« Recette des expressions et confettis sur appareils',
+    ]);
+    const conforme = parNom(toutConsigne());
+    expect(ecartsDettes(registre, conforme)).toHaveLength(6);
+    const ferme = registre.replace(/^\| Ouverte \| /gm, '| Fermée | ');
+    expect(ecartsDettes(ferme, conforme)).toEqual([]);
+    expect(ecartsDettes(ferme, parNom(textes()))).toHaveLength(6);
+    expect(ecartsDettes(ferme, parNom(textes()))[0]).toContain('à garder « Ouverte »');
+  });
+
+  it('en ligne de commande : campagne, consigner-campagne (fiches réelles intactes en cas de refus), dettes', () => {
+    const d = mkdtempSync(join(tmpdir(), 'campagne-'));
+    try {
+      const script = join(racine, 'scripts/consigner-recette.mjs');
+      const lancer = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', cwd: racine });
+      const fichier = join(d, 'campagne.json');
+      expect(lancer('campagne', IPHONE, fichier).status).toBe(0);
+      expect(JSON.parse(readFileSync(fichier, 'utf8')).colonne).toBe(IPHONE);
+      const c = JSON.parse(readFileSync(fichier, 'utf8'));
+      c.fiches[FICHES[0]].controles[Object.keys(c.fiches[FICHES[0]].controles)[0]] = 'bof';
+      writeFileSync(fichier, JSON.stringify(c));
+      const avant = textes();
+      const refus = lancer('consigner-campagne', fichier);
+      expect(refus.status).toBe(1);
+      expect(refus.stderr).toMatch(/^ÉCHEC : docs\/preuves\/illustrations-recette\.md/);
+      expect(textes()).toEqual(avant);
+      const dettes = lancer('dettes');
+      expect(dettes.status, dettes.stderr).toBe(0);
+      for (const dette of DETTES_RECETTES) expect(dettes.stdout).toContain(`${dette.titre} : ouverte`);
+      const registreFerme = join(d, 'registre.md');
+      writeFileSync(registreFerme, registre.replace(/^\| Ouverte \| /gm, '| Fermée | '));
+      const ecart = lancer('dettes', registreFerme);
+      expect(ecart.status).toBe(1);
+      expect(ecart.stderr).toContain('à garder « Ouverte »');
+      expect(lancer('campagne').status).toBe(2);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  });
+
+  it('documentation : fiches, registre et devpilot-verify citent la campagne et le contrôle des dettes', () => {
+    for (const f of FICHES) expect(lire(f), f).toContain('node scripts/consigner-recette.mjs campagne');
+    for (const d of DETTES_RECETTES) {
+      const section = registre.split('\n## ').find((s) => s.startsWith(d.titre.replace(' et du bouton son', '').replace(/ \(.*$/, '')));
+      expect(section, d.titre).toContain('**Reportée (story #262)**');
+    }
+    expect(lire('devpilot-verify.sh')).toContain('node scripts/consigner-recette.mjs dettes');
   });
 });

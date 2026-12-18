@@ -94,7 +94,9 @@ export async function relaisApplication(cible, { fichierServiceWorker = 'sw.js',
         const morceaux = [];
         for await (const m of req) morceaux.push(m);
         const { statut, corps, entetes = {} } = api.repondre(req.method, url.pathname, Buffer.concat(morceaux).toString());
-        res.writeHead(statut, { 'content-type': 'application/json', 'cache-control': 'no-store', ...entetes });
+        // connexion fermée après chaque réponse d'API : `couper()` ne laisse aucune connexion inactive détruite que le
+        // moteur réutiliserait (WebKit pouvait alors attendre la réponse jusqu'au délai du test).
+        res.writeHead(statut, { 'content-type': 'application/json', 'cache-control': 'no-store', connection: 'close', ...entetes });
         res.end(JSON.stringify(corps));
         return;
       }

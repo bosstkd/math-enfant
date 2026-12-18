@@ -54,8 +54,15 @@ async function publierVersionSuivante(page, context, relais) {
   expect(relais.etat.telechargements).toBeGreaterThan(0);
 }
 
-/** Lecture `fetch` depuis la page : 'reponse' si le serveur a répondu, 'echec' sinon. */
-const essai = (page, chemin) => page.evaluate((c) => fetch(c).then(() => 'reponse', () => 'echec'), chemin);
+// Borne d'une lecture faite serveur coupé : une réponse de cache serait immédiate ; au-delà, aucune réponse = 'echec'.
+const BORNE_HORS_LIGNE_MS = 10_000;
+
+/** Lecture `fetch` depuis la page : 'reponse' si le serveur a répondu, 'echec' sinon (ou rien dans la borne). */
+const essai = (page, chemin) =>
+  page.evaluate(
+    ({ c, borne }) => fetch(c, { signal: AbortSignal.timeout(borne) }).then(() => 'reponse', () => 'echec'),
+    { c: chemin, borne: BORNE_HORS_LIGNE_MS },
+  );
 
 /** Répond juste au calcul affiché puis attend la correction. */
 async function repondreJuste(page) {
@@ -169,7 +176,7 @@ test('API jamais en cache (réseau seul) : en ligne, la progression vient du ser
   // hors ligne, la même lecture échoue (aucune réponse servie depuis un cache)
   relais.couper();
   expect(await essai(page, 'api/sante')).toBe('echec');
-  await expect(lire()).rejects.toThrow();
+  expect(await essai(page, `api/profils/${JOUEUR_E2E.id}/progression`)).toBe('echec');
 });
 
 test('nouvelle version : téléchargée en arrière-plan, sans rechargement ni fenêtre pendant la partie, appliquée au lancement suivant', async ({ page, context, relais }) => {
