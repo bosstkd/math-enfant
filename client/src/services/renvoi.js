@@ -1,4 +1,6 @@
 import { envoisAlbumEnAttente, envoyerAlbumEnAttente } from './album.js';
+import { oublierComptesAbsents } from './comptesAbsents.js';
+import { profilsDeLAppareil } from './joueurs.js';
 import { envoisEnAttente, envoyerEnAttente } from './progression.js';
 import { envoyerReglagesEnAttente, reglagesEnAttente } from './reglages.js';
 
@@ -15,8 +17,11 @@ export const DELAIS_RENVOI_MS = Object.freeze([15_000, 30_000, 60_000, 120_000, 
 // Délai avant le n-ième essai périodique (0 = premier) : doublé à chaque échec, plafonné à 5 minutes.
 export const delaiRenvoi = (essai) => DELAIS_RENVOI_MS[Math.min(Math.max(essai, 0), DELAIS_RENVOI_MS.length - 1)];
 
-export const quelqueChoseEnAttente = () =>
-  envoisEnAttente().length > 0 || reglagesEnAttente() || envoisAlbumEnAttente().length > 0;
+// Par profil d'enfant connu sur l'appareil (story #258 : profil actif et profils mémorisés, chacun sa file) ; les
+// données de l'appareil sans profil ne sont jamais envoyées (rattachées au premier profil à la connexion).
+const enAttentePour = (profil) =>
+  envoisEnAttente(profil).length > 0 || reglagesEnAttente(profil) || envoisAlbumEnAttente(profil).length > 0;
+export const quelqueChoseEnAttente = () => profilsDeLAppareil().some(enAttentePour);
 
 // Renvoi périodique actif (posé par demarrerRenvoiAutomatique) : { planifier, annuler, peutPlanifier, minuteur, essai }.
 let periodique = null;
@@ -43,10 +48,18 @@ function replanifier() {
 // Relance les envois en attente (rien à faire → aucun appel réseau). Ne rejette jamais.
 // Ce qui reste en attente ensuite est réessayé plus tard (renvoi périodique, s'il est démarré).
 export async function relancerEnvois() {
+  // Story #282 : files d'un compte absent depuis 90 jours oubliées avant la relance (jamais gardées sans limite).
+  try {
+    oublierComptesAbsents();
+  } catch {
+    // stockage illisible : la relance continue
+  }
   const envois = [];
-  if (envoisEnAttente().length > 0) envois.push(envoyerEnAttente());
-  if (reglagesEnAttente()) envois.push(envoyerReglagesEnAttente());
-  if (envoisAlbumEnAttente().length > 0) envois.push(envoyerAlbumEnAttente());
+  for (const profil of profilsDeLAppareil()) {
+    if (envoisEnAttente(profil).length > 0) envois.push(envoyerEnAttente(profil));
+    if (reglagesEnAttente(profil)) envois.push(envoyerReglagesEnAttente(profil));
+    if (envoisAlbumEnAttente(profil).length > 0) envois.push(envoyerAlbumEnAttente(profil));
+  }
   await Promise.allSettled(envois);
   replanifier();
 }

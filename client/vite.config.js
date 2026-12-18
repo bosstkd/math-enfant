@@ -39,5 +39,10 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./test/setup.js'],
+    // Tests rendant toute l'application (série de 5 calculs jouée, ~1–2 s seuls) : le délai par défaut de 5 s
+    // était dépassé sous charge (répétition de l'image tests après Playwright : Panier « 4 sur 5 » à 5,1 s).
+    // Délai seul allongé : aucun test retiré ni repris (testé par test/delaisVitest.test.js).
+    testTimeout: 20000,
+    hookTimeout: 20000,
   },
 });

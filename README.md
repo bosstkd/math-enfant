@@ -165,8 +165,34 @@ sans lui). Avec Docker Compose, rien à faire : un secret aléatoire est génér
 openssl rand -hex 32
 ```
 
-Limite connue : **pas de réinitialisation du mot de passe par e-mail**. Mot de passe oublié : créer un nouveau
-compte avec une autre adresse.
+Mot de passe oublié : bouton « Mot de passe oublié » de l'espace parent ; un lien valable 30 minutes est envoyé
+par e-mail. Renseigner dans `.env` le serveur d'envoi `SMTP_URL` (et `EMAIL_EXPEDITEUR`), ainsi que l'adresse publique
+de l'interface `URL_APPLICATION` (base du lien). Sans `SMTP_URL`, aucun e-mail ne part : le message et son lien sont
+écrits dans le journal de l'API (`docker compose logs api`), utile en développement seulement.
+
+## Jouer hors connexion avec plusieurs profils
+
+Il faut une première ouverture en ligne, parent connecté : l'appareil garde alors la liste des profils d'enfants et
+leurs avatars. Ensuite, sans réseau :
+
+1. L'application s'ouvre (application installée ou onglet déjà ouvert) et l'écran des avatars s'affiche avec les
+   profils gardés ; chaque enfant touche son avatar et joue normalement.
+2. Chaque série jouée est mise en attente sur l'appareil avec le profil de l'enfant et le compte parent qui l'ont
+   produite. « Changer de joueur » fonctionne aussi hors ligne : chaque enfant garde ses propres séries.
+3. Au retour du réseau, chaque série en attente part sur son profil, une seule fois (numéro de série : un renvoi
+   n'est jamais compté deux fois), puis « Mes progrès » et l'espace parent relisent le serveur.
+
+Cas particuliers :
+
+- **Session expirée** (30 jours, ou déconnexion depuis le serveur) : les séries restent sur l'appareil. L'espace
+  parent affiche « Reconnexion nécessaire » au-dessus de l'écran de connexion ; dès que le parent s'est reconnecté,
+  l'envoi reprend tout seul.
+- **Autre compte parent connecté sur le même appareil** : les séries du premier compte ne sont jamais envoyées sous
+  ce compte ; elles attendent que leur compte se reconnecte.
+- **Profil supprimé entre-temps** (depuis un autre appareil) : ses séries en attente sont abandonnées, comme ses
+  progrès sur le serveur ; celles des autres profils partent normalement.
+- **Déconnexion volontaire** (« Se déconnecter ») : la liste des avatars est oubliée, mais les séries en attente
+  restent sur l'appareil et partent au retour du même compte.
 
 ## Démarrer en développement
 

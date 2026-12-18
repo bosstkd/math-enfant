@@ -1,13 +1,13 @@
-import { profilDepuisCle } from '../../partage/profil.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
 import { demarrerApi } from './session.js';
 import { creerDepotMemoire, creerDepotMongo } from '../src/progression.js';
-import { COLLECTION_REGLAGES, cleParentValide, empreinteCle, operationsActivesValides, reglagesDepuis } from '../src/reglages.js';
+import { COLLECTION_REGLAGES, operationsActivesValides, reglagesDepuis } from '../src/reglages.js';
 
-// Profils dérivés de leur clé (partage/profil.js) : seule cette clé peut réserver le profil.
-const PROFIL = profilDepuisCle('a'.repeat(64));
-const AUTRE = profilDepuisCle('b'.repeat(64));
+// Deux profils d'enfants du compte de la session (créés par demarrerApi, story #258) ; un identifiant au hasard pour
+// les tests du dépôt seul.
+let PROFIL = '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70';
+let AUTRE;
 const TOUTES = ['addition', 'soustraction', 'multiplication', 'division'];
 
 let serveur;
@@ -15,18 +15,16 @@ let serveur;
 let fetch = globalThis.fetch;
 let base;
 async function demarrer(options) {
-  ({ serveur, base, fetch } = await demarrerApi(creerApp, options));
+  ({ serveur, base, fetch, profils: [PROFIL, AUTRE] } = await demarrerApi(creerApp, options));
   return `${base}`;
 }
 afterEach(() => serveur?.close());
 
-const CLE = 'a'.repeat(64);
-const AUTRE_CLE = 'b'.repeat(64);
-const lire = (url, cle = CLE) => fetch(url, { headers: cle ? { 'X-Cle-Parent': cle } : {} });
-const put = (url, corps, cle = CLE) =>
+const lire = (url) => fetch(url);
+const put = (url, corps) =>
   fetch(url, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...(cle ? { 'X-Cle-Parent': cle } : {}) },
+    headers: { 'Content-Type': 'application/json' },
     body: typeof corps === 'string' ? corps : JSON.stringify(corps),
   });
 
@@ -51,7 +49,7 @@ describe('API des réglages (opérations actives)', () => {
 
     const lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
     expect(lu.operationsActives).toEqual(['addition', 'division']);
-    const autre = await (await lire(`${url}/api/profils/${AUTRE}/reglages`, AUTRE_CLE)).json();
+    const autre = await (await lire(`${url}/api/profils/${AUTRE}/reglages`)).json();
     expect(autre.operationsActives).toEqual(TOUTES);
   });
 
@@ -82,41 +80,23 @@ describe('API des réglages (opérations actives)', () => {
   });
 });
 
-describe('API des réglages : clé parent', () => {
-  it('sans clé ou clé illisible : 401, rien n’est enregistré', async () => {
-    const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
-    expect((await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'] }, null)).status).toBe(401);
-    expect((await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'] }, 'secret')).status).toBe(401);
-    const lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
-    expect(lu.operationsActives).toEqual(TOUTES);
-  });
-
-  it('la première clé protège le profil : une autre clé est refusée (403), même en connaissant l’UUID', async () => {
+describe('API des réglages : profil du compte connecté (story #258)', () => {
+  it('chaque profil a ses propres réglages ; le parent les modifie, la version augmente', async () => {
     const depot = creerDepotMemoire();
     const url = await demarrer({ obtenirDepot: () => depot });
-    expect((await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'] })).status).toBe(200);
-    const intrus = await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['division'] }, AUTRE_CLE);
-    expect(intrus.status).toBe(403);
-    expect(await intrus.text()).not.toMatch(/aaaa|empreinte/);
-    let lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
-    expect(lu.operationsActives).toEqual(['addition']);
-    // le parent (même clé) peut toujours modifier ; la version augmente
+    expect((await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['addition'], sons: false })).status).toBe(200);
     const rep = await put(`${url}/api/profils/${PROFIL}/reglages`, { operationsActives: ['multiplication'] });
     expect(rep.status).toBe(200);
-    lu = await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json();
-    expect(lu).toMatchObject({ operationsActives: ['multiplication'], version: 2 });
+    expect(await (await lire(`${url}/api/profils/${PROFIL}/reglages`)).json()).toMatchObject({
+      operationsActives: ['multiplication'],
+      sons: false,
+      version: 2,
+    });
+    expect(await (await lire(`${url}/api/profils/${AUTRE}/reglages`)).json()).toMatchObject({ operationsActives: TOUTES, sons: true, version: 0 });
   });
 });
 
 describe('Modèle des réglages', () => {
-  it('cleParentValide / empreinteCle : 64 caractères hexadécimaux, empreinte SHA-256 stable', () => {
-    expect(cleParentValide(CLE)).toBe(true);
-    expect(cleParentValide('A'.repeat(64))).toBe(false);
-    expect(cleParentValide(undefined)).toBe(false);
-    expect(empreinteCle(CLE)).toMatch(/^[0-9a-f]{64}$/);
-    expect(empreinteCle(CLE)).toBe(empreinteCle(CLE));
-    expect(empreinteCle(CLE)).not.toBe(CLE);
-  });
 
   it('operationsActivesValides : au moins une opération connue, sans doublon', () => {
     expect(operationsActivesValides(['addition'])).toBe(true);
@@ -136,7 +116,7 @@ describe('Modèle des réglages', () => {
     });
   });
 
-  it('MongoDB : collection « reglages », index unique profil, upsert protégé par la clé, version incrémentée', async () => {
+  it('MongoDB : collection « reglages », index unique profil, upsert, version incrémentée', async () => {
     const col = {
       createIndex: vi.fn(async () => 'index'),
       findOne: vi.fn(async () => null),
@@ -148,17 +128,11 @@ describe('Modèle des réglages', () => {
     expect(db.collection).toHaveBeenCalledWith(COLLECTION_REGLAGES);
     expect(col.createIndex).toHaveBeenCalledWith({ profilId: 1 }, { unique: true });
     expect((await depot.lireReglages(PROFIL)).operationsActives).toEqual(TOUTES);
-    const empreinte = empreinteCle(CLE);
-    const r = await depot.enregistrerReglages(PROFIL, ['soustraction'], empreinte);
+    const r = await depot.enregistrerReglages(PROFIL, ['soustraction']);
     expect(r).toMatchObject({ operationsActives: ['soustraction'], version: 1 });
-    expect(r.empreinteCleParent).toBeUndefined();
     const [filtre, maj, options] = col.findOneAndUpdate.mock.calls[0];
-    expect(filtre).toEqual({
-      profilId: PROFIL,
-      $or: [{ empreinteCleParent: { $exists: false } }, { empreinteCleParent: empreinte }],
-    });
+    expect(filtre).toEqual({ profilId: PROFIL });
     expect(maj.$set.misAJourLe).toBeInstanceOf(Date);
-    expect(maj.$set.empreinteCleParent).toBe(empreinte);
     expect(maj.$inc).toEqual({ version: 1 });
     expect(options).toEqual({ upsert: true, returnDocument: 'after' });
   });
@@ -166,24 +140,23 @@ describe('Modèle des réglages', () => {
   it('MongoDB : réglage « Sons » enregistré avec les opérations, absent = inchangé', async () => {
     const col = { createIndex: vi.fn(), findOne: vi.fn(async () => null), findOneAndUpdate: vi.fn(async (_f, maj) => ({ ...maj.$set, version: 1 })) };
     const depot = creerDepotMongo({ collection: () => col });
-    const empreinte = empreinteCle(CLE);
-    expect(await depot.enregistrerReglages(PROFIL, ['addition'], empreinte, false)).toMatchObject({ sons: false });
+    expect(await depot.enregistrerReglages(PROFIL, ['addition'], false)).toMatchObject({ sons: false });
     expect(col.findOneAndUpdate.mock.calls[0][1].$set.sons).toBe(false);
-    await depot.enregistrerReglages(PROFIL, ['addition'], empreinte);
+    await depot.enregistrerReglages(PROFIL, ['addition']);
     expect('sons' in col.findOneAndUpdate.mock.calls[1][1].$set).toBe(false);
   });
 
-  it('MongoDB : profil protégé par une autre clé (insertion en double refusée) → null', async () => {
+  it('MongoDB : deux premiers enregistrements simultanés (insertion en double refusée) → nouvel essai', async () => {
     const col = {
       createIndex: vi.fn(),
-      findOneAndUpdate: vi.fn(async () => {
-        throw Object.assign(new Error('E11000 duplicate key'), { code: 11000 });
-      }),
+      findOneAndUpdate: vi.fn(async (_f, maj) => ({ ...maj.$set, version: 2 })),
     };
+    col.findOneAndUpdate.mockRejectedValueOnce(Object.assign(new Error('E11000 duplicate key'), { code: 11000 }));
     const depot = creerDepotMongo({ collection: () => col });
-    expect(await depot.enregistrerReglages(PROFIL, ['addition'], empreinteCle(AUTRE_CLE))).toBeNull();
+    expect(await depot.enregistrerReglages(PROFIL, ['addition'])).toMatchObject({ version: 2 });
+    expect(col.findOneAndUpdate).toHaveBeenCalledTimes(2);
     col.findOneAndUpdate.mockRejectedValueOnce(new Error('réseau'));
-    await expect(depot.enregistrerReglages(PROFIL, ['addition'], empreinteCle(CLE))).rejects.toThrow('réseau');
+    await expect(depot.enregistrerReglages(PROFIL, ['addition'])).rejects.toThrow('réseau');
   });
 });
 

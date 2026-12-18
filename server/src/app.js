@@ -3,15 +3,17 @@ import express from 'express';
 import { randomBytes } from 'node:crypto';
 import { emailValide, normaliserEmail, verdictMotDePasse } from '../../partage/compte.js';
 import {
-  COUT_BCRYPT, DUREE_SESSION_MS, ECHECS_MAX, FENETRE_TENTATIVES_MS, MESSAGE_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_SESSION,
-  MESSAGE_TROP_DE_TENTATIVES, NOM_COOKIE, cleTentatives, empreinte, enteteCookie, idSession, lireCookie, nouvelleSession,
+  COUT_BCRYPT, DELAI_ENTRE_DEMANDES_MS, DUREE_LIEN_MS, DUREE_SESSION_MS, ECHECS_MAX, FENETRE_TENTATIVES_MS, MESSAGE_COMPTE,
+  MESSAGE_IDENTIFIANTS, MESSAGE_LIEN_INVALIDE, MESSAGE_MOT_DE_PASSE_CHANGE, MESSAGE_REINITIALISATION, MESSAGE_SESSION,
+  MESSAGE_TROP_DE_TENTATIVES, NOM_COOKIE, cleTentatives, empreinte, enteteCookie, idSession, jetonValide, lireCookie,
+  nouveauJeton, nouvelleSession,
 } from './compte.js';
+import { SUJET_REINITIALISATION, URL_APPLICATION_DEFAUT, lienReinitialisation, texteReinitialisation } from './courrier.js';
 import { PROFILS_MAX, avatarValide, normaliserSurnom, surnomValide } from '../../partage/enfants.js';
-import { profilDepuisCle } from '../../partage/profil.js';
 import { attributionValide, autocollantValide } from './album.js';
 import { LIMITES, creerLimiteurPartage } from './limiteur.js';
 import { niveauValide, notionValide, profilValide, serieValide } from './progression.js';
-import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesValides, sonsValide } from './reglages.js';
+import { operationsActivesValides, sonsValide } from './reglages.js';
 
 // Crée l'application Express.
 // - `etatBase` renvoie true si MongoDB est joignable.
@@ -20,6 +22,10 @@ import { ENTETE_CLE_PARENT, cleParentValide, empreinteCle, operationsActivesVali
 // - `instances` : nombre d'instances de l'API (INSTANCES_API) ; divise la limite du comptage de secours (sans base).
 // - `secretSession` : secret de signature des cookies de session (SESSION_SECRET, exigé par index.js ; aléatoire par
 //   défaut pour les tests) ; `coutHachage` : coût bcrypt (COUT_BCRYPT = 12 ; abaissé seulement dans les tests).
+// - `courrier` : envoi des e-mails (courrier.js, `creerCourrier(process.env)` dans index.js ; par défaut aucun envoi) ;
+//   `urlApplication` : adresse publique de l'interface, base des liens envoyés (URL_APPLICATION).
+const SANS_COURRIER = Object.freeze({ mode: 'aucun', envoyer: async () => {} });
+
 export function creerApp({
   etatBase = async () => false,
   obtenirDepot = () => null,
@@ -28,6 +34,8 @@ export function creerApp({
   instances = 1,
   secretSession = randomBytes(32).toString('hex'),
   coutHachage = COUT_BCRYPT,
+  courrier = SANS_COURRIER,
+  urlApplication = URL_APPLICATION_DEFAUT,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -128,7 +136,55 @@ export function creerApp({
       const session = nouvelleSession(secretSession);
       await depot.creerSession(empreinte(session.id), compte.id, compte.email, new Date(maintenant + DUREE_SESSION_MS));
       res.set('Set-Cookie', enteteCookie(session.valeur, { secure: req.secure }));
-      res.json({ email: compte.email });
+      res.json({ email: compte.email, compteId: String(compte.id) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // --- Mot de passe oublié (story #282) : lien à usage unique envoyé par e-mail, valable 30 minutes ---
+  // Demande : réponse identique que l'adresse ait un compte ou non ; l'e-mail part sans être attendu (même durée de
+  // réponse). Au plus un e-mail par minute et par compte ; une nouvelle demande annule le lien précédent.
+  app.post('/api/compte/reinitialisation', async (req, res, next) => {
+    const { email } = req.body ?? {};
+    if (!emailValide(email)) return res.status(400).json({ erreur: 'Adresse e-mail invalide' });
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      const adresse = normaliserEmail(email);
+      const compte = await depot.lireCompte(adresse);
+      const maintenant = horloge();
+      const derniere = compte ? await depot.derniereReinitialisation(compte.id) : null;
+      if (compte && !(derniere && maintenant - new Date(derniere).getTime() < DELAI_ENTRE_DEMANDES_MS)) {
+        const jeton = nouveauJeton();
+        await depot.creerReinitialisation(empreinte(jeton), compte.id, compte.email, new Date(maintenant), new Date(maintenant + DUREE_LIEN_MS));
+        const texte = texteReinitialisation(lienReinitialisation(urlApplication, jeton));
+        Promise.resolve()
+          .then(() => courrier.envoyer({ a: compte.email, sujet: SUJET_REINITIALISATION, texte }))
+          .catch((err) => console.error('Envoi de l’e-mail de réinitialisation impossible :', err?.message ?? err));
+      }
+      res.status(200).json({ message: MESSAGE_REINITIALISATION });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Nouveau mot de passe : lien valable et jamais utilisé (consommé même si expiré), mêmes règles qu'à la création.
+  // Toutes les sessions du compte sont fermées (chaque appareil se reconnecte avec le nouveau mot de passe).
+  app.post('/api/compte/mot-de-passe', async (req, res, next) => {
+    const { jeton, motDePasse } = req.body ?? {};
+    const verdict = verdictMotDePasse(motDePasse);
+    if (verdict === 'court') return res.status(400).json({ erreur: 'Mot de passe trop court : au moins 8 caractères' });
+    if (verdict === 'long') return res.status(400).json({ erreur: 'Mot de passe trop long : au plus 72 octets' });
+    if (!jetonValide(jeton)) return res.status(400).json({ erreur: MESSAGE_LIEN_INVALIDE });
+    const depot = depotDisponible(res);
+    if (!depot) return;
+    try {
+      const lien = await depot.consommerReinitialisation(empreinte(jeton));
+      if (!lien || !(new Date(lien.expire).getTime() > horloge())) return res.status(400).json({ erreur: MESSAGE_LIEN_INVALIDE });
+      await depot.changerMotDePasse(lien.email, await bcrypt.hash(motDePasse, coutHachage));
+      await depot.supprimerSessionsDuCompte(lien.compteId);
+      res.status(200).json({ message: MESSAGE_MOT_DE_PASSE_CHANGE });
     } catch (err) {
       next(err);
     }
@@ -155,7 +211,9 @@ export function creerApp({
     }
   });
 
-  app.get('/api/session', (req, res) => res.json({ email: req.session.email }));
+  // `compteId` : identifiant opaque du compte, gardé par le navigateur avec chaque série en attente (story #259) pour
+  // ne jamais l'envoyer sous un autre compte connecté sur le même appareil.
+  app.get('/api/session', (req, res) => res.json({ email: req.session.email, compteId: String(req.session.compteId) }));
 
   // Déconnexion : session supprimée côté serveur (l'ancien cookie reçoit ensuite 401) et cookie effacé.
   app.delete('/api/session', async (req, res, next) => {
@@ -172,6 +230,7 @@ export function creerApp({
 
   // --- Profils d'enfants du compte (story #256) : surnom + avatar seulement, PROFILS_MAX par compte ---
   // Un profil n'est visible et modifiable que par son compte : profil d'un autre compte → 403, inexistant → 404.
+  const MESSAGE_PROFIL_REFUSE = 'Ce profil n’appartient pas à votre compte';
   const MESSAGE_SURNOM = 'Surnom invalide : de 1 à 20 caractères';
   const MESSAGE_AVATAR = 'Avatar inconnu';
 
@@ -193,7 +252,9 @@ export function creerApp({
     if (!depot) return;
     try {
       const profil = await depot.creerProfil(req.session.compteId, normaliserSurnom(surnom), avatarId);
-      if (!profil) return res.status(400).json({ erreur: `Nombre maximal de profils atteint (${PROFILS_MAX})` });
+      // 409 (pas 400) : la demande est valide, c'est l'état du compte qui la refuse ; l'écran affiche la limite (story #266).
+      if (!profil) return res.status(409).json({ erreur: `Nombre maximal de profils atteint (${PROFILS_MAX})`, code: 'limite-profils' });
+      await migrerSansBloquer(depot);
       res.status(201).json(profil);
     } catch (err) {
       next(err);
@@ -263,47 +324,47 @@ export function creerApp({
     return depot;
   }
 
-  // Données d'un profil d'enfant (story #256) : jamais lues ni écrites par un autre compte que le sien (403).
-  async function compteAccepte(req, res, depot, profilId) {
-    const profil = await depot.lireProfil(profilId);
-    if (profil && profil.compteId !== req.session.compteId) {
-      res.status(403).json({ erreur: 'Ce profil appartient à un autre compte' });
-      return false;
+  // Migration des données d'avant les profils d'enfants (migration.js, story #258) : tentée après chaque création de
+  // profil tant qu'elle n'est pas faite (le premier profil du premier compte la déclenche) ; sans effet ensuite.
+  // Un échec n'empêche pas la création du profil (relancée à la création suivante, au démarrage ou par migrer.js).
+  async function migrerSansBloquer(depot) {
+    try {
+      await depot.migrerDonneesSansProfil?.();
+    } catch (err) {
+      console.error('Migration des données sans profil impossible pour l’instant :', err?.message ?? err);
     }
-    return true;
   }
 
-  // Clé du profil (en-tête X-Cle-Parent, secret aléatoire du navigateur) : exigée pour la progression et les
-  // réglages. Un profil encore libre n'est réservé que par la clé dont il est dérivé (identifiant =
-  // profilDepuisCle(clé), partage/profil.js) : connaître l'UUID ne suffit pas pour se l'approprier. Une fois
-  // réservé, toute autre clé est refusée (403). Renvoie true si la requête peut continuer.
-  async function cleAcceptee(req, res, depot, profilId) {
-    if (!(await compteAccepte(req, res, depot, profilId))) return false;
-    const cle = req.get(ENTETE_CLE_PARENT);
-    if (!cleParentValide(cle)) {
-      res.status(401).json({ erreur: 'Clé du profil manquante ou invalide' });
-      return false;
-    }
-    if (!(await depot.verifierCle(profilId, empreinteCle(cle), profilDepuisCle(cle) === profilId))) {
-      res.status(403).json({ erreur: 'Clé refusée pour ce profil' });
-      return false;
-    }
-    return true;
-  }
-
-  app.get('/api/profils/:profilId/progression', async (req, res, next) => {
+  // Contrôle d'appartenance (story #258), appliqué à TOUTES les routes de données d'un profil (progression, réglages,
+  // album) : le profil doit être un profil d'enfant du compte connecté. Profil d'un autre compte, ou inconnu → 403
+  // (aucune donnée lue ni écrite). Identifiant illisible → 400 ; base indisponible → 503.
+  // Le dépôt vérifié est passé à la route dans `req.depot`.
+  async function profilDuCompteConnecte(req, res, next) {
     const { profilId } = req.params;
     const depot = depotOu(res, profilId);
     if (!depot) return;
     try {
-      if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      res.json({ profilId, ...(await depot.lire(profilId)) });
+      const profil = await depot.lireProfil(profilId);
+      if (!profil || profil.compteId !== req.session.compteId) {
+        return res.status(403).json({ erreur: MESSAGE_PROFIL_REFUSE });
+      }
+      req.depot = depot;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  app.get('/api/profils/:profilId/progression', profilDuCompteConnecte, async (req, res, next) => {
+    const { profilId } = req.params;
+    try {
+      res.json({ profilId, ...(await req.depot.lire(profilId)) });
     } catch (err) {
       next(err);
     }
   });
 
-  app.put('/api/profils/:profilId/progression/:operation', async (req, res, next) => {
+  app.put('/api/profils/:profilId/progression/:operation', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId, operation } = req.params;
     if (!notionValide(operation)) return res.status(400).json({ erreur: 'Opération inconnue' });
     const niveau = req.body?.niveau;
@@ -314,30 +375,24 @@ export function creerApp({
         .status(400)
         .json({ erreur: 'Série invalide ({ niveau: 1 à 3, bonnes: 0 à 5, id?: UUID, numero?: entier ≥ 1, le?: date ISO, cumul? })' });
     }
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      res.json({ profilId, operation, niveau: await depot.enregistrer(profilId, operation, niveau, serie) });
+      res.json({ profilId, operation, niveau: await req.depot.enregistrer(profilId, operation, niveau, serie) });
     } catch (err) {
       next(err);
     }
   });
 
   // Réglages du mode parent : opérations proposées à l'enfant et sons autorisés.
-  app.get('/api/profils/:profilId/reglages', async (req, res, next) => {
+  app.get('/api/profils/:profilId/reglages', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId } = req.params;
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      res.json({ profilId, ...(await depot.lireReglages(profilId)) });
+      res.json({ profilId, ...(await req.depot.lireReglages(profilId)) });
     } catch (err) {
       next(err);
     }
   });
 
-  app.put('/api/profils/:profilId/reglages', async (req, res, next) => {
+  app.put('/api/profils/:profilId/reglages', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId } = req.params;
     const actives = req.body?.operationsActives;
     if (!operationsActivesValides(actives)) {
@@ -345,41 +400,30 @@ export function creerApp({
     }
     const sons = req.body?.sons;
     if (!sonsValide(sons)) return res.status(400).json({ erreur: 'Réglage des sons invalide (vrai ou faux)' });
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await cleAcceptee(req, res, depot, profilId))) return;
-      const reglages = await depot.enregistrerReglages(profilId, actives, empreinteCle(req.get(ENTETE_CLE_PARENT)), sons);
-      if (!reglages) return res.status(403).json({ erreur: 'Clé parent refusée pour ce profil' });
-      res.json({ profilId, ...reglages });
+      res.json({ profilId, ...(await req.depot.enregistrerReglages(profilId, actives, sons)) });
     } catch (err) {
       next(err);
     }
   });
 
   // Album d'autocollants (espace enfant) : lecture, et ajout d'un autocollant gagné en fin de série.
-  app.get('/api/profils/:profilId/album', async (req, res, next) => {
+  app.get('/api/profils/:profilId/album', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId } = req.params;
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await compteAccepte(req, res, depot, profilId))) return;
-      res.json({ profilId, ...(await depot.lireAlbum(profilId)) });
+      res.json({ profilId, ...(await req.depot.lireAlbum(profilId)) });
     } catch (err) {
       next(err);
     }
   });
 
-  app.put('/api/profils/:profilId/album/:autocollant', async (req, res, next) => {
+  app.put('/api/profils/:profilId/album/:autocollant', profilDuCompteConnecte, async (req, res, next) => {
     const { profilId, autocollant } = req.params;
     if (!autocollantValide(autocollant)) return res.status(400).json({ erreur: 'Autocollant inconnu' });
     const id = req.body?.id;
     if (!attributionValide(id)) return res.status(400).json({ erreur: "Identifiant d'attribution invalide (UUID)" });
-    const depot = depotOu(res, profilId);
-    if (!depot) return;
     try {
-      if (!(await compteAccepte(req, res, depot, profilId))) return;
-      res.json({ profilId, ...(await depot.ajouterAutocollant(profilId, autocollant, id)) });
+      res.json({ profilId, ...(await req.depot.ajouterAutocollant(profilId, autocollant, id)) });
     } catch (err) {
       next(err);
     }

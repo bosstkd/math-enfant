@@ -9,7 +9,7 @@ import { expect, test as base } from '@playwright/test';
 import { EXTENSIONS_PRECACHE, FICHIER_SERVICE_WORKER, urlsPrecache } from '../pwa.js';
 import { MESSAGE_HORS_CONNEXION } from '../src/logique/mascotte.js';
 import { MESSAGE_NOUVELLE_VERSION } from '../src/components/MiseAJourApplication.jsx';
-import { deverrouillerParent, resultatAffiche } from './outils.js';
+import { activerJoueur, cleDuJoueur, deverrouillerParent, JOUEUR_E2E, resultatAffiche } from './outils.js';
 import { entreesCaches, pageControlee, relaisApplication, serviceWorkerActif } from './serviceWorker.js';
 
 const CARTE = { name: 'Choisir une opération' };
@@ -54,8 +54,15 @@ async function publierVersionSuivante(page, context, relais) {
   expect(relais.etat.telechargements).toBeGreaterThan(0);
 }
 
-/** Lecture `fetch` depuis la page : 'reponse' si le serveur a répondu, 'echec' sinon. */
-const essai = (page, chemin) => page.evaluate((c) => fetch(c).then(() => 'reponse', () => 'echec'), chemin);
+// Borne d'une lecture faite serveur coupé : une réponse de cache serait immédiate ; au-delà, aucune réponse = 'echec'.
+const BORNE_HORS_LIGNE_MS = 10_000;
+
+/** Lecture `fetch` depuis la page : 'reponse' si le serveur a répondu, 'echec' sinon (ou rien dans la borne). */
+const essai = (page, chemin) =>
+  page.evaluate(
+    ({ c, borne }) => fetch(c, { signal: AbortSignal.timeout(borne) }).then(() => 'reponse', () => 'echec'),
+    { c: chemin, borne: BORNE_HORS_LIGNE_MS },
+  );
 
 /** Répond juste au calcul affiché puis attend la correction. */
 async function repondreJuste(page) {
@@ -118,6 +125,7 @@ test('progrès et album lus hors ligne : Pilou rassure, aucun message technique'
 });
 
 test('série jouée hors ligne : gardée dans la file existante puis visible dans « Mes progrès » après reconnexion', async ({ page, context, relais }) => {
+  await activerJoueur(page); // profil d'enfant actif (story #258) : ses séries sont envoyées au serveur
   await pageControlee(page, relais.adresse());
   relais.couper();
   await page.reload();
@@ -127,7 +135,7 @@ test('série jouée hors ligne : gardée dans la file existante puis visible dan
     await page.getByRole('button', { name: 'Suivant' }).click();
   }
   await expect(page.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
-  const enAttente = () => page.evaluate(() => JSON.parse(localStorage.getItem('maths-en-jouant.envois') ?? '[]').length);
+  const enAttente = () => page.evaluate((c) => JSON.parse(localStorage.getItem(c) ?? '[]').length, cleDuJoueur('envois'));
   await expect.poll(enAttente).toBe(1); // file d'envois #178, aucun nouveau mécanisme
   expect(relais.api.envois).toEqual([]);
 
@@ -137,8 +145,8 @@ test('série jouée hors ligne : gardée dans la file existante puis visible dan
   expect(relais.api.envois[0]).toMatchObject({ op: 'addition', niveau: 2, serie: { niveau: 1, bonnes: 5 } });
   await expect.poll(enAttente).toBe(0);
 
-  // Les progrès viennent du serveur : on efface ceux du navigateur (profil et clé gardés) puis on ouvre « Mes progrès ».
-  await page.evaluate(() => ['niveaux', 'series', 'totaux'].forEach((c) => localStorage.removeItem(`maths-en-jouant.${c}`)));
+  // Les progrès viennent du serveur : on efface ceux du profil dans le navigateur (profil actif gardé) puis on ouvre « Mes progrès ».
+  await page.evaluate((cles) => cles.forEach((c) => localStorage.removeItem(c)), ['niveaux', 'series', 'totaux'].map((c) => cleDuJoueur(c)));
   await page.goto(relais.adresse('progression'));
   const ligne = page.getByTestId('progres-addition');
   await expect(ligne.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
@@ -149,12 +157,10 @@ test('série jouée hors ligne : gardée dans la file existante puis visible dan
 test('API jamais en cache (réseau seul) : en ligne, la progression vient du serveur et reflète la dernière donnée', async ({ page, relais }) => {
   await pageControlee(page, relais.adresse());
   const lire = () =>
-    page.evaluate(async () => {
-      const profil = localStorage.getItem('maths-en-jouant.profil');
-      const cle = localStorage.getItem('maths-en-jouant.cle-parent');
-      const rep = await fetch(`api/profils/${profil}/progression`, { headers: { Accept: 'application/json', 'X-Cle-Parent': cle } });
+    page.evaluate(async (profil) => {
+      const rep = await fetch(`api/profils/${profil}/progression`, { headers: { Accept: 'application/json' } });
       return { lecture: Number(rep.headers.get('x-lecture-serveur')), niveaux: (await rep.json()).niveaux };
-    });
+    }, JOUEUR_E2E.id);
 
   relais.api.niveaux = { multiplication: 1 };
   const premiere = await lire();
@@ -170,7 +176,7 @@ test('API jamais en cache (réseau seul) : en ligne, la progression vient du ser
   // hors ligne, la même lecture échoue (aucune réponse servie depuis un cache)
   relais.couper();
   expect(await essai(page, 'api/sante')).toBe('echec');
-  await expect(lire()).rejects.toThrow();
+  expect(await essai(page, `api/profils/${JOUEUR_E2E.id}/progression`)).toBe('echec');
 });
 
 test('nouvelle version : téléchargée en arrière-plan, sans rechargement ni fenêtre pendant la partie, appliquée au lancement suivant', async ({ page, context, relais }) => {

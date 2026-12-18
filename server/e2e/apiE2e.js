@@ -19,6 +19,10 @@ import { VERSION_MONGO, echecBibliotheque, lancerMongoTemporaire } from './mongo
 
 export const PORT_API_E2E = 4180;
 export const BASE_E2E = 'maths-en-jouant-e2e';
+// Coût bcrypt de l'API des tests navigateur (serveur de test seulement ; la production garde COUT_BCRYPT 12) :
+// un hachage au coût 12 prend ~0,6 s sur un cœur libre et l'API e2e, un seul fil Node partagé par tous les
+// workers Playwright, les enchaînait jusqu'à faire dépasser 30 s aux parcours « API réelle » sous charge.
+export const COUT_HACHAGE_E2E = 4;
 
 const lancerMongoE2e = () => lancerMongoTemporaire({ base: BASE_E2E, variable: 'MONGODB_URI_E2E' });
 
@@ -65,7 +69,7 @@ export async function demarrerApiE2e({ port = PORT_API_E2E, hote = '127.0.0.1', 
     await depot.initialiser();
     etatBase = baseJoignable;
   }
-  const app = creerApp({ etatBase, obtenirDepot: () => depot });
+  const app = creerApp({ etatBase, obtenirDepot: () => depot, coutHachage: COUT_HACHAGE_E2E });
   const serveur = await new Promise((resoudre, rejeter) => {
     const s = app.listen(port, hote, () => resoudre(s));
     s.on('error', rejeter);

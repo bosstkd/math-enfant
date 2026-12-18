@@ -9,6 +9,11 @@
 //        (story #260 : une saisie peut ne porter que sur certains appareils ; les autres colonnes sont gardées)
 //   node scripts/consigner-recette.mjs verifier [fiche.md…]  → code 1 si une fiche est incohérente (défaut : toutes)
 //   node scripts/consigner-recette.mjs bilan [fiche.md…]     → statut et cases restantes par appareil (défaut : toutes)
+//   node scripts/consigner-recette.mjs campagne <appareil> [campagne.json] → story #262 : une seule saisie pour un
+//        appareil sur TOUTES les fiches (appareil décrit une fois, puis les contrôles de chaque fiche)
+//   node scripts/consigner-recette.mjs consigner-campagne <campagne.json> → toutes les fiches mises à jour, ou aucune
+//   node scripts/consigner-recette.mjs dettes [registre.md]  → story #262 : chaque dette de recette ouverte au
+//        registre tant que ses contrôles ne sont pas tous OK, fermée sinon (code 1 si le registre dit autre chose)
 //
 // Saisie (JSON) : { appareils: {<Modèle|Système|Navigateur|Date|Testeur>: {<colonne>: texte}},
 //                   controles: {<contrôle>: {<colonne>: "OK" | "EN ATTENTE" | "PROBLÈME : …"}},
@@ -220,6 +225,88 @@ export function consigner(texte, saisie) {
   return { texte: resultat, statut };
 }
 
+/**
+ * Story #262 : campagne d'un appareil = sa colonne dans toutes les fiches, en une saisie :
+ * { colonne, appareil: {Modèle: …, …}, fiches: {<chemin>: {controles: {<contrôle>: valeur}}} }.
+ * `fiches` : {chemin: texte}. Toutes les fiches doivent avoir cette colonne.
+ */
+export function modeleCampagne(fiches, colonne) {
+  const resultat = { colonne, appareil: null, fiches: {} };
+  for (const [chemin, texte] of Object.entries(fiches)) {
+    const { appareils, controles } = modeleSaisie(texte, { colonne });
+    resultat.appareil ??= Object.fromEntries(Object.entries(appareils).map(([info, v]) => [info, v[colonne]]));
+    resultat.fiches[chemin] = { controles: Object.fromEntries(Object.entries(controles).map(([nom, v]) => [nom, v[colonne]])) };
+  }
+  return resultat;
+}
+
+/**
+ * Applique une campagne : chaque fiche de la campagne reçoit la description de l'appareil et ses contrôles (les autres
+ * colonnes et les décisions sont gardées). Tout est validé avant d'écrire : {chemin: {texte, statut}} ou une erreur.
+ */
+export function consignerCampagne(fiches, campagne) {
+  const { colonne, appareil, fiches: saisies } = campagne ?? {};
+  if (typeof colonne !== 'string' || !appareil || !saisies) throw new Error('campagne : colonne, appareil et fiches attendus');
+  const inconnues = Object.keys(saisies).filter((c) => !(c in fiches));
+  const absentes = Object.keys(fiches).filter((c) => !(c in saisies));
+  if (inconnues.length || absentes.length) {
+    throw new Error(`fiches de la campagne : ${[...absentes.map((c) => `absente « ${c} »`), ...inconnues.map((c) => `inconnue « ${c} »`)].join(', ')}`);
+  }
+  const resultat = {};
+  for (const [chemin, { controles }] of Object.entries(saisies)) {
+    const parColonne = (o) => Object.fromEntries(Object.entries(o ?? {}).map(([nom, v]) => [nom, { [colonne]: v }]));
+    try {
+      if (!lireFiche(fiches[chemin]).colonnes.includes(colonne)) throw new Error(`appareil inconnu « ${colonne} »`);
+      resultat[chemin] = consigner(fiches[chemin], { appareils: parColonne(appareil), controles: parColonne(controles) });
+    } catch (e) {
+      throw new Error(`${chemin} : ${e.message}`);
+    }
+  }
+  return resultat;
+}
+
+// Story #262 : dettes du registre résorbées par les recettes sur appareils réels. Une dette est résorbée quand ses
+// contrôles (`controle` : filtre sur le libellé, défaut tous) sont OK pour chaque appareil, chaque appareil décrit,
+// et — si elle porte sur toute la fiche — la fiche CONFORME (décision de l'équipe VALIDÉE).
+export const REGISTRE_DETTES = 'docs/05-dette-technique.md';
+const TOUT = null;
+export const DETTES_RECETTES = [
+  { titre: 'Recettes sur appareils réels en attente', fiches: ['illustrations-recette.md', 'sons-recette.md', 'installation-recette.md'], controle: TOUT },
+  { titre: 'Hors connexion non constaté sur vrais appareils', fiches: ['installation-recette.md'], controle: /^Hors connexion/ },
+  { titre: 'Recette des sons et du bouton son sur téléphone et tablette non faite', fiches: ['sons-recette.md'], controle: TOUT },
+  { titre: 'Rendu des illustrations non contrôlé sur appareil réel', fiches: ['illustrations-recette.md'], controle: TOUT },
+  { titre: 'Recette des expressions et confettis sur appareils', fiches: ['sons-recette.md'], controle: /^(Pilou|Confettis|Réduire les animations)/ },
+  { titre: "Installation de l'application non constatée sur appareil réel", fiches: ['installation-recette.md'], controle: TOUT },
+];
+
+/** Contrôles concernés d'une dette dans une fiche, et résorption (rien de jugé : lu dans les cases). */
+export function detteResorbee(dette, texteFiche) {
+  const fiche = lireFiche(texteFiche);
+  const noms = Object.keys(fiche.controles).filter((n) => !dette.controle || dette.controle.test(n));
+  if (!noms.length) throw new Error(`« ${dette.titre} » : aucun contrôle concerné dans la fiche`);
+  const casesOk = noms.every((n) => Object.values(fiche.controles[n]).every((v) => v === OK));
+  const decrits = Object.values(fiche.appareils).every((v) => Object.values(v).every((x) => x && x !== EN_ATTENTE));
+  return { controles: noms.length, resorbee: casesOk && decrits && (dette.controle || statutRecette(fiche) === 'CONFORME') };
+}
+
+/**
+ * Écarts entre le registre et les fiches : dette résorbée encore « Ouverte », ou dette non résorbée absente des
+ * dettes ouvertes. `fiches` : {nom de fichier (ex. sons-recette.md): texte}. Vide = registre cohérent.
+ */
+export function ecartsDettes(registre, fiches) {
+  const ecarts = [];
+  for (const dette of DETTES_RECETTES) {
+    const ouverte = registre.split('\n').some((l) => l.startsWith(`| Ouverte | ${dette.titre}`));
+    const resorbee = dette.fiches.every((f) => {
+      if (!(f in fiches)) throw new Error(`« ${dette.titre} » : fiche ${f} introuvable`);
+      return detteResorbee(dette, fiches[f]).resorbee;
+    });
+    if (ouverte && resorbee) ecarts.push(`« ${dette.titre} » : contrôles tous OK (${dette.fiches.join(', ')}) → dette à fermer au registre`);
+    if (!ouverte && !resorbee) ecarts.push(`« ${dette.titre} » : contrôles pas tous OK (${dette.fiches.join(', ')}) → dette à garder « Ouverte » au registre`);
+  }
+  return ecarts;
+}
+
 function principal([commande, ...tous]) {
   const iColonne = tous.indexOf('--colonne');
   const colonne = iColonne >= 0 ? tous[iColonne + 1] : undefined;
@@ -237,6 +324,31 @@ function principal([commande, ...tous]) {
     writeFileSync(args[0], texte);
     console.log(`${args[0]} : Statut : ${statut}`);
     return 0;
+  }
+  if (commande === 'campagne' && args.length >= 1 && args.length <= 2 && iColonne < 0) {
+    const json = `${JSON.stringify(modeleCampagne(textesFiches(), args[0]), null, 2)}\n`;
+    if (args[1]) writeFileSync(args[1], json);
+    else process.stdout.write(json);
+    return 0;
+  }
+  if (commande === 'consigner-campagne' && args.length === 1) {
+    const resultats = consignerCampagne(textesFiches(), JSON.parse(readFileSync(args[0], 'utf8')));
+    for (const [chemin, { texte, statut }] of Object.entries(resultats)) {
+      writeFileSync(join(RACINE, chemin), texte);
+      console.log(`${chemin} : Statut : ${statut}`);
+    }
+    return 0;
+  }
+  if (commande === 'dettes' && args.length <= 1) {
+    const registre = readFileSync(args[0] ?? join(RACINE, REGISTRE_DETTES), 'utf8');
+    const fiches = Object.fromEntries(fichesRecette().map((f) => [f.split('/').pop(), readFileSync(join(RACINE, f), 'utf8')]));
+    const ecarts = ecartsDettes(registre, fiches);
+    for (const d of DETTES_RECETTES) {
+      const etat = d.fiches.every((f) => detteResorbee(d, fiches[f]).resorbee) ? 'résorbée' : 'ouverte (contrôles à faire sur appareils réels)';
+      console.log(`${d.titre} : ${etat}`);
+    }
+    if (ecarts.length) console.error(ecarts.join('\n'));
+    return ecarts.length ? 1 : 0;
   }
   if (commande === 'bilan') {
     console.log(fiches.map((f) => texteBilan(f, readFileSync(f, 'utf8'))).join('\n'));
@@ -258,9 +370,14 @@ function principal([commande, ...tous]) {
   return usage();
 }
 
+/** Toutes les fiches de recette : {chemin relatif à la racine: texte}. */
+function textesFiches() {
+  return Object.fromEntries(fichesRecette().map((f) => [f, readFileSync(join(RACINE, f), 'utf8')]));
+}
+
 function usage() {
   console.error(
-    'Usage : consigner-recette.mjs modele <fiche.md> [saisie.json] [--colonne <appareil>] | consigner <fiche.md> <saisie.json> | verifier [fiche.md…] | bilan [fiche.md…]',
+    'Usage : consigner-recette.mjs modele <fiche.md> [saisie.json] [--colonne <appareil>] | consigner <fiche.md> <saisie.json> | verifier [fiche.md…] | bilan [fiche.md…] | campagne <appareil> [campagne.json] | consigner-campagne <campagne.json> | dettes [registre.md]',
   );
   return 2;
 }

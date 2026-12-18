@@ -1,43 +1,66 @@
-import { profilDepuisCle } from '../../partage/profil.js';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLE_ENVOIS,
   CLE_NIVEAUX,
   CLE_TOTAUX,
   envoisEnAttente,
   totauxLocaux,
-  CLE_PROFIL,
   CLE_SERIES,
   seriesLocales,
   synchroniserProgression,
   enregistrerNiveau,
   niveauLocal,
   niveauxLocaux,
-  obtenirProfil,
   synchroniserNiveaux,
   envoyerEnAttente,
-  CLE_CLE_PARENT,
   ENVOIS_MAX,
-  obtenirCleParent,
-  renouvelerProfil,
+  progressionLocale,
 } from '../src/services/progression.js';
 import { additionnerTotaux, totauxEnvoi } from '../src/logique/progression.js';
+import { oublierJoueurActif } from '../src/services/joueurs.js';
+import { AUTRE_JOUEUR, PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const reponseJson = (corps, status = 200) => Promise.resolve(new Response(JSON.stringify(corps), { status }));
 
-describe('Profil anonyme', () => {
-  it('génère un identifiant (UUID) dérivé de la clé du profil, sans nom, et le réutilise', () => {
-    const id = obtenirProfil();
-    expect(id).toMatch(UUID);
-    expect(id).toBe(profilDepuisCle(obtenirCleParent()));
-    expect(localStorage.getItem(CLE_PROFIL)).toBe(id);
-    expect(obtenirProfil()).toBe(id);
+// Story #258 : progression du profil d'enfant actif (choisi sur l'écran des avatars).
+beforeEach(() => {
+  jouerAvecProfil();
+});
+
+describe('Progression propre à chaque profil d’enfant', () => {
+  it('deux profils jouent l’un après l’autre : niveaux, séries, cumul et envois séparés', async () => {
+    fetch.mockImplementation(() => reponseJson({ niveau: 2 }));
+    await enregistrerNiveau('addition', 2, { niveau: 1, bonnes: 5 });
+    jouerAvecProfil(AUTRE_JOUEUR);
+    expect(niveauLocal('addition')).toBe(1);
+    expect(seriesLocales().addition).toBeNull();
+    await enregistrerNiveau('division', 1, { niveau: 1, bonnes: 2 });
+    expect(progressionLocale(PROFIL_TEST)).toMatchObject({ niveaux: { addition: 2, division: 1 }, totaux: { division: { bonnes: 0, exercices: 0 } } });
+    expect(progressionLocale(AUTRE_JOUEUR.id)).toMatchObject({ niveaux: { addition: 1 }, totaux: { division: { bonnes: 2, exercices: 5 } } });
+    const urls = fetch.mock.calls.map(([url]) => url);
+    expect(urls).toEqual([`/api/profils/${PROFIL_TEST}/progression/addition`, `/api/profils/${AUTRE_JOUEUR.id}/progression/division`]);
+    // numérotation des séries propre à chaque profil
+    expect(fetch.mock.calls.map(([, o]) => JSON.parse(o.body).serie.numero)).toEqual([1, 1]);
+    expect(fetch.mock.calls.every(([, o]) => o.headers['X-Cle-Parent'] === undefined)).toBe(true);
   });
 
-  it('remplace un identifiant illisible', () => {
-    localStorage.setItem(CLE_PROFIL, 'Léa');
-    expect(obtenirProfil()).toMatch(UUID);
+  it('sans profil actif (données de l’appareil) : gardée localement, jamais envoyée ni lue sur le serveur', async () => {
+    oublierJoueurActif();
+    expect(await enregistrerNiveau('addition', 2, { niveau: 1, bonnes: 5 })).toBe(2);
+    expect(await synchroniserProgression()).toMatchObject({ niveaux: { addition: 2 } });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(JSON.parse(localStorage.getItem(CLE_ENVOIS))).toHaveLength(1);
+    expect(localStorage.getItem(cle(CLE_NIVEAUX))).toBeNull();
+  });
+
+  it('403 (profil supprimé ou d’un autre compte) : envoi retiré ; 401 (parent déconnecté) : gardé en file', async () => {
+    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, 401));
+    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
+    expect(envoisEnAttente()).toHaveLength(1);
+    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, 403));
+    await envoyerEnAttente();
+    expect(envoisEnAttente()).toEqual([]);
   });
 });
 
@@ -47,10 +70,10 @@ describe('Niveaux enregistrés', () => {
   });
 
   it('valeurs corrompues : ramenées entre 1 et 3', () => {
-    localStorage.setItem(CLE_NIVEAUX, '{"addition": 9, "division": "x"}');
+    localStorage.setItem(cle(CLE_NIVEAUX), '{"addition": 9, "division": "x"}');
     expect(niveauLocal('addition')).toBe(3);
     expect(niveauLocal('division')).toBe(1);
-    localStorage.setItem(CLE_NIVEAUX, 'pas du json');
+    localStorage.setItem(cle(CLE_NIVEAUX), 'pas du json');
     expect(niveauLocal('addition')).toBe(1);
   });
 
@@ -59,7 +82,7 @@ describe('Niveaux enregistrés', () => {
     await enregistrerNiveau('addition', 2);
     expect(niveauLocal('addition')).toBe(2);
     const [url, options] = fetch.mock.calls[0];
-    expect(url).toBe(`/api/profils/${obtenirProfil()}/progression/addition`);
+    expect(url).toBe(`/api/profils/${PROFIL_TEST}/progression/addition`);
     expect(options.method).toBe('PUT');
     expect(JSON.parse(options.body)).toEqual({ niveau: 2 });
   });
@@ -76,14 +99,14 @@ describe('Niveaux enregistrés', () => {
   });
 
   it('synchroniserNiveaux récupère le niveau du serveur et garde le plus haut', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 3 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 3 }));
     fetch.mockImplementation(() => reponseJson({ niveaux: { addition: 1, multiplication: 2 } }));
     expect(await synchroniserNiveaux()).toEqual({ addition: 3, soustraction: 1, multiplication: 2, division: 1, dizaines: 1 });
-    expect(fetch.mock.calls[0][0]).toBe(`/api/profils/${obtenirProfil()}/progression`);
+    expect(fetch.mock.calls[0][0]).toBe(`/api/profils/${PROFIL_TEST}/progression`);
   });
 
   it('synchroniserNiveaux sans API : niveaux locaux', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ division: 2 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ division: 2 }));
     expect((await synchroniserNiveaux()).division).toBe(2);
     fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, 503));
     expect((await synchroniserNiveaux()).division).toBe(2);
@@ -94,7 +117,6 @@ describe('Niveaux enregistrés', () => {
       throw new Error('quota');
     });
     try {
-      expect(obtenirProfil()).toMatch(UUID);
       await expect(enregistrerNiveau('addition', 2)).resolves.toBe(2);
     } finally {
       espion.mockRestore();
@@ -105,9 +127,9 @@ describe('Niveaux enregistrés', () => {
 describe('Dernière série par opération', () => {
   it('aucune série par défaut ; valeurs illisibles ignorées', () => {
     expect(seriesLocales()).toEqual({ addition: null, soustraction: null, multiplication: null, division: null, dizaines: null });
-    localStorage.setItem(CLE_SERIES, JSON.stringify({ addition: { niveau: 1, bonnes: 9 }, division: 'x' }));
+    localStorage.setItem(cle(CLE_SERIES), JSON.stringify({ addition: { niveau: 1, bonnes: 9 }, division: 'x' }));
     expect(seriesLocales().addition).toBeNull();
-    localStorage.setItem(CLE_SERIES, 'pas du json');
+    localStorage.setItem(cle(CLE_SERIES), 'pas du json');
     expect(seriesLocales().addition).toBeNull();
   });
 
@@ -131,13 +153,13 @@ describe('Dernière série par opération', () => {
   it('synchroniserProgression : tout reçu par le serveur → sa série, quelles que soient les dates', async () => {
     // horloge du navigateur très en avance : la date locale paraît plus récente, elle est ignorée
     localStorage.setItem(
-      CLE_SERIES,
+      cle(CLE_SERIES),
       JSON.stringify({
         addition: { niveau: 1, bonnes: 2, le: '2099-01-01T10:00:00.000Z' },
         division: { niveau: 1, bonnes: 2, le: '2099-01-01T10:00:00.000Z' },
       }),
     );
-    localStorage.setItem(CLE_TOTAUX, JSON.stringify({ addition: { bonnes: 2, exercices: 5 }, division: { bonnes: 2, exercices: 5 } }));
+    localStorage.setItem(cle(CLE_TOTAUX), JSON.stringify({ addition: { bonnes: 2, exercices: 5 }, division: { bonnes: 2, exercices: 5 } }));
     fetch.mockImplementation(() =>
       reponseJson({
         niveaux: {},
@@ -182,8 +204,8 @@ describe('Dernière série par opération', () => {
   });
 
   it('synchroniserProgression : sauvegarde serveur en retard → la série du navigateur', async () => {
-    localStorage.setItem(CLE_SERIES, JSON.stringify({ addition: { niveau: 2, bonnes: 1, le: '2000-01-01T10:00:00.000Z' } }));
-    localStorage.setItem(CLE_TOTAUX, JSON.stringify({ addition: { bonnes: 6, exercices: 15 } }));
+    localStorage.setItem(cle(CLE_SERIES), JSON.stringify({ addition: { niveau: 2, bonnes: 1, le: '2000-01-01T10:00:00.000Z' } }));
+    localStorage.setItem(cle(CLE_TOTAUX), JSON.stringify({ addition: { bonnes: 6, exercices: 15 } }));
     fetch.mockImplementation(() =>
       reponseJson({
         series: { addition: { niveau: 1, bonnes: 5, le: '2026-12-10T10:00:00.000Z' } },
@@ -242,7 +264,7 @@ describe('File des envois (séries jamais perdues côté serveur)', () => {
 
   it('cumul exact : serveur + séries en attente (jamais le plus grand des deux seulement)', async () => {
     // une série jouée sur le serveur seul n'est pas connue ici, une série jouée ici n'est pas encore arrivée
-    localStorage.setItem(CLE_ENVOIS, JSON.stringify([{ id: '11111111-2222-4333-8444-555555555555', operation: 'addition', niveau: 1, serie: { niveau: 1, bonnes: 4 } }]));
+    localStorage.setItem(cle(CLE_ENVOIS), JSON.stringify([{ id: '11111111-2222-4333-8444-555555555555', operation: 'addition', niveau: 1, serie: { niveau: 1, bonnes: 4 } }]));
     localStorage.setItem('maths-en-jouant.totaux', JSON.stringify({ addition: { bonnes: 9, exercices: 10 } }));
     fetch.mockImplementation((_url, o) =>
       o?.method === 'PUT'
@@ -255,63 +277,10 @@ describe('File des envois (séries jamais perdues côté serveur)', () => {
   });
 
   it('file illisible ou entrées invalides : ignorées', () => {
-    localStorage.setItem(CLE_ENVOIS, 'pas du json');
+    localStorage.setItem(cle(CLE_ENVOIS), 'pas du json');
     expect(envoisEnAttente()).toEqual([]);
-    localStorage.setItem(CLE_ENVOIS, JSON.stringify([{ id: 'x', operation: 'addition', niveau: 1 }, { id: '11111111-2222-4333-8444-555555555555', operation: 'racine', niveau: 1 }]));
+    localStorage.setItem(cle(CLE_ENVOIS), JSON.stringify([{ id: 'x', operation: 'addition', niveau: 1 }, { id: '11111111-2222-4333-8444-555555555555', operation: 'racine', niveau: 1 }]));
     expect(envoisEnAttente()).toEqual([]);
-  });
-});
-
-describe('Clé du profil (en-tête X-Cle-Parent) et profil approprié par un tiers', () => {
-  const entetes = () => fetch.mock.calls.map(([, o]) => o?.headers?.['X-Cle-Parent']);
-
-  it('lecture et envoi de la progression signés par la même clé du profil', async () => {
-    fetch.mockImplementation(() => reponseJson({}));
-    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 2 });
-    await synchroniserProgression();
-    expect(fetch.mock.calls.length).toBeGreaterThanOrEqual(2);
-    expect(new Set(entetes())).toEqual(new Set([obtenirCleParent()]));
-    expect(localStorage.getItem(CLE_CLE_PARENT)).toMatch(/^[0-9a-f]{64}$/);
-  });
-
-  it('ancien profil (UUID aléatoire non réservé) refusé (403) : profil dérivé de la même clé, la série part vers lui sans être perdue', async () => {
-    const ancien = '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70';
-    localStorage.setItem(CLE_PROFIL, ancien);
-    fetch.mockImplementation((url) => (url.includes(ancien) ? reponseJson({ erreur: 'x' }, 403) : reponseJson({ niveau: 1 })));
-    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
-    const nouveau = obtenirProfil();
-    expect(nouveau).toBe(profilDepuisCle(obtenirCleParent()));
-    const urls = fetch.mock.calls.map(([url]) => url);
-    expect(urls).toEqual([expect.stringContaining(ancien), expect.stringContaining(nouveau)]);
-    expect(envoisEnAttente()).toEqual([]);
-    expect(new Set(entetes()).size).toBe(1);
-  });
-
-  it('profil dérivé refusé (clé réservée ailleurs) : nouvelle clé et profil dérivé d’elle, rien de perdu', async () => {
-    const ancien = obtenirProfil();
-    const ancienneCle = obtenirCleParent();
-    fetch.mockImplementation((url) => (url.includes(ancien) ? reponseJson({ erreur: 'x' }, 403) : reponseJson({ niveau: 1 })));
-    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
-    const nouveau = obtenirProfil();
-    expect(nouveau).not.toBe(ancien);
-    expect(obtenirCleParent()).not.toBe(ancienneCle);
-    expect(nouveau).toBe(profilDepuisCle(obtenirCleParent()));
-    expect(envoisEnAttente()).toEqual([]);
-  });
-
-  it('403 répété : un seul changement de profil par passage, la série reste en attente', async () => {
-    fetch.mockImplementation(() => reponseJson({ erreur: 'x' }, 403));
-    await enregistrerNiveau('addition', 1, { niveau: 1, bonnes: 3 });
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(envoisEnAttente()).toHaveLength(1);
-  });
-
-  it('renouvelerProfil : sans effet si le profil a déjà changé (réponses 403 simultanées)', () => {
-    const ancien = obtenirProfil();
-    const nouveau = renouvelerProfil(ancien);
-    expect(nouveau).not.toBe(ancien);
-    expect(renouvelerProfil(ancien)).toBe(nouveau);
-    expect(obtenirProfil()).toBe(nouveau);
   });
 });
 

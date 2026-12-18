@@ -1,169 +1,164 @@
 // Modèle d'accès de l'API : session du compte parent exigée partout sauf santé, création de compte et connexion
-// (story #255) ; progression et réglages protégés en plus par la clé du profil (X-Cle-Parent).
-import { randomBytes, randomUUID } from 'node:crypto';
+// (story #255) ; données de jeu (progression, réglages, album) d'un profil d'enfant du compte connecté seulement
+// (story #258) : accès croisé entre deux familles A et B refusé (403) sur chaque route, données de B intactes.
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ACCES_ROUTES, OUVERT, SESSION, SESSION_CLE_PARENT, routesDeclarees } from '../src/acces.js';
+import { ACCES_ROUTES, OUVERT, SESSION, SESSION_PROFIL, routesDeclarees } from '../src/acces.js';
 import { creerApp } from '../src/app.js';
-import { demarrerApi, fetchAvecCookie } from './session.js';
+import { creerProfils, demarrerApi, fetchAvecCookie, ouvrirSession } from './session.js';
 import { creerDepotMemoire } from '../src/progression.js';
-import { profilDepuisCle } from '../../partage/profil.js';
-import { ENTETE_CLE_PARENT, empreinteCle } from '../src/reglages.js';
-
-const cle = () => randomBytes(32).toString('hex');
-// Navigateur : clé aléatoire, profil dérivé de cette clé (services/progression.js du client).
-const CLE_NAVIGATEUR = cle();
-const PROFIL = profilDepuisCle(CLE_NAVIGATEUR);
 
 let serveur;
-// fetch du module : envoie le cookie de session ouverte par demarrer().
+// fetch du module : envoie le cookie de session ouverte par demarrer() (famille A).
 let fetch = globalThis.fetch;
 let base;
-async function demarrer(depot, profil = PROFIL) {
-  ({ serveur, base, fetch } = await demarrerApi(creerApp, { obtenirDepot: () => depot }));
-  return `${base}/api/profils/${profil}`;
+let depot;
+let profilsA;
+async function demarrer() {
+  depot = creerDepotMemoire();
+  ({ serveur, base, fetch, profils: profilsA } = await demarrerApi(creerApp, { obtenirDepot: () => depot }));
 }
 afterEach(() => serveur?.close());
 
-const put = (url, corps, entetes = {}) =>
-  fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...entetes }, body: JSON.stringify(corps) });
+const json = (methode, corps) => ({ method: methode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) });
+// Corps valide de chaque route d'écriture (un refus ne peut donc venir que du contrôle d'accès).
+const CORPS = {
+  PUT: { niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 }, operationsActives: ['addition'], sons: false, id: randomUUID() },
+  PATCH: { surnom: 'Pirate' },
+};
+const adresse = (chemin, profil) =>
+  base + chemin.replace(':profilId', profil).replace(':operation', 'addition').replace(':autocollant', 'soleil');
+const requete = (f, route, profil) => {
+  const [methode, chemin] = route.split(' ');
+  return f(adresse(chemin, profil), CORPS[methode] ? json(methode, { ...CORPS[methode], id: randomUUID() }) : { method: methode });
+};
+const routesDuProfil = () => Object.entries(ACCES_ROUTES).filter(([route]) => route.includes(':profilId'));
 
 describe('Modèle d’accès déclaré', () => {
   it('chaque route de l’API est classée (aucune route oubliée, aucune classée en trop)', () => {
     expect(routesDeclarees(creerApp()).sort()).toEqual(Object.keys(ACCES_ROUTES).sort());
   });
 
-  it('seules santé, création de compte et connexion sont ouvertes ; progression et réglages exigent aussi la clé', () => {
+  it('seules santé, création de compte, connexion et mot de passe oublié sont ouvertes ; données d’un profil = session + profil du compte', () => {
+    const ouvertes = ['GET /api/sante', 'POST /api/compte', 'POST /api/session', 'POST /api/compte/reinitialisation', 'POST /api/compte/mot-de-passe'];
     for (const [route, acces] of Object.entries(ACCES_ROUTES)) {
-      if (['GET /api/sante', 'POST /api/compte', 'POST /api/session'].includes(route)) expect(acces, route).toBe(OUVERT);
-      else if (/\/(progression|reglages)/.test(route)) expect(acces, route).toBe(SESSION_CLE_PARENT);
+      if (ouvertes.includes(route)) expect(acces, route).toBe(OUVERT);
+      else if (/\/api\/profils\/:profilId\/(progression|reglages|album)/.test(route)) expect(acces, route).toBe(SESSION_PROFIL);
       else expect(acces, route).toBe(SESSION);
     }
   });
 
-  it('chaque route non ouverte renvoie 401 sans session (ni cookie, ni cookie falsifié), même avec la clé du profil', async () => {
-    const url = await demarrer(creerDepotMemoire());
+  it('chaque route non ouverte renvoie 401 sans session (ni cookie, ni cookie falsifié)', async () => {
+    await demarrer();
     const faux = fetchAvecCookie('lmej_session=abc.def');
     for (const [route, acces] of Object.entries(ACCES_ROUTES)) {
       if (acces === OUVERT) continue;
-      const [methode, chemin] = route.split(' ');
-      const adresse = base + chemin.replace(':profilId', PROFIL).replace(':operation', 'addition').replace(':autocollant', 'soleil');
-      const init = { method: methode, headers: { 'Content-Type': 'application/json', [ENTETE_CLE_PARENT]: CLE_NAVIGATEUR } };
-      if (methode === 'PUT') init.body = JSON.stringify({ niveau: 1, operationsActives: ['addition'], id: randomUUID() });
-      expect((await globalThis.fetch(adresse, init)).status, route).toBe(401);
-      expect((await faux(adresse, init)).status, route).toBe(401);
+      expect((await requete(globalThis.fetch, route, profilsA[0])).status, route).toBe(401);
+      expect((await requete(faux, route, profilsA[0])).status, route).toBe(401);
     }
-    expect(url).toContain(PROFIL);
   });
 
   it('docs/04-api.md documente le même modèle d’accès (table « Accès »)', () => {
     const doc = readFileSync(new URL('../../docs/04-api.md', import.meta.url), 'utf8');
     const section = doc.split(/^## /m).find((s) => s.startsWith('Accès'));
     expect(section, 'section « ## Accès » absente').toBeDefined();
-    const lignes = [...section.matchAll(/^\| `(GET|PUT|POST|PATCH|DELETE) ([^`]+)` \| (ouvert|session|session\+cle-parent) \|/gm)];
+    const lignes = [...section.matchAll(/^\| `(GET|PUT|POST|PATCH|DELETE) ([^`]+)` \| (ouvert|session|session\+profil) \|/gm)];
     const documente = Object.fromEntries(lignes.map(([, m, chemin, acces]) => [`${m} ${chemin}`, acces]));
     const attendu = Object.fromEntries(
       Object.entries(ACCES_ROUTES).map(([route, acces]) => [route.replace(/:(\w+)/g, '{$1}'), acces]),
     );
     expect(documente).toEqual(attendu);
   });
+
+  it('aucune clé de profil (en-tête X-Cle-Parent) n’est plus lue par l’API', () => {
+    for (const f of ['app.js', 'reglages.js', 'progression.js', 'acces.js']) {
+      const source = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+      expect(source, f).not.toMatch(/x-cle-parent|verifierCle|empreinteCle\(/i);
+    }
+  });
 });
 
-describe('API album : session seule, sans clé du profil', () => {
-  it('lecture et ajout sans clé du profil, même pour un profil protégé par une clé parent', async () => {
-    const url = await demarrer(creerDepotMemoire());
-    const clePossedee = CLE_NAVIGATEUR;
-    expect((await put(`${url}/reglages`, { operationsActives: ['addition'] }, { [ENTETE_CLE_PARENT]: clePossedee })).status).toBe(200);
+describe('Accès croisé entre deux familles A et B (story #258)', () => {
+  // Famille B : son compte, son profil d'enfant, des données dans chaque collection.
+  async function familleB() {
+    const cookie = await ouvrirSession(base);
+    const [profil] = await creerProfils(base, cookie, 1);
+    const b = fetchAvecCookie(cookie);
+    await b(`${base}/api/profils/${profil}/progression/addition`, json('PUT', { niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } }));
+    await b(`${base}/api/profils/${profil}/album/lune`, json('PUT', { id: randomUUID() }));
+    await b(`${base}/api/profils/${profil}/reglages`, json('PUT', { operationsActives: ['division'], sons: true }));
+    const lire = async () => ({
+      progression: await (await b(`${base}/api/profils/${profil}/progression`)).json(),
+      album: await (await b(`${base}/api/profils/${profil}/album`)).json(),
+      reglages: await (await b(`${base}/api/profils/${profil}/reglages`)).json(),
+      profils: await (await b(`${base}/api/profils`)).json(),
+    });
+    return { profil, lire };
+  }
 
-    // Sans en-tête : accepté.
-    const ajout = await put(`${url}/album/soleil`, { id: randomUUID() });
-    expect(ajout.status).toBe(200);
-    // Une autre clé que celle du parent est simplement ignorée (aucun 401/403 sur l'album).
-    const autreCle = await put(`${url}/album/soleil`, { id: randomUUID() }, { [ENTETE_CLE_PARENT]: cle() });
-    expect(autreCle.status).toBe(200);
-    const lecture = await fetch(`${url}/album`, { headers: { [ENTETE_CLE_PARENT]: 'illisible' } });
-    expect(lecture.status).toBe(200);
-    expect(await lecture.json()).toEqual({ profilId: PROFIL, autocollants: { soleil: 2 } });
-
-    // Les réglages restent protégés : la clé parent n'est pas affaiblie par l'ouverture de l'album.
-    expect((await put(`${url}/reglages`, { operationsActives: ['division'] })).status).toBe(401);
-    expect((await put(`${url}/reglages`, { operationsActives: ['division'] }, { [ENTETE_CLE_PARENT]: cle() })).status).toBe(403);
+  it('A ne peut ni lire, ni modifier, ni supprimer les données d’un profil de B : 403 sur chaque route', async () => {
+    await demarrer();
+    const b = await familleB();
+    const avant = await b.lire();
+    const routes = routesDuProfil();
+    expect(routes.length).toBeGreaterThanOrEqual(8);
+    for (const [route] of routes) {
+      const rep = await requete(fetch, route, b.profil);
+      expect(rep.status, route).toBe(403);
+      expect(await rep.text(), route).not.toMatch(/niveaux|autocollants|operationsActives|surnom/);
+    }
+    expect(await b.lire()).toEqual(avant);
+    expect((await (await fetch(`${base}/api/profils`)).json()).profils.map((p) => p.id)).not.toContain(b.profil);
   });
 
+  it('B ne peut pas davantage atteindre les profils de A (règle symétrique), A garde ses données', async () => {
+    await demarrer();
+    await fetch(`${base}/api/profils/${profilsA[0]}/album/soleil`, json('PUT', { id: randomUUID() }));
+    const cookieB = await ouvrirSession(base);
+    for (const [route] of routesDuProfil()) {
+      expect((await requete(fetchAvecCookie(cookieB), route, profilsA[0])).status, route).toBe(403);
+    }
+    expect((await (await fetch(`${base}/api/profils/${profilsA[0]}/album`)).json()).autocollants).toEqual({ soleil: 1 });
+  });
+
+  it('profil inconnu (ancien profil anonyme d’appareil, ou supprimé) : 403 sur les routes de données, rien n’est écrit', async () => {
+    await demarrer();
+    const inconnu = randomUUID();
+    for (const [route, acces] of routesDuProfil()) {
+      if (acces !== SESSION_PROFIL) continue;
+      expect((await requete(fetch, route, inconnu)).status, route).toBe(403);
+    }
+    expect(depot.contientDonnees(inconnu)).toBe(false);
+  });
 });
 
-describe('Clé du profil : progression et réglages protégés', () => {
-  const serie = () => ({ niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } });
-  const lire = (url, c) => fetch(url, { headers: c ? { [ENTETE_CLE_PARENT]: c } : {} });
+describe('Deux profils du même compte jouent l’un après l’autre (story #258)', () => {
+  it('la progression et l’album de l’un ne changent pas ceux de l’autre', async () => {
+    await demarrer();
+    const [lou, sam] = profilsA;
+    const lire = async (p) => ({
+      progression: await (await fetch(`${base}/api/profils/${p}/progression`)).json(),
+      album: await (await fetch(`${base}/api/profils/${p}/album`)).json(),
+    });
+    // Lou joue : une série réussie en addition, un autocollant.
+    await fetch(`${base}/api/profils/${lou}/progression/addition`, json('PUT', { niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } }));
+    await fetch(`${base}/api/profils/${lou}/album/soleil`, json('PUT', { id: randomUUID() }));
+    const louApres = await lire(lou);
+    expect(louApres.progression.niveaux.addition).toBe(2);
+    expect(louApres.album.autocollants).toEqual({ soleil: 1 });
+    const samVierge = await lire(sam);
+    expect(samVierge.progression.niveaux.addition).toBe(1);
+    expect(samVierge.progression.totaux.addition).toEqual({ bonnes: 0, exercices: 0 });
+    expect(samVierge.album.autocollants).toEqual({});
 
-  it('sans clé ou clé illisible : 401 en lecture comme en écriture, rien n’est enregistré', async () => {
-    const depot = creerDepotMemoire();
-    const url = await demarrer(depot);
-    expect((await lire(`${url}/progression`)).status).toBe(401);
-    expect((await lire(`${url}/reglages`, 'illisible')).status).toBe(401);
-    expect((await put(`${url}/progression/addition`, serie())).status).toBe(401);
-    expect((await depot.lire(PROFIL)).totaux.addition).toEqual({ bonnes: 0, exercices: 0 });
-  });
-
-  it('la première requête du navigateur protège le profil : un tiers qui connaît l’UUID ne lit ni n’envoie rien (403)', async () => {
-    const depot = creerDepotMemoire();
-    const url = await demarrer(depot);
-    const proprietaire = CLE_NAVIGATEUR;
-    // première requête du navigateur (lecture des réglages à l'accueil) : le profil lui est attribué
-    expect((await lire(`${url}/reglages`, proprietaire)).status).toBe(200);
-    expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: proprietaire })).status).toBe(200);
-
-    const intrus = cle();
-    const lecture = await lire(`${url}/progression`, intrus);
-    expect(lecture.status).toBe(403);
-    expect(await lecture.text()).not.toMatch(/bonnes|niveaux|empreinte/);
-    expect((await lire(`${url}/reglages`, intrus)).status).toBe(403);
-    expect((await put(`${url}/progression/addition`, { niveau: 1, serie: { niveau: 1, bonnes: 0, numero: 9 } }, { [ENTETE_CLE_PARENT]: intrus })).status).toBe(403);
-    expect((await put(`${url}/reglages`, { operationsActives: ['division'] }, { [ENTETE_CLE_PARENT]: intrus })).status).toBe(403);
-
-    const lu = await (await lire(`${url}/progression`, proprietaire)).json();
-    expect(lu.totaux.addition).toEqual({ bonnes: 5, exercices: 5 });
-    expect(lu.niveaux.addition).toBe(2);
-  });
-
-  it('un tiers qui connaît l’UUID avant la toute première requête ne peut pas s’approprier le profil', async () => {
-    const depot = creerDepotMemoire();
-    const url = await demarrer(depot);
-    // Le tiers arrive le premier, avec sa propre clé : l'identifiant n'est pas dérivé de sa clé → refus.
-    const tiers = cle();
-    expect((await lire(`${url}/progression`, tiers)).status).toBe(403);
-    expect((await lire(`${url}/reglages`, tiers)).status).toBe(403);
-    expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: tiers })).status).toBe(403);
-    expect((await depot.lire(PROFIL)).totaux.addition).toEqual({ bonnes: 0, exercices: 0 });
-    // Le navigateur garde son UUID d'origine : sa clé réserve le profil, le tiers reste refusé.
-    expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: CLE_NAVIGATEUR })).status).toBe(200);
-    expect((await lire(`${url}/progression`, tiers)).status).toBe(403);
-    expect((await depot.lire(PROFIL)).totaux.addition).toEqual({ bonnes: 5, exercices: 5 });
-  });
-
-  it('identifiant non dérivé d’une clé (ancien profil jamais envoyé) : personne ne peut le réserver', async () => {
-    const ancien = randomUUID();
-    const url = await demarrer(creerDepotMemoire(), ancien);
-    expect((await lire(`${url}/reglages`, cle())).status).toBe(403);
-    expect((await lire(`${url}/reglages`, CLE_NAVIGATEUR)).status).toBe(403);
-  });
-
-  it('ancien profil déjà réservé (avant la dérivation) : sa clé reste acceptée, toute autre refusée', async () => {
-    const depot = creerDepotMemoire();
-    const ancien = randomUUID();
-    const sienne = cle();
-    await depot.verifierCle(ancien, empreinteCle(sienne), true);
-    const url = await demarrer(depot, ancien);
-    expect((await put(`${url}/progression/addition`, serie(), { [ENTETE_CLE_PARENT]: sienne })).status).toBe(200);
-    expect((await lire(`${url}/progression`, cle())).status).toBe(403);
-  });
-
-  it('l’album ne renvoie que des données de jeu : identifiant anonyme et nombre d’exemplaires par autocollant', async () => {
-    const url = await demarrer(creerDepotMemoire());
-    await put(`${url}/album/lune`, { id: randomUUID(), prenom: 'Léa', age: 7, bonnes: 5 });
-    const corps = await (await fetch(`${url}/album`)).json();
-    expect(Object.keys(corps).sort()).toEqual(['autocollants', 'profilId']);
-    expect(corps.autocollants).toEqual({ lune: 1 });
-    expect(JSON.stringify(corps)).not.toMatch(/Léa|prenom|age|bonnes|idsAttributions/);
+    // Puis Sam : même numéro de série (numérotation propre à chaque profil), autre notion, autre autocollant.
+    await fetch(`${base}/api/profils/${sam}/progression/addition`, json('PUT', { niveau: 1, serie: { niveau: 1, bonnes: 2, numero: 1 } }));
+    await fetch(`${base}/api/profils/${sam}/album/lune`, json('PUT', { id: randomUUID() }));
+    const samApres = await lire(sam);
+    expect(samApres.progression.niveaux.addition).toBe(1);
+    expect(samApres.progression.totaux.addition).toEqual({ bonnes: 2, exercices: 5 });
+    expect(samApres.album.autocollants).toEqual({ lune: 1 });
+    expect(await lire(lou)).toEqual(louApres);
   });
 });

@@ -2,18 +2,24 @@
 // correction visuelle, filtre du parent, progression de la notion « soustraction », autocollant.
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { MESSAGE_AUTOCOLLANT } from '../src/components/Exercice.jsx';
 import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.js';
 import { exempleMonnaie } from '../src/logique/marche.js';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MESSAGE_MONNAIE } from '../src/pages/Marche.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
-import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, obtenirProfil } from '../src/services/progression.js';
+import { cleParties } from '../src/services/parties.js';
+import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 // La règle partagée « notion acquise » est espionnée (aucune copie de la règle dans le jeu).
 const appels = vi.hoisted(() => []);
@@ -33,7 +39,7 @@ const nombre = (el) => Number(el.textContent.match(/\d+/)[0]);
 const billet = () => Number(screen.getByTestId('billet-donne').querySelector('.argent').dataset.valeur);
 const totalAchat = () => nombre(screen.getByTestId('total-achat'));
 const monnaie = () => billet() - totalAchat();
-const activer = (operations) => localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: operations, version: 1 }));
+const activer = (operations) => localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: operations, version: 1 }));
 
 async function poser(utilisateur, valeurs) {
   for (const v of valeurs) await utilisateur.click(screen.getByRole('button', { name: `Poser ${v} €` }));
@@ -165,15 +171,15 @@ describe('Rendre la monnaie', () => {
     }
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
     expect(screen.getByTestId('autocollant-gagne')).toHaveTextContent(MESSAGE_AUTOCOLLANT);
-    expect(Object.values(JSON.parse(localStorage.getItem(CLE_ALBUM)))).toEqual([1]);
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).soustraction).toBe(2);
-    const series = JSON.parse(localStorage.getItem(CLE_SERIES));
+    expect(Object.values(JSON.parse(localStorage.getItem(cle(CLE_ALBUM))))).toEqual([1]);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).soustraction).toBe(2);
+    const series = JSON.parse(localStorage.getItem(cle(CLE_SERIES)));
     expect(series.soustraction).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(series).not.toHaveProperty('monnaie');
-    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).soustraction).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).soustraction).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
-    expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/soustraction`);
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('monnaie-fruits');
+    expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/soustraction`);
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('monnaie-fruits');
 
     await utilisateur.click(screen.getByRole('button', { name: 'Continuer' }));
     expect(billet()).toBeLessThanOrEqual(100);
@@ -185,10 +191,10 @@ describe('Rendre la monnaie', () => {
     const premiere = await ouvrir(utilisateur, 'Boulangerie');
     await rendreJuste(utilisateur);
     const achat = screen.getByTestId('enonce-monnaie').textContent;
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).toHaveProperty('monnaie-boulangerie');
+    expect(JSON.parse(localStorage.getItem(cleParties()))).toHaveProperty('monnaie-boulangerie');
     premiere.unmount();
-    expect(localStorage.getItem(CLE_SERIES)).toBeNull();
-    expect(localStorage.getItem(CLE_ALBUM)).toBeNull();
+    expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull();
+    expect(localStorage.getItem(cle(CLE_ALBUM))).toBeNull();
     await ouvrir(utilisateur, 'Boulangerie');
     expect(screen.getByRole('list', { name: 'Calcul 2 sur 5' })).toBeInTheDocument();
     expect(screen.getByTestId('enonce-monnaie').textContent).toBe(achat);

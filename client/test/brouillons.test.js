@@ -12,7 +12,7 @@ import {
 } from '../src/logique/boutique.js';
 import { PLATEAU_VIDE, plateauDizainesValide } from '../src/logique/dizaines.js';
 import { partieValide } from '../src/logique/parties.js';
-import { CLE_PARTIES, ecrirePartie, effacerPartie, lirePartie } from '../src/services/parties.js';
+import { cleParties, ecrirePartie, effacerPartie, lirePartie } from '../src/services/parties.js';
 
 describe('Brouillon de la boutique', () => {
   it('plateau : valeurs d’argent connues, sinon vide', () => {
@@ -99,7 +99,20 @@ describe('Partie de boutique reprise', () => {
     effacerPartie('boutique-addition');
     expect(lirePartie('boutique-addition')).toBeNull();
     expect(lirePartie('boutique-division')).toEqual({ niveau: 1 });
-    localStorage.setItem(CLE_PARTIES, '[');
+    localStorage.setItem(cleParties(), '[');
     expect(lirePartie('boutique-division')).toBeNull();
+  });
+
+  it('parties rangées par profil (story #282) : chaque profil a les siennes, sans profil = appareil', () => {
+    const lou = '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70';
+    const sam = '7c1e2d3f-4a5b-4c6d-8e7f-90a1b2c3d4e5';
+    ecrirePartie('calcul-addition', partie, lou);
+    expect(lirePartie('calcul-addition', sam)).toBeNull();
+    expect(lirePartie('calcul-addition', null)).toBeNull();
+    expect(lirePartie('calcul-addition', lou)).toEqual(partie);
+    expect(cleParties(lou)).toBe(`maths-en-jouant.parties.${lou}`);
+    expect(cleParties(null)).toBe('maths-en-jouant.parties');
+    effacerPartie('calcul-addition', sam);
+    expect(lirePartie('calcul-addition', lou)).toEqual(partie);
   });
 });

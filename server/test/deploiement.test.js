@@ -350,15 +350,17 @@ describe('Images Docker rejouées sans Docker (disposition des fichiers)', () =>
       // node_modules : étape « deps » (npm ci --omit=dev) → dépendances installées localement
       symlinkSync(join(racine, 'server', 'node_modules'), join(image, 'app/server/node_modules'), 'dir');
       const src = join(image, 'app/server/src');
-      const modules = readdirSync(src).filter((f) => f.endsWith('.js') && !['index.js', 'verifierSante.js'].includes(f));
+      // points d'entrée (lancés par node, jamais importés) : vérifiés par --check seulement
+      const entrees = ['index.js', 'verifierSante.js', 'migrer.js'];
+      const modules = readdirSync(src).filter((f) => f.endsWith('.js') && !entrees.includes(f));
       expect(modules).toEqual(expect.arrayContaining(['app.js', 'limiteur.js', 'progression.js']));
       const code = modules.map((m) => `await import(${JSON.stringify(join(src, m))});`).join('\n');
       const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', cwd: join(image, 'app/server') });
       expect(r.status, r.stderr).toBe(0);
-      for (const point of ['index.js', 'verifierSante.js']) {
+      for (const point of entrees) {
         expect(spawnSync(process.execPath, ['--check', join(src, point)]).status, point).toBe(0);
       }
-      expect(existsSync(join(image, 'app/partage/profil.js'))).toBe(true);
+      expect(existsSync(join(image, 'app/partage/enfants.js'))).toBe(true);
     } finally {
       rmSync(image, { recursive: true, force: true });
     }

@@ -6,34 +6,33 @@ Le service worker de l'application ne met jamais l'API en cache (stratégie « r
 
 ## Accès
 
-**Compte parent** : toutes les routes, sauf `GET /api/sante`, `POST /api/compte` (création) et `POST /api/session` (connexion), exigent une **session** du compte parent (cookie `lmej_session`, voir « Compte parent ») : sans session valide (absente, falsifiée, expirée ou fermée par la déconnexion) → `401` `{ "erreur": "Connexion au compte parent requise" }`. Le navigateur garde alors ses envois en attente et les renvoie une fois le parent connecté.
+**Compte parent** : toutes les routes, sauf `GET /api/sante`, `POST /api/compte` (création), `POST /api/session` (connexion) et les deux routes du mot de passe oublié (`POST /api/compte/reinitialisation`, `POST /api/compte/mot-de-passe`), exigent une **session** du compte parent (cookie `lmej_session`, voir « Compte parent ») : sans session valide (absente, falsifiée, expirée ou fermée par la déconnexion) → `401` `{ "erreur": "Connexion au compte parent requise" }`. Le navigateur garde alors ses envois en attente et les renvoie une fois le parent connecté.
 
-Le profil de l'enfant est anonyme. Le navigateur crée d'abord une **clé du profil** (64 caractères hexadécimaux, secret aléatoire gardé dans son stockage), puis l'identifiant du profil, **dérivé de cette clé** : UUID (format v4) tiré de l'empreinte SHA-256 de `maths-en-jouant/profil:` suivi de la clé (`partage/profil.js`, code commun au navigateur et au serveur). Connaître l'UUID ne permet pas de retrouver la clé. Le navigateur envoie la clé dans l'en-tête `X-Cle-Parent` dès sa **première requête** (lecture des réglages à l'accueil) ; seule son empreinte SHA-256 est stockée.
+Les données de jeu (progression, niveaux et états des notions, album, opérations choisies, réglage « Sons ») appartiennent à un **profil d'enfant du compte** (voir « Profils d'enfants ») : `profilId` est l'identifiant renvoyé par `POST /api/profils`.
 
-- **Progression** (lecture et envoi de séries) et **réglages** (lecture et modification) exigent cette clé : absente ou illisible → `401` ; autre clé que celle du profil → `403`. Connaître l'UUID ne suffit donc pas.
-- **Réservation d'un profil libre** : seule la clé dont l'UUID est dérivé peut le réserver. Un tiers qui connaîtrait l'UUID, même avant la toute première requête du navigateur, reçoit `403` et ne le réserve pas : le navigateur garde son UUID d'origine.
-- Profils créés avant cette règle (UUID aléatoire) : déjà réservés, ils restent accessibles avec leur clé ; jamais envoyés, ils ne sont plus réservables (`403`) et le navigateur passe alors au profil dérivé de sa clé, puis y renvoie ce qui est en attente. Si le profil dérivé lui-même était refusé (clé réservée ailleurs), le navigateur crée une nouvelle clé et le profil qui en dérive. Rien n'est jamais lu ni écrit dans le profil d'un autre.
-- Stockage du navigateur effacé : profil et clé disparaissent ensemble ; un nouveau profil protégé est créé (la progression gardée sur le serveur pour l'ancien profil n'est plus accessible, comme avant).
-- **Album** d'autocollants : session seule, sans clé du profil (aucune donnée personnelle ni score) ; l'en-tête y est ignoré.
-- **Profils d'enfants du compte** (`/api/profils`, voir « Profils d'enfants ») : session seule ; un profil d'enfant n'est lisible et modifiable que par son compte. Toute route `/api/profils/{profilId}/…` (progression, réglages, album comprises) visant le profil d'enfant d'un **autre compte** reçoit `403`.
+- Toute route `/api/profils/{profilId}/…` (progression, réglages, album) exige la session **et** un profil de ce compte : sans session → `401` ; profil d'un autre compte, ou inexistant → `403` `{ "erreur": "Ce profil n’appartient pas à votre compte" }` (lecture, écriture et suppression refusées, rien n'est lu ni écrit) ; identifiant illisible → `400`.
+- Deux profils du même compte ont des données entièrement séparées.
+- Plus de clé de profil anonyme : l'en-tête `X-Cle-Parent` des versions précédentes est ignoré.
 
 | Route | Accès |
 | --- | --- |
 | `GET /api/sante` | ouvert |
 | `POST /api/compte` | ouvert |
 | `POST /api/session` | ouvert |
+| `POST /api/compte/reinitialisation` | ouvert |
+| `POST /api/compte/mot-de-passe` | ouvert |
 | `GET /api/session` | session |
 | `DELETE /api/session` | session |
 | `GET /api/profils` | session |
 | `POST /api/profils` | session |
 | `PATCH /api/profils/{profilId}` | session |
 | `DELETE /api/profils/{profilId}` | session |
-| `GET /api/profils/{profilId}/progression` | session+cle-parent |
-| `PUT /api/profils/{profilId}/progression/{operation}` | session+cle-parent |
-| `GET /api/profils/{profilId}/reglages` | session+cle-parent |
-| `PUT /api/profils/{profilId}/reglages` | session+cle-parent |
-| `GET /api/profils/{profilId}/album` | session |
-| `PUT /api/profils/{profilId}/album/{autocollant}` | session |
+| `GET /api/profils/{profilId}/progression` | session+profil |
+| `PUT /api/profils/{profilId}/progression/{operation}` | session+profil |
+| `GET /api/profils/{profilId}/reglages` | session+profil |
+| `PUT /api/profils/{profilId}/reglages` | session+profil |
+| `GET /api/profils/{profilId}/album` | session+profil |
+| `PUT /api/profils/{profilId}/album/{autocollant}` | session+profil |
 
 Ce tableau est la copie de `server/src/acces.js` (vérifiée par les tests) : toute nouvelle route doit y être classée. Garde-fous communs : identifiants validés (UUID v4, autocollant et notion connus), corps limité à 10 Ko, renvois dédoublonnés (numéro de série ou identifiant), niveau recalculé par le serveur (jamais de baisse), limites de requêtes (ci-dessous).
 
@@ -49,18 +48,35 @@ Crée un compte. Corps : `{ "email": "parent@exemple.fr", "motDePasse": "…" }`
 - `motDePasse` : **au moins 8 caractères** (7 → `400`), 72 octets au plus (limite de bcrypt). Seul son hachage **bcrypt (coût 12)** est enregistré ; il n'apparaît jamais en clair, ni dans la base ni dans les journaux.
 - Réponse `200` `{ "message": "Si cette adresse n’avait pas encore de compte, il vient d’être créé : connectez-vous avec cet e-mail et ce mot de passe." }` **dans tous les cas**, que l'adresse soit nouvelle ou déjà utilisée (le compte existant n'est pas modifié) : la réponse ne confirme jamais l'existence d'un compte.
 
+### POST /api/compte/reinitialisation
+
+Mot de passe oublié : demande d'un lien par e-mail. Corps : `{ "email": "parent@exemple.fr" }`.
+
+- Réponse `200` `{ "message": "Si un compte existe pour cette adresse, un e-mail vient de lui être envoyé avec un lien valable 30 minutes." }` **dans tous les cas** (adresse inconnue comprise) : l'existence d'un compte n'est jamais confirmée ; l'e-mail part après la réponse (même durée de réponse).
+- Si le compte existe : jeton aléatoire de 256 bits ; seule son empreinte SHA-256 est enregistrée (collection `reinitialisations`, `{ compteId, email, creeLe, expire }`, index TTL : effacé à l'expiration, **30 minutes**). Une nouvelle demande annule le lien précédent ; **au plus un e-mail par minute** et par compte (demandes plus rapprochées : même réponse, rien n'est envoyé).
+- E-mail en texte seul, envoyé par le serveur SMTP de l'exploitant (`SMTP_URL`, expéditeur `EMAIL_EXPEDITEUR`) ; lien `<URL_APPLICATION>parent?reinitialisation=<jeton>` (adresse publique configurée, jamais déduite de la requête). Sans `SMTP_URL`, rien ne part : le message est écrit dans le journal de l'API (développement).
+- Adresse invalide : `400` ; base indisponible : `503`. Limite par adresse IP commune aux routes du compte.
+
+### POST /api/compte/mot-de-passe
+
+Nouveau mot de passe avec le lien reçu. Corps : `{ "jeton": "…", "motDePasse": "…" }`.
+
+- Lien valable : `200` `{ "message": "Mot de passe changé : connectez-vous avec le nouveau mot de passe." }` ; nouveau hachage bcrypt enregistré, **toutes les sessions du compte fermées** (chaque appareil se reconnecte), lien supprimé (un seul usage).
+- Lien inconnu, déjà utilisé, remplacé ou expiré, ou jeton illisible : `400` `{ "erreur": "Lien invalide ou expiré : demandez un nouveau lien." }`.
+- Mot de passe de moins de 8 caractères ou de plus de 72 octets : `400` (mêmes règles qu'à la création).
+
 ### POST /api/session
 
 Connexion. Corps : `{ "email": "…", "motDePasse": "…" }`.
 
-- Réussie : `200` `{ "email": "parent@exemple.fr" }` et en-tête `Set-Cookie: lmej_session=<identifiant>.<signature>; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict` (+ `Secure` dès que l'application est servie en HTTPS : `X-Forwarded-Proto: https` transmis par nginx depuis un relais HTTPS). La session (30 jours) est enregistrée côté serveur (collection `sessions`, index TTL) ; le cookie porte un identifiant aléatoire de 256 bits signé par HMAC-SHA256 avec `SESSION_SECRET`, la base n'en garde que l'empreinte SHA-256.
+- Réussie : `200` `{ "email": "parent@exemple.fr", "compteId": "…" }` (`compteId` : identifiant opaque du compte, gardé par le navigateur avec chaque série en attente pour ne jamais l'envoyer sous un autre compte) et en-tête `Set-Cookie: lmej_session=<identifiant>.<signature>; Path=/; Max-Age=2592000; HttpOnly; SameSite=Strict` (+ `Secure` dès que l'application est servie en HTTPS : `X-Forwarded-Proto: https` transmis par nginx depuis un relais HTTPS). La session (30 jours) est enregistrée côté serveur (collection `sessions`, index TTL) ; le cookie porte un identifiant aléatoire de 256 bits signé par HMAC-SHA256 avec `SESSION_SECRET`, la base n'en garde que l'empreinte SHA-256.
 - E-mail inconnu **ou** mauvais mot de passe : `401` `{ "erreur": "E-mail ou mot de passe incorrect" }`, exactement identique (même durée de calcul : un hachage factice est comparé si l'e-mail est inconnu).
 - Après **5 échecs en 15 minutes** pour un même couple e-mail + adresse IP : toute tentative (même juste) reçoit `429` `{ "erreur": "Trop de tentatives : réessayez plus tard" }` avec `Retry-After`. Compteur dans MongoDB (collection `tentatives`, clé = empreinte de l'e-mail et de l'adresse IP, index TTL) : il survit au redémarrage de l'API et repart 15 minutes après le premier échec ; une connexion réussie le remet à zéro.
 - Corps sans `email` ou `motDePasse` texte : `400`.
 
 ### GET /api/session
 
-Session en cours : `200` `{ "email": "parent@exemple.fr" }` ; sans session valide : `401`.
+Session en cours : `200` `{ "email": "parent@exemple.fr", "compteId": "…" }` ; sans session valide : `401`.
 
 ### DELETE /api/session
 
@@ -72,7 +88,7 @@ Profils des enfants du compte connecté (gérés depuis « Mes enfants » du mod
 
 - `surnom` : de **1 à 20 caractères** (comptés un à un, accents compris), espaces de début et de fin retirés avant le contrôle et l'enregistrement, sans caractère de contrôle ; sinon `400` `{ "erreur": "Surnom invalide : de 1 à 20 caractères" }`.
 - `avatarId` : un des avatars embarqués dans l'application (dessins SVG, aucun service externe) : `chat`, `chien`, `lapin`, `panda`, `renard`, `tortue`, `dauphin`, `licorne` ; sinon `400` `{ "erreur": "Avatar inconnu" }`.
-- **6 profils au plus par compte** : le 7e reçoit `400` (limite garantie par la base même pour des créations simultanées).
+- **6 profils au plus par compte** : le 7e reçoit `409` `{ "erreur": "Nombre maximal de profils atteint (6)", "code": "limite-profils" }` (limite garantie par la base même pour des créations simultanées).
 - Sans session : `401` sur chaque route. Profil d'un autre compte : `403` `{ "erreur": "Ce profil appartient à un autre compte" }`. Profil inexistant : `404`. Identifiant illisible (pas un UUID v4) : `400`.
 
 ### GET /api/profils
@@ -118,7 +134,7 @@ Le champ `base` vaut `connectee` ou `indisponible`. Ce point d'accès sert aussi
 
 ## GET /api/profils/{profilId}/progression
 
-Renvoie la progression d'un profil anonyme (lecture du tableau de progression). **Clé du profil obligatoire** (en-tête `X-Cle-Parent`, voir « Accès »). `profilId` est un UUID v4 généré par le navigateur. Une opération sans enregistrement est au niveau 1, sans série.
+Renvoie la progression d'un profil d'enfant du compte connecté (lecture du tableau de progression ; voir « Accès »). Une opération sans enregistrement est au niveau 1, sans série.
 
 Les clés de `niveaux`, `series` et `totaux` sont les **notions** : les quatre opérations et `dizaines` (jeu « Dizaines et unités »). Ces listes (notions, opérations, identifiants des autocollants) sont définies une seule fois dans `partage/referentiel.js`, commun à l'interface et à l'API.
 
@@ -154,7 +170,7 @@ Réponse `200` :
 
 ## PUT /api/profils/{profilId}/progression/{operation}
 
-Enregistre le niveau atteint pour une notion (`addition`, `soustraction`, `multiplication`, `division` ou `dizaines`) et, facultativement, le bilan de la série qui vient d'être jouée. Le serveur **recalcule la règle de passage** : le niveau n'est relevé que si la série fournie compte au moins 4 bonnes réponses sur 5 et a été jouée au niveau déjà enregistré (pas au-dessus) ; il passe alors au niveau suivant (3 au plus), sans dépasser le `niveau` envoyé. Sans série, ou avec une série insuffisante, le niveau enregistré est conservé (réponse `200`, pas d'erreur). Un niveau ne baisse jamais. **Clé du profil obligatoire** (en-tête `X-Cle-Parent`). La série fournie remplace la dernière série enregistrée et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs, + `cumul` éventuel). Pour un envoi regroupé (file du navigateur compactée), les séries réussies regroupées (`niveauxReussis`) sont rejouées dans l'ordre croissant avant la série elle-même : chacune justifie sa propre montée (par exemple 1 → 2 puis 2 → 3 en un seul envoi), toujours plafonnée par `niveau`.
+Enregistre le niveau atteint pour une notion (`addition`, `soustraction`, `multiplication`, `division` ou `dizaines`) et, facultativement, le bilan de la série qui vient d'être jouée. Le serveur **recalcule la règle de passage** : le niveau n'est relevé que si la série fournie compte au moins 4 bonnes réponses sur 5 et a été jouée au niveau déjà enregistré (pas au-dessus) ; il passe alors au niveau suivant (3 au plus), sans dépasser le `niveau` envoyé. Sans série, ou avec une série insuffisante, le niveau enregistré est conservé (réponse `200`, pas d'erreur). Un niveau ne baisse jamais. Profil d'enfant du compte obligatoire (voir « Accès »). La série fournie remplace la dernière série enregistrée et s'ajoute au cumul `totaux` (+ `bonnes`, + 5 calculs, + `cumul` éventuel). Pour un envoi regroupé (file du navigateur compactée), les séries réussies regroupées (`niveauxReussis`) sont rejouées dans l'ordre croissant avant la série elle-même : chacune justifie sa propre montée (par exemple 1 → 2 puis 2 → 3 en un seul envoi), toujours plafonnée par `niveau`.
 
 Corps — `serie` facultatif :
 
@@ -179,7 +195,7 @@ Réponse `200` (niveau conservé) :
 
 ## GET /api/profils/{profilId}/reglages
 
-Renvoie les opérations proposées à l'enfant et le réglage « Sons » (`sons` : `false` = le parent a coupé tous les sons de l'espace enfant) (réglages de l'espace parent). Sans réglage enregistré, toutes les opérations sont actives, les sons autorisés (`sons: true`), `version` vaut `0` et `le` vaut `null`. `version` est un compteur incrémenté par le serveur à chaque enregistrement : c'est lui (et non la date `le`, donnée à titre indicatif) qui sert à la synchronisation. **Clé du profil obligatoire** (en-tête `X-Cle-Parent`), comme pour la modification.
+Renvoie les opérations proposées à l'enfant et le réglage « Sons » (`sons` : `false` = le parent a coupé tous les sons de l'espace enfant) (réglages de l'espace parent). Sans réglage enregistré, toutes les opérations sont actives, les sons autorisés (`sons: true`), `version` vaut `0` et `le` vaut `null`. `version` est un compteur incrémenté par le serveur à chaque enregistrement : c'est lui (et non la date `le`, donnée à titre indicatif) qui sert à la synchronisation. Réglages propres à ce profil d'enfant (voir « Accès »).
 
 Réponse `200` :
 
@@ -197,13 +213,7 @@ Réponse `200` :
 
 Enregistre les opérations actives et, si `sons` est présent, le réglage « Sons » (booléen ; autre valeur → `400` ; absent → réglage inchangé). La liste doit contenir **au moins une** des quatre opérations (`dizaines` n'en est pas une), sans doublon ; elle est renvoyée dans l'ordre addition, soustraction, multiplication, division, avec la nouvelle `version` et la date d'enregistrement (`le`).
 
-**Clé du profil obligatoire** : en-tête `X-Cle-Parent` (64 caractères hexadécimaux, voir « Accès »). La première clé reçue pour un profil le protège ; toute requête ultérieure doit présenter la même clé. Connaître l'identifiant du profil ne suffit pas pour lire ou changer ses réglages.
-
-```
-PUT /api/profils/3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b/reglages
-Content-Type: application/json
-X-Cle-Parent: 9f2c…(64 caractères hexadécimaux)
-```
+Seul le profil visé est modifié : les autres enfants du compte gardent leurs réglages (voir « Accès »).
 
 Corps :
 
@@ -215,7 +225,7 @@ Réponse `200` : même forme que la lecture.
 
 ## GET /api/profils/{profilId}/album
 
-Album d'autocollants du profil (espace enfant). Autocollants absents = pas encore obtenus.
+Album d'autocollants du profil d'enfant (espace enfant ; voir « Accès »). Autocollants absents = pas encore obtenus.
 
 ```json
 { "profilId": "3f2b8c1e-9a4d-4e6f-8b2a-1c3d5e7f9a0b", "autocollants": { "soleil": 1, "licorne": 2 } }
@@ -238,9 +248,10 @@ Ajoute un exemplaire de l'autocollant gagné en fin de série (choisi par le nav
 | Code | Cas |
 | --- | --- |
 | `400` | e-mail invalide ou mot de passe de moins de 8 caractères (création de compte), identifiant de profil qui n'est pas un UUID v4, opération inconnue, niveau absent ou différent d'un entier de 1 à 3, `serie` mal formée (`id` qui n'est pas un UUID v4, `numero`, `le`, `cumul` ou `niveauxReussis` illisibles), `operationsActives` vide, inconnue ou en double, autocollant inconnu ou `id` d'attribution qui n'est pas un UUID v4, corps JSON illisible |
-| `401` | session du compte parent absente, falsifiée, expirée ou fermée (toutes les routes sauf santé, création de compte et connexion) ; connexion refusée (« E-mail ou mot de passe incorrect ») ; progression ou réglages sans en-tête `X-Cle-Parent`, ou clé mal formée |
-| `403` | progression ou réglages avec une clé différente de celle qui protège le profil, ou profil libre dont l'identifiant n'est pas dérivé de la clé |
+| `401` | session du compte parent absente, falsifiée, expirée ou fermée (toutes les routes sauf santé, création de compte et connexion) ; connexion refusée (« E-mail ou mot de passe incorrect ») |
+| `403` | profil d'enfant d'un autre compte, ou inexistant, sur une route de données (progression, réglages, album) ; profil d'un autre compte sur `PATCH`/`DELETE /api/profils/{profilId}` |
 | `404` | route inconnue sous `/api` |
+| `409` | 7e profil d'enfant refusé (`code` `limite-profils` : 6 profils au plus par compte) |
 | `429` | trop de requêtes (voir « Limites de requêtes ») ou 5 connexions manquées en 15 minutes (même e-mail et même adresse IP) ; en-tête `Retry-After` |
 | `500` | erreur interne (sans détail technique) |
 | `503` | base de données pas encore connectée (compte, session, progression, réglages, album) |
@@ -250,3 +261,9 @@ Toutes les erreurs ont la forme :
 ```json
 { "erreur": "Ressource introuvable" }
 ```
+
+## Migration des données sans profil
+
+Les données enregistrées avant les profils d'enfants (identifiant de profil anonyme) sont rattachées **une seule fois** au **premier profil créé par le premier compte** de l'installation (`server/src/migration.js`) : collections `progressions`, `albums`, `reglages` ; chaque document déplacé garde son ancien identifiant dans `profilIdOrigine`. Rien n'est effacé : le nombre de documents est identique avant et après. Si plusieurs anciens profils ont la même notion (ou un album, des réglages), le plus récent est rattaché, les autres restent sous leur ancien identifiant. Un marqueur (collection `migrations`, `_id` `donnees-sans-profil`) rend la migration sans effet si elle est rejouée.
+
+Elle se lance d'elle-même au démarrage de l'API et après chaque création de profil (tant qu'aucun profil n'existe, elle attend). Lancement manuel : `node src/migrer.js` (dans le conteneur `api`) ; codes de sortie 0 (faite ou déjà faite), 2 (en attente d'un premier profil), 1 (échec).

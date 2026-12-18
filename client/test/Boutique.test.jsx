@@ -1,17 +1,23 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import Partage from '../src/components/Partage.jsx';
 import PorteMonnaie from '../src/components/PorteMonnaie.jsx';
 import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.js';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { MESSAGES_BOUTIQUE } from '../src/pages/Boutique.jsx';
-import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, obtenirProfil } from '../src/services/progression.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
+import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
+import { cleParties } from '../src/services/parties.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const echapper = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const plateau = () => within(screen.getByTestId('plateau')).queryAllByRole('button');
@@ -36,7 +42,7 @@ async function composer(utilisateur, montant) {
   }
 }
 
-const activer = (operations) => localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: operations, version: 1 }));
+const activer = (operations) => localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: operations, version: 1 }));
 
 // Division : somme à partager (d'après les parts du tas) et nombre d'enfants.
 function partage() {
@@ -196,7 +202,7 @@ describe('Petite boutique — validation', () => {
     await utilisateur.click(screen.getByRole('button', { name: 'Poser 2 €' }));
     const panier = screen.getByRole('list', { name: 'Panier' }).textContent;
     premiere.unmount();
-    expect(localStorage.getItem(CLE_SERIES)).toBeNull();
+    expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull();
     expect(fetch.mock.calls.some(([, o]) => o?.method === 'PUT')).toBe(false);
 
     rendreApp('/operation/addition/boutique');
@@ -210,13 +216,13 @@ describe('Petite boutique — validation', () => {
       await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     }
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(CLE_SERIES)).addition).toMatchObject({ niveau: 1, bonnes: 5 });
-    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).addition).toEqual({ bonnes: 5, exercices: 5 });
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('boutique-addition');
+    expect(JSON.parse(localStorage.getItem(cle(CLE_SERIES))).addition).toMatchObject({ niveau: 1, bonnes: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('boutique-addition');
   });
 
   it('partie gardée à un autre niveau ou illisible : nouvelle série', () => {
-    localStorage.setItem(CLE_PARTIES, JSON.stringify({ 'boutique-addition': { niveau: 2, serie: [], index: 3, premiers: [] } }));
+    localStorage.setItem(cleParties(), JSON.stringify({ 'boutique-addition': { niveau: 2, serie: [], index: 3, premiers: [] } }));
     rendreApp('/operation/addition/boutique');
     expect(screen.getByRole('list', { name: 'Calcul 1 sur 5' })).toBeInTheDocument();
   });
@@ -233,11 +239,11 @@ describe('Petite boutique — validation', () => {
     }
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).addition).toBe(2);
-    expect(JSON.parse(localStorage.getItem(CLE_SERIES)).addition).toMatchObject({ niveau: 1, bonnes: 5 });
-    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).addition).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).addition).toBe(2);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_SERIES))).addition).toMatchObject({ niveau: 1, bonnes: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
-    expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/addition`);
+    expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/addition`);
     expect(JSON.parse(put[1].body)).toMatchObject({ niveau: 2, serie: { niveau: 1, bonnes: 5 } });
 
     // Série suivante au niveau 2 : total au-delà de 20 €, toujours ≤ 100 €.
@@ -251,7 +257,7 @@ describe('Petite boutique — validation', () => {
     for (const p of screen.getAllByTestId('prix')) expect(nombre(p)).toBeLessThanOrEqual(20);
     expect(nombre(screen.getByTestId('paye'))).toBeLessThanOrEqual(20);
     unmount();
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ soustraction: 3 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ soustraction: 3 }));
     rendreApp('/operation/soustraction/boutique');
     expect(nombre(screen.getByTestId('paye'))).toBeLessThanOrEqual(100);
     expect(attendu()).toBeGreaterThanOrEqual(0);
@@ -308,8 +314,8 @@ describe('Petite boutique — multiplication', () => {
       await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     }
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).multiplication).toBe(2);
-    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).multiplication).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).multiplication).toBe(2);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).multiplication).toEqual({ bonnes: 5, exercices: 5 });
     await utilisateur.click(screen.getByRole('button', { name: 'Continuer' }));
     expect(attendu()).toBeGreaterThan(20);
     expect(attendu()).toBeLessThanOrEqual(100);
@@ -439,12 +445,12 @@ describe('Petite boutique — division (partage)', () => {
       await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     }
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).division).toBe(2);
-    expect(JSON.parse(localStorage.getItem(CLE_SERIES)).division).toMatchObject({ niveau: 1, bonnes: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).division).toBe(2);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_SERIES))).division).toMatchObject({ niveau: 1, bonnes: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
-    expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/division`);
+    expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/division`);
     unmount();
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ division: 3 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ division: 3 }));
     rendreApp('/operation/division/boutique');
     const { total, chacun } = partage();
     expect(total).toBeGreaterThan(20);

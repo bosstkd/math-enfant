@@ -3,7 +3,7 @@
 // Le comportement du service worker (enveloppe en cache, navigation hors ligne, API jamais en cache, mise à jour au
 // lancement suivant) est vérifié dans Chromium, Firefox et WebKit par e2e/horsConnexion.pwa.js.
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, beforeEach } from 'vitest';
 import { CONTEXTES_MASCOTTE, MESSAGE_HORS_CONNEXION, expressionDe } from '../src/logique/mascotte.js';
 import { MESSAGE_ALBUM } from '../src/pages/Album.jsx';
 import { MESSAGE_PROGRES } from '../src/pages/Progression.jsx';
@@ -11,6 +11,12 @@ import { CLE_ALBUM, chargerAlbum, synchroniserAlbum } from '../src/services/albu
 import { CLE_NIVEAUX, chargerProgression, synchroniserProgression } from '../src/services/progression.js';
 import { estNegatif } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const repondre = (statut, corps = {}) => fetch.mockImplementation(() => Promise.resolve(new Response(JSON.stringify(corps), { status: statut })));
 // Mots techniques qu'un enfant ne doit jamais lire (réseau, serveur, codes d'état…).
@@ -28,8 +34,8 @@ describe('message de Pilou hors connexion', () => {
 
 describe('chargerProgression / chargerAlbum : donnée du serveur manquante', () => {
   it('réseau absent → horsConnexion, données locales gardées', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 2 }));
-    localStorage.setItem(CLE_ALBUM, JSON.stringify({ soleil: 1 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 2 }));
+    localStorage.setItem(cle(CLE_ALBUM), JSON.stringify({ soleil: 1 }));
     const p = await chargerProgression();
     expect(p.horsConnexion).toBe(true);
     expect(p.progression.niveaux.addition).toBe(2);
@@ -61,7 +67,7 @@ describe('chargerProgression / chargerAlbum : donnée du serveur manquante', () 
 
 describe('pages « Mes progrès » et « Mon album »', () => {
   it('hors ligne : Pilou rassure, encourageant ; progrès locaux affichés ; aucun texte technique', async () => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: 2 }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: 2 }));
     const { container } = rendreApp('/progression');
     expect(await within(container).findByText(MESSAGE_HORS_CONNEXION)).toBeInTheDocument();
     expect(screen.getByTestId('mascotte')).toHaveAttribute('data-expression', 'encourageante');
@@ -80,7 +86,7 @@ describe('pages « Mes progrès » et « Mon album »', () => {
   });
 
   it('album hors ligne : Pilou rassure, autocollants locaux affichés ; en ligne : message habituel', async () => {
-    localStorage.setItem(CLE_ALBUM, JSON.stringify({ soleil: 1 }));
+    localStorage.setItem(cle(CLE_ALBUM), JSON.stringify({ soleil: 1 }));
     const { container, unmount } = rendreApp('/album');
     expect(await screen.findByText(MESSAGE_HORS_CONNEXION)).toBeInTheDocument();
     expect(screen.getByTestId('autocollant-soleil')).toHaveAttribute('data-etat', 'obtenu');

@@ -10,11 +10,17 @@ import { etapesSauts } from '../src/logique/grenouille.js';
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { LIBELLE_LIGNE, MESSAGE_GRENOUILLE } from '../src/pages/Grenouille.jsx';
 import { CLE_ALBUM } from '../src/services/album.js';
-import { CLE_PARTIES } from '../src/services/parties.js';
-import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX, obtenirProfil } from '../src/services/progression.js';
+import { cleParties } from '../src/services/parties.js';
+import { CLE_NIVEAUX, CLE_SERIES, CLE_TOTAUX } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
 import { MOTS_NEGATIFS } from './motsNegatifs.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const appels = vi.hoisted(() => []);
 vi.mock('../src/logique/progression.js', async (importOriginal) => {
@@ -35,12 +41,12 @@ vi.mock('../src/services/sons.js', async (original) => {
 const { jouerSon } = await import('../src/services/sons.js');
 const sonsJoues = () => jouerSon.mock.calls.map(([nom]) => nom);
 
-const activer = (operations) => localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: operations, version: 1 }));
+const activer = (operations) => localStorage.setItem(cle(CLE_REGLAGES), JSON.stringify({ operationsActives: operations, version: 1 }));
 const ligne = () => screen.getByRole('group', { name: LIBELLE_LIGNE });
 const graduation = (n) => within(ligne()).getByRole('button', { name: String(n), exact: true });
 // Calcul affiché : relu dans la partie mémorisée (clé `grenouille-<op>`).
 function exerciceCourant(op = 'addition') {
-  const partie = JSON.parse(localStorage.getItem(CLE_PARTIES))[`grenouille-${op}`];
+  const partie = JSON.parse(localStorage.getItem(cleParties()))[`grenouille-${op}`];
   return partie.serie[partie.index];
 }
 const autreQue = (e) => [e.fenetre[0], e.fenetre[1]].find((v) => v !== e.resultat);
@@ -126,7 +132,7 @@ describe('Énoncé et ligne numérique', () => {
     [2, 21, 0],
     [3, 21, null],
   ])('niveau %i : au plus 21 graduations', (niveau, nombre, premiere) => {
-    localStorage.setItem(CLE_NIVEAUX, JSON.stringify({ addition: niveau }));
+    localStorage.setItem(cle(CLE_NIVEAUX), JSON.stringify({ addition: niveau }));
     rendreApp('/operation/addition/grenouille');
     const boutons = within(ligne()).getAllByRole('button');
     expect(boutons).toHaveLength(nombre);
@@ -300,15 +306,15 @@ describe('Progression et autocollant', () => {
     expect(screen.getByText(MESSAGES_FIN.monte)).toBeInTheDocument();
     expect(screen.getByTestId('autocollant-gagne')).toHaveTextContent(MESSAGE_AUTOCOLLANT);
     expect(sonsJoues()).toContain('fanfare');
-    expect(Object.values(JSON.parse(localStorage.getItem(CLE_ALBUM)))).toEqual([1]);
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX)).addition).toBe(2);
-    const series = JSON.parse(localStorage.getItem(CLE_SERIES));
+    expect(Object.values(JSON.parse(localStorage.getItem(cle(CLE_ALBUM))))).toEqual([1]);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX))).addition).toBe(2);
+    const series = JSON.parse(localStorage.getItem(cle(CLE_SERIES)));
     expect(series.addition).toMatchObject({ niveau: 1, bonnes: 5 });
     expect(series).not.toHaveProperty('grenouille');
-    expect(JSON.parse(localStorage.getItem(CLE_TOTAUX)).addition).toEqual({ bonnes: 5, exercices: 5 });
+    expect(JSON.parse(localStorage.getItem(cle(CLE_TOTAUX))).addition).toEqual({ bonnes: 5, exercices: 5 });
     const put = fetch.mock.calls.find(([, o]) => o?.method === 'PUT');
-    expect(put[0]).toBe(`/api/profils/${obtenirProfil()}/progression/addition`);
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES) ?? '{}')).not.toHaveProperty('grenouille-addition');
+    expect(put[0]).toBe(`/api/profils/${PROFIL_TEST}/progression/addition`);
+    expect(JSON.parse(localStorage.getItem(cleParties()) ?? '{}')).not.toHaveProperty('grenouille-addition');
   });
 
   it('3 sur 5 en soustraction : notion « à revoir » par la règle partagée, autocollant quand même', async () => {
@@ -324,7 +330,7 @@ describe('Progression et autocollant', () => {
       }
     }
     expect(screen.getByTestId('autocollant-gagne')).toBeInTheDocument();
-    expect(JSON.parse(localStorage.getItem(CLE_NIVEAUX) ?? '{}').soustraction ?? 1).toBe(1);
+    expect(JSON.parse(localStorage.getItem(cle(CLE_NIVEAUX)) ?? '{}').soustraction ?? 1).toBe(1);
     jeu.unmount();
     appels.length = 0;
     rendreApp('/progression');
@@ -340,7 +346,7 @@ describe('Progression et autocollant', () => {
     await repondreJuste(u);
     const consigne = screen.getByTestId('consigne-grenouille').textContent;
     premiere.unmount();
-    expect(localStorage.getItem(CLE_SERIES)).toBeNull();
+    expect(localStorage.getItem(cle(CLE_SERIES))).toBeNull();
     rendreApp('/operation/addition/grenouille');
     expect(screen.getByRole('list', { name: 'Calcul 2 sur 5' })).toBeInTheDocument();
     expect(screen.getByTestId('consigne-grenouille').textContent).toBe(consigne);

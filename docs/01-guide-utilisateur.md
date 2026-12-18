@@ -14,7 +14,21 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 ## Ouvrir l'application
 
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
-2. La page d'accueil s'affiche directement : aucun compte, aucun nom ni aucune information personnelle n'est demandé.
+2. Aucun compte parent sur cet appareil : la carte d'aventure s'ouvre directement, avec ou sans réseau. L'enfant peut jouer ; ses progrès et son album restent sur cet appareil seulement (rien n'est envoyé). Pour les sauvegarder et suivre plusieurs enfants, ouvrez l'espace parent (bouton « Parents », question de contrôle) et créez un compte : à la première liste de profils, ces données sont rattachées au premier profil d'enfant.
+3. Parent connecté : l'**écran des avatars** s'affiche d'emblée, sans montrer d'abord un autre écran (voir ci-dessous). Rien n'est demandé à l'enfant : ni nom, ni mot de passe, ni code.
+4. La session du parent a expiré (après 30 jours) : l'application ouvre l'**espace parent** (question de contrôle, puis « Reconnexion nécessaire »). Une fois reconnecté, touchez « Accueil ».
+5. Sans connexion au serveur (application installée, réseau coupé), l'écran des avatars reprend les profils déjà connus de l'appareil ; si l'appareil n'en connaît aucun, la carte d'aventure s'ouvre directement.
+
+## Choisir son avatar (enfant)
+
+1. Au lancement, l'écran montre un gros bouton par enfant : son avatar (un animal dessiné) et, en dessous, son surnom. L'enfant n'a rien à lire : il touche son avatar.
+2. La carte d'aventure s'ouvre aussitôt. En haut à gauche, un bouton rond montre l'avatar choisi.
+3. Pour **changer de joueur**, touchez ce bouton rond (dans n'importe quel écran de jeu) : l'écran des avatars revient.
+4. Le dernier avatar choisi est gardé sur l'appareil (il est entouré sur l'écran des avatars), mais chaque nouveau lancement de l'application repasse par l'écran des avatars : un enfant n'entre jamais dans le profil d'un autre sans le choisir. Recharger la page pendant une partie, en revanche, laisse l'enfant là où il était.
+5. Aucun profil encore créé : Pilou et un seul bouton « Parents » s'affichent ; il ouvre l'espace parent, toujours protégé par sa question. Les profils se créent, se renomment et se suppriment **uniquement** dans « Mes enfants » de l'espace parent, jamais depuis l'écran des avatars.
+6. L'écran des avatars n'a ni lien vers l'extérieur, ni publicité, ni champ à remplir.
+
+Chaque enfant a **ses propres** progrès, étoiles, notions, autocollants, opérations proposées et réglage du son : quand Lou puis Sam jouent l'un après l'autre sur le même appareil, rien de Lou n'apparaît chez Sam. Ses données le suivent sur tout appareil où le parent est connecté. Seule une partie interrompue en cours de série reste commune à l'appareil.
 
 ## Jouer sans connexion
 
@@ -24,6 +38,12 @@ Après une première ouverture avec Internet, l'application garde tout ce qu'il 
 2. Tous les jeux se jouent normalement : réponses, indices, solutions, niveaux et autocollants.
 3. Dans « Mes progrès » et « Mon album », si les données sauvegardées ne peuvent pas être lues, Pilou dit : « Pas de connexion pour l'instant, tes jeux sont toujours là ! ». Les progrès et autocollants déjà connus de l'appareil restent affichés.
 4. Au retour de la connexion, les séries jouées entre-temps partent seules vers la sauvegarde et apparaissent dans « Mes progrès » et dans l'espace parent, sans rien faire.
+
+**Plusieurs enfants sans connexion** : une fois le parent connecté une première fois sur l'appareil, la liste des profils et leurs avatars y est gardée. Sans réseau, l'écran des avatars s'affiche donc quand même, et « Changer de joueur » fonctionne : chaque enfant joue sur son profil. Chaque série attend sur l'appareil avec le profil et le compte parent qui l'ont jouée, puis part, au retour du réseau, sur le bon profil et une seule fois.
+
+- **Connexion du parent expirée** : rien n'est perdu. Dans l'espace parent, un encadré « Reconnexion nécessaire » s'affiche au-dessus de l'écran de connexion ; reconnectez-vous et les séries en attente partent aussitôt.
+- **Un autre parent se connecte sur le même appareil** avec un autre compte : les séries du premier compte ne partent jamais sous ce compte ; elles attendent que le premier compte se reconnecte.
+- **Profil supprimé entre-temps** depuis un autre appareil : ses séries en attente sont abandonnées (comme le reste de ses données) ; celles des autres enfants partent normalement.
 
 Quand une nouvelle version de l'application est publiée, elle se télécharge discrètement et ne s'applique qu'à la prochaine ouverture : aucune partie en cours n'est interrompue, aucune fenêtre ne s'ouvre dans l'espace enfant. Un parent peut l'appliquer tout de suite depuis l'espace parent (« Mettre à jour », voir plus bas).
 
@@ -216,7 +236,7 @@ Chaque opération a **trois niveaux**, affichés sous le titre par **trois étoi
 
 Le niveau **ne redescend jamais**. Aucun score n'est affiché à l'enfant.
 
-Le niveau de chaque opération est **retenu automatiquement** : en revenant plus tard dans l'application (sur le même navigateur), l'enfant retrouve ses étoiles. Pour cela, l'application crée un identifiant aléatoire anonyme (une suite de lettres et de chiffres, sans nom ni information personnelle), gardé dans le navigateur. Si les données du navigateur sont effacées, la progression repart au niveau 1.
+Le niveau de chaque opération est **retenu automatiquement** pour l'enfant qui joue (son avatar) : en revenant plus tard dans l'application, il retrouve ses étoiles, gardées dans le navigateur et sur le serveur avec le compte parent. Si les données du navigateur sont effacées, elles reviennent du serveur dès que le parent est connecté.
 
 ## Les encouragements de Pilou
 
@@ -288,7 +308,7 @@ Une série quittée avant la fin (bouton « Accueil », retour…) ne donne pas 
 3. Aucun chiffre n'est affiché (ni total, ni nombre d'exemplaires), et l'album n'est montré nulle part ailleurs : ni dans l'espace parent, ni en partage, ni en classement.
 4. Touchez **« Accueil »** pour revenir.
 
-Les autocollants sont gardés dans le navigateur (ils restent après un rechargement de la page) et sauvegardés sur le serveur avec le même profil anonyme que la progression ; aucune information personnelle n'est demandée.
+Les autocollants sont gardés dans le navigateur (ils restent après un rechargement de la page) et sauvegardés sur le serveur avec le profil de l'enfant (son avatar), comme la progression ; aucune information personnelle n'est demandée.
 
 ## Voir mes progrès
 
@@ -340,7 +360,15 @@ Bon à savoir :
 
 - Sans compte connecté sur l'appareil, l'enfant joue normalement : ses progrès et autocollants sont gardés sur l'appareil et envoyés au serveur dès que vous vous connectez.
 - Si le serveur est injoignable (pas de réseau), l'espace parent affiche les progrès enregistrés sur cet appareil, avec la mention « Serveur injoignable : compte non vérifié ».
-- **Mot de passe oublié** : il n'existe pas encore de réinitialisation par e-mail. Créez un nouveau compte avec une autre adresse.
+- Un appareil prêté qui ne revoit plus un compte pendant **90 jours** (ni connexion de ce parent, ni partie d'un de ses enfants) oublie les jeux de ce compte encore en attente d'envoi, ainsi que les progrès et parties gardés pour ses enfants sur cet appareil. Ce que le serveur a déjà reçu reste dans le compte.
+
+**Mot de passe oublié** :
+
+1. Dans l'écran du compte, touchez **« Mot de passe oublié »**, écrivez votre adresse e-mail puis touchez **« Recevoir un lien »**.
+2. Le message « Si un compte existe pour cette adresse, un e-mail vient de lui être envoyé… » s'affiche (le même si l'adresse n'a pas de compte). Un seul e-mail par minute au plus ; une nouvelle demande remplace le lien précédent.
+3. Ouvrez le lien reçu (valable **30 minutes**, une seule fois) : l'espace parent s'ouvre ; répondez à la question de contrôle.
+4. Écrivez le **nouveau mot de passe** (au moins 8 caractères) puis touchez **« Changer le mot de passe »**. « Mot de passe changé » s'affiche : connectez-vous avec le nouveau mot de passe. Tous les appareils déjà connectés devront se reconnecter.
+5. Lien expiré ou déjà utilisé : « Lien invalide ou expiré » ; touchez **« Annuler »** puis redemandez un lien.
 - Aucun service extérieur n'est utilisé et l'écran de connexion ne contient aucun lien.
 
 ### Gérer les profils de vos enfants (« Mes enfants »)
@@ -354,17 +382,19 @@ Une fois le compte connecté, la partie **« Mes enfants »** apparaît sous vot
 3. Touchez l'animal de votre choix (chat, chien, lapin, panda, renard, tortue, dauphin, licorne) : il s'entoure d'un cadre.
 4. Touchez **« Enregistrer »**. Le profil apparaît aussitôt dans la liste. « Annuler » referme le formulaire sans rien créer.
 
-Un surnom vide ou trop long est refusé avec le message « Le surnom doit compter de 1 à 20 caractères. ». Vous pouvez créer **6 profils au plus** : au 6e, le bouton « Ajouter un enfant » devient gris et un message l'explique ; supprimez un profil pour libérer une place.
+Un surnom vide ou trop long est refusé avec le message « Le surnom doit compter de 1 à 20 caractères. ». Vous pouvez créer **6 profils au plus** : au 6e, le bouton « Ajouter un enfant » devient gris et un message l'explique ; supprimez un profil pour libérer une place. Si un profil a été ajouté entre-temps depuis un autre appareil, l'enregistrement d'un 7e profil affiche aussitôt la liste à jour et ce même message de limite.
 
 **Renommer un profil ou changer son avatar** : touchez **« Modifier »** à côté du surnom, changez le surnom ou l'animal, puis touchez **« Enregistrer »** : la liste se met à jour aussitôt.
 
 **Supprimer un profil** : touchez **« Supprimer »** à côté du surnom. La question « Supprimer [surnom] et toute sa progression ? » s'affiche. Touchez **« Oui, supprimer »** pour confirmer, ou « Annuler ». La suppression est **définitive** : le profil et toutes ses données (niveaux, séries, notions, album, opérations choisies, réglage du son) sont effacés du serveur.
 
-Bon à savoir : les profils sont gardés sur le serveur avec votre compte (ils nécessitent une connexion) ; ils ne sont visibles que par votre compte. Pour l'instant, l'enfant joue encore sur le profil de l'appareil : le choix d'un profil depuis l'espace enfant viendra plus tard.
+Bon à savoir : les profils et leurs données sont gardés sur le serveur avec votre compte (ils nécessitent une connexion) ; ils ne sont visibles que par votre compte.
+
+**Progrès d'avant les profils** : la première fois que vous voyez « Mes enfants » sur un appareil où un enfant jouait déjà, ses progrès, son album et ses réglages sont rangés automatiquement dans le **premier profil** de la liste (une seule fois, rien n'est effacé). De même, sur le serveur, les données enregistrées avant les comptes sont rangées dans le premier profil créé par le premier compte de l'installation.
 
 ### Consulter les progrès
 
-Une fois la question résolue et le compte connecté, une carte par opération, puis une carte « Dizaines et unités », indiquent :
+Une fois la question résolue et le compte connecté, la rangée **« Enfant suivi »** montre l'avatar de chacun de vos enfants : touchez un avatar pour voir **ses** progrès et régler **ses** jeux (l'avatar choisi s'entoure d'un cadre ; au départ, c'est l'enfant qui joue sur cet appareil). Sans aucun profil, le tableau montre les données de l'appareil. En dessous, une carte par opération, puis une carte « Dizaines et unités », indiquent :
 
 - le **niveau atteint** : « Niveau 2 sur 3 » ;
 - le **taux de bonnes réponses** : la part des calculs réussis du premier coup, sur toutes les séries jouées dans cette opération, par exemple « Bonnes réponses : 72 % (18 sur 25) ». Une opération jamais jouée indique « Pas encore pratiquée ».
@@ -377,12 +407,12 @@ La carte « Dizaines et unités » se consulte seulement (niveau et taux de bonn
 2. Décochez la case pour retirer l'opération : elle disparaît aussitôt de la page d'accueil (et son adresse renvoie à l'accueil). Cochez-la de nouveau pour la remettre.
 3. Il reste toujours au moins une opération : la case de la dernière opération proposée ne peut pas être décochée.
 
-Le choix est enregistré automatiquement, dans le navigateur et sur le serveur. Les progrès de l'opération retirée sont conservés.
+Le choix est enregistré automatiquement, dans le navigateur et sur le serveur, **pour l'enfant suivi seulement** : chaque enfant a ses propres opérations. Les progrès de l'opération retirée sont conservés.
 
 ### Couper les sons
 
 1. Sous le tableau, la case **« Sons »** est cochée par défaut : les sons sont autorisés.
-2. Décochez-la pour couper tous les sons de l'espace enfant. Le bouton son de l'enfant reste visible, mais bloqué sur « son coupé », avec un petit cadenas : l'enfant ne peut pas remettre le son.
+2. Décochez-la pour couper tous les sons de l'espace enfant (pour l'enfant suivi seulement). Le bouton son de l'enfant reste visible, mais bloqué sur « son coupé », avec un petit cadenas : l'enfant ne peut pas remettre le son.
 3. Recochez-la pour autoriser de nouveau les sons : le dernier choix de l'enfant (son actif ou coupé) s'applique aussitôt.
 
 Ce réglage est enregistré automatiquement avec les autres réglages, dans le navigateur et sur le serveur.
@@ -448,5 +478,5 @@ Tous les écrans de l'enfant suivent la même présentation, pour qu'il s'y retr
 - Si l'appareil est hors ligne (ou le serveur momentanément indisponible), les séries jouées et les réglages modifiés sont gardés et renvoyés automatiquement : dès le retour du réseau, quand l'application est rouverte ou revient au premier plan, et à chaque changement d'écran — sans attendre la série suivante et sans être comptés deux fois. Si le serveur reste en panne alors que le réseau est là, l'application réessaie aussi d'elle-même, de plus en plus espacé (15 s, 30 s, 1 min, 2 min, puis toutes les 5 min), sans rien afficher à l'enfant.
 - Aucun chronomètre ni classement ; les autocollants ne sont ni comptés ni partagés.
 - Les sons sont rangés dans l'application elle-même : aucun son n'est chargé depuis un autre site.
-- La progression et l'album sont rattachés à un identifiant anonyme créé par l'appareil, sans aucune information personnelle. L'appareil crée aussi une clé secrète, sans rien demander : seul cet appareil peut ensuite lire ou enregistrer la progression et les réglages. Si le stockage du navigateur est effacé, l'identifiant et la clé disparaissent ensemble et l'application repart d'un nouveau profil.
+- La progression, l'album et les réglages sont rattachés au profil de l'enfant (surnom et avatar, sans aucune information personnelle) dans le compte parent : seul ce compte peut les lire ou les modifier ; un autre compte est refusé.
 - Une série jouée hors ligne garde la date où elle a été jouée, même si elle est envoyée plus tard ; même après de très nombreuses séries hors ligne, aucun calcul n'est perdu dans les totaux de l'espace parent.

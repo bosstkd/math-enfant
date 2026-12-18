@@ -49,6 +49,13 @@ describe('application installable : suite séparée (story #244) ; hors connexio
     expect(application.failOnFlakyTests).toBe(true);
   });
 
+  it('suite application : délai par test doublé (navigateur + précache du service worker comptés), attentes inchangées', async () => {
+    const { MULTIPLE_DELAI_APPLICATION, default: application } = await import('../playwright.application.config.js');
+    expect(MULTIPLE_DELAI_APPLICATION).toBe(2);
+    expect(application.timeout).toBe(DELAI_TEST_MS * 2 * facteurDelais());
+    expect(application.expect.timeout).toBe(DELAI_ATTENTE_MS * facteurDelais());
+  });
+
   it('Chromium complet joue tous les *.pwa.js ; Firefox et WebKit le hors connexion ; E2E_NAVIGATEURS restreint', async () => {
     const { FICHIERS_TOUS_MOTEURS, projetsApplication, default: application } = await import('../playwright.application.config.js');
     expect(FICHIERS_TOUS_MOTEURS).toEqual(['horsConnexion.pwa.js']);

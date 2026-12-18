@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach } from 'vitest';
 import Exercice, { MESSAGE_AUTOCOLLANT } from '../src/components/Exercice.jsx';
 import { IDS_AUTOCOLLANTS } from '../src/data/autocollants.js';
 import { trouverOperation } from '../src/data/operations.js';
@@ -12,9 +12,14 @@ import {
   gagnerAutocollant,
   synchroniserAlbum,
 } from '../src/services/album.js';
-import { obtenirProfil } from '../src/services/progression.js';
 import { relancerEnvois } from '../src/services/renvoi.js';
 import { rendreApp } from './rendu.jsx';
+import { PROFIL_TEST, cle, jouerAvecProfil } from './joueurTest.js';
+
+// Story #258 : données de jeu du profil d'enfant actif (envoyées pour ce profil).
+beforeEach(() => {
+  jouerAvecProfil();
+});
 
 const reponses = () => within(screen.getByRole('group', { name: 'Réponses' })).getAllByRole('button');
 const nombreObtenus = () => Object.values(albumLocal()).reduce((s, n) => s + n, 0);
@@ -77,7 +82,7 @@ describe('Autocollant gagné en fin de série', () => {
     expect(a.id).toBe(IDS_AUTOCOLLANTS[0]);
     await waitFor(() => expect(envoisAlbumEnAttente()).toEqual([]));
     const [url, options] = fetch.mock.calls[0];
-    expect(url).toBe(`/api/profils/${obtenirProfil()}/album/${a.id}`);
+    expect(url).toBe(`/api/profils/${PROFIL_TEST}/album/${a.id}`);
     expect(options.method).toBe('PUT');
     expect(JSON.parse(options.body).id).toMatch(/^[0-9a-f-]{36}$/);
   });
@@ -103,8 +108,8 @@ describe('Autocollant gagné en fin de série', () => {
   });
 
   it('synchronisation : album du serveur fusionné (attributions en attente comptées une fois)', async () => {
-    localStorage.setItem(CLE_ALBUM, JSON.stringify({ soleil: 1 }));
-    localStorage.setItem(CLE_ENVOIS_ALBUM, JSON.stringify([{ id: crypto.randomUUID(), autocollant: 'soleil' }]));
+    localStorage.setItem(cle(CLE_ALBUM), JSON.stringify({ soleil: 1 }));
+    localStorage.setItem(cle(CLE_ENVOIS_ALBUM), JSON.stringify([{ id: crypto.randomUUID(), autocollant: 'soleil' }]));
     fetch.mockImplementation((_url, options) =>
       Promise.resolve(
         options?.method === 'PUT'
@@ -125,7 +130,7 @@ describe('Écran « Mon album »', () => {
   });
 
   it('obtenus en couleur, les autres en silhouette, aucun chiffre', () => {
-    localStorage.setItem(CLE_ALBUM, JSON.stringify({ soleil: 1, licorne: 3 }));
+    localStorage.setItem(cle(CLE_ALBUM), JSON.stringify({ soleil: 1, licorne: 3 }));
     rendreApp('/album');
     const cases = within(screen.getByRole('list', { name: 'Autocollants' })).getAllByRole('listitem');
     expect(cases).toHaveLength(24);
@@ -159,11 +164,11 @@ describe('Écran « Mon album »', () => {
     );
     rendreApp('/album');
     await waitFor(() => expect(screen.getByTestId('autocollant-panda').dataset.etat).toBe('obtenu'));
-    expect(fetch.mock.calls.some(([url]) => url === `/api/profils/${obtenirProfil()}/album`)).toBe(true);
+    expect(fetch.mock.calls.some(([url]) => url === `/api/profils/${PROFIL_TEST}/album`)).toBe(true);
   });
 
   it('ni dans le mode parent ni dans « Mes progrès » : aucun album, aucun partage', async () => {
-    localStorage.setItem(CLE_ALBUM, JSON.stringify({ soleil: 1 }));
+    localStorage.setItem(cle(CLE_ALBUM), JSON.stringify({ soleil: 1 }));
     for (const chemin of ['/parent', '/progression']) {
       const { unmount } = rendreApp(chemin);
       await act(async () => {});

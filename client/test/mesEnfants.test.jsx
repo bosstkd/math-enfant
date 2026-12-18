@@ -15,8 +15,10 @@ const reponse = (corps, status = 200) =>
   Promise.resolve(new Response(status === 204 ? null : JSON.stringify(corps), { status, headers: { 'Content-Type': 'application/json' } }));
 
 // API simulée : session connectée, profils tenus en mémoire (mêmes règles que le serveur pour la limite).
-function simulerApi({ profils = [], connecte = true } = {}) {
+function simulerApi({ profils = [], connecte = true, ailleurs = [] } = {}) {
   const etat = { profils: profils.map((p) => ({ ...p })), appels: [], suivant: 1 };
+  // `ailleurs` : profils créés depuis un autre appareil après le chargement de l'écran (ajoutés au 1er POST).
+  let ajoutsAilleurs = ailleurs.map((p) => ({ ...p }));
   fetch.mockImplementation((url, options = {}) => {
     const methode = options.method ?? 'GET';
     const chemin = String(url);
@@ -26,7 +28,9 @@ function simulerApi({ profils = [], connecte = true } = {}) {
     if (chemin.endsWith('api/session')) return reponse({ email: 'parent@exemple.fr' });
     if (chemin.endsWith('api/profils') && methode === 'GET') return reponse({ profils: etat.profils, max: 6 });
     if (chemin.endsWith('api/profils') && methode === 'POST') {
-      if (etat.profils.length >= 6) return reponse({ erreur: 'max' }, 400);
+      etat.profils.push(...ajoutsAilleurs);
+      ajoutsAilleurs = [];
+      if (etat.profils.length >= 6) return reponse({ erreur: 'Nombre maximal de profils atteint (6)', code: 'limite-profils' }, 409);
       const profil = { id: `id-${etat.suivant++}`, surnom: corps.surnom, avatarId: corps.avatarId };
       etat.profils.push(profil);
       return reponse(profil, 201);
@@ -138,6 +142,38 @@ describe('Mes enfants : création, renommage, suppression', () => {
     await waitFor(() => expect(screen.getAllByTestId('profil-enfant')).toHaveLength(5));
     expect(screen.getByRole('button', { name: 'Ajouter un enfant' })).toBeEnabled();
     expect(screen.queryByTestId('limite-profils')).toBeNull();
+  });
+
+  it('7e profil refusé par le serveur sans que l’écran l’ait vu venir : la limite est expliquée, jamais le surnom', async () => {
+    const etat = simulerApi({
+      profils: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, surnom: `Enfant ${i}`, avatarId: 'chat' })),
+      ailleurs: [{ id: 'p5', surnom: 'Tablette', avatarId: 'chat' }],
+    });
+    const u = await ouvrir();
+    expect(screen.getByRole('button', { name: 'Ajouter un enfant' })).toBeEnabled();
+    await u.click(screen.getByRole('button', { name: 'Ajouter un enfant' }));
+    await u.type(screen.getByLabelText('Surnom'), 'Lou');
+    await u.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(screen.getByTestId('limite-profils')).toHaveTextContent(MESSAGE_LIMITE));
+    expect(screen.queryByText(MESSAGE_SURNOM)).toBeNull();
+    expect(screen.queryByRole('form', { name: 'Nouveau profil' })).toBeNull();
+    expect(screen.getAllByTestId('profil-enfant')).toHaveLength(6); // liste relue : profil créé ailleurs affiché
+    expect(screen.getByRole('button', { name: 'Ajouter un enfant' })).toBeDisabled();
+    expect(etat.appels.filter((a) => a.methode === 'GET' && a.chemin.endsWith('api/profils'))).toHaveLength(2);
+  });
+
+  it('7e profil refusé et liste illisible ensuite : le formulaire affiche la limite', async () => {
+    const etat = simulerApi({ profils: Array.from({ length: 5 }, (_, i) => ({ id: `p${i}`, surnom: `Enfant ${i}`, avatarId: 'chat' })) });
+    const u = await ouvrir();
+    etat.profils.push({ id: 'p5', surnom: 'Tablette', avatarId: 'chat' });
+    const normal = fetch.getMockImplementation();
+    fetch.mockImplementation((url, options = {}) =>
+      String(url).endsWith('api/profils') && (options.method ?? 'GET') === 'GET' ? Promise.reject(new TypeError('hors ligne')) : normal(url, options));
+    await u.click(screen.getByRole('button', { name: 'Ajouter un enfant' }));
+    await u.type(screen.getByLabelText('Surnom'), 'Lou');
+    await u.click(screen.getByRole('button', { name: 'Enregistrer' }));
+    await waitFor(() => expect(screen.getByTestId('message-profil')).toHaveTextContent(MESSAGE_LIMITE));
+    expect(screen.getByLabelText('Surnom')).toHaveAttribute('aria-invalid', 'false');
   });
 
   it('renommage et changement d’avatar : visibles aussitôt', async () => {

@@ -125,20 +125,36 @@ export function partieBalanceChargee(operation, niveau = 3, aleatoire = Math.ran
   throw new Error(`Balance ${operation} : aucun énoncé hors équilibre au plateau chargé`);
 }
 
+/** Clé des parties d'un profil (`cleParties` de src/services/parties.js, story #282 : parties rangées par profil). */
+export const clePartiesDu = (profil) => (profil ? `${CLE_PARTIES}.${profil}` : CLE_PARTIES);
+
 /** Écrit les parties `{ clé: partie }` dans le stockage local avant le premier chargement de la page, en une seule
- *  fois par onglet (un second appel serait ignoré : réunir toutes les parties d'un test dans un seul appel). */
-export async function injecterParties(page, parties) {
+ *  fois par onglet (un second appel serait ignoré : réunir toutes les parties d'un test dans un seul appel).
+ *  Parties rangées par profil (story #282) : `profils` = identifiants des profils qui les reçoivent ; par défaut, le
+ *  profil actif au chargement (`activerJoueur` appelé avant), sinon les parties de l'appareil sans profil. */
+export async function injecterParties(page, parties, profils = null) {
   await page.addInitScript(
-    ([stockage, nouvelles]) => {
-      // une seule fois par page : un rechargement voulu par le test relit la partie telle que l'application l'a laissée
-      if (sessionStorage.getItem('e2e.partie-injectee')) return;
-      sessionStorage.setItem('e2e.partie-injectee', '1');
-      const actuelles = JSON.parse(localStorage.getItem(stockage) ?? '{}');
-      localStorage.setItem(stockage, JSON.stringify({ ...actuelles, ...nouvelles }));
+    ([base, nouvelles, ids]) => {
+      // une seule fois par page (et par liste de profils) : un rechargement voulu par le test relit la partie telle
+      // que l'application l'a laissée
+      const marque = `e2e.partie-injectee${ids ? `.${ids.join(',')}` : ''}`;
+      if (sessionStorage.getItem(marque)) return;
+      sessionStorage.setItem(marque, '1');
+      let actif = null;
+      try {
+        actif = JSON.parse(localStorage.getItem('maths-en-jouant.joueur') ?? 'null')?.id ?? null;
+      } catch {
+        actif = null;
+      }
+      for (const profil of ids ?? [actif]) {
+        const stockage = profil ? `${base}.${profil}` : base;
+        const actuelles = JSON.parse(localStorage.getItem(stockage) ?? '{}');
+        localStorage.setItem(stockage, JSON.stringify({ ...actuelles, ...nouvelles }));
+      }
     },
-    [CLE_PARTIES, parties],
+    [CLE_PARTIES, parties, profils],
   );
 }
 
 /** Écrit une partie (voir `injecterParties`). */
-export const injecterPartie = (page, cle, partie) => injecterParties(page, { [cle]: partie });
+export const injecterPartie = (page, cle, partie, profils = null) => injecterParties(page, { [cle]: partie }, profils);

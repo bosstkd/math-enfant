@@ -12,6 +12,7 @@ import { COLLECTION_ALBUMS, IDS_ATTRIBUTIONS_GARDES, albumDepuis } from './album
 import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
 import { depotComptesMemoire, depotComptesMongo } from './compte.js';
 import { COLLECTION_PROGRESSIONS, depotProfilsMemoire, depotProfilsMongo } from './enfants.js';
+import { depotMigrationMongo, migrerDonneesSansProfil } from './migration.js';
 import { CALCUL_MONGO, NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauxReussis, regleNiveau } from '../../partage/niveaux.js';
 import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
@@ -143,6 +144,11 @@ export function creerDepotMongo(db) {
     ...depotComptesMongo(db),
     // profils d'enfants du compte (enfants.js, story #256) : suppression en cascade des données ci-dessous
     ...depotProfilsMongo(db),
+    // migration des données d'avant les profils d'enfants (migration.js, story #258)
+    ...depotMigrationMongo(db),
+    async migrerDonneesSansProfil() {
+      return migrerDonneesSansProfil(this);
+    },
     async initialiser() {
       await this.initialiserComptes();
       await this.initialiserProfils();
@@ -190,42 +196,19 @@ export function creerDepotMongo(db) {
     async lireReglages(profilId) {
       return reglagesDepuis(await reglages.findOne({ profilId }, { projection: { _id: 0 } }));
     },
-    // Clé du profil (en-tête X-Cle-Parent) : vrai si l'empreinte est celle du profil. Profil encore libre :
-    // réservé par cette clé seulement si `reservable` (app.js : identifiant dérivé de la clé, partage/profil.js).
-    async verifierCle(profilId, empreinte, reservable = true) {
-      const projection = { _id: 0, empreinteCleParent: 1 };
-      const existant = await reglages.findOne({ profilId }, { projection });
-      if (existant?.empreinteCleParent) return existant.empreinteCleParent === empreinte;
-      if (!reservable) return false;
-      try {
-        const document = await reglages.findOneAndUpdate(
-          { profilId, empreinteCleParent: { $exists: false } },
-          { $set: { empreinteCleParent: empreinte }, $setOnInsert: { creeLe: new Date() } },
-          { upsert: true, returnDocument: 'after', projection },
-        );
-        return document?.empreinteCleParent === empreinte;
-      } catch (err) {
-        // appropriation simultanée par une autre requête : on relit la clé retenue
-        if (err?.code !== DOUBLON) throw err;
-        return (await reglages.findOne({ profilId }, { projection }))?.empreinteCleParent === empreinte;
-      }
-    },
-    // Enregistre si la clé correspond à celle du profil (ou si le profil n'en a pas encore) ; sinon renvoie null.
-    // `sons` (booléen) : enregistré avec les opérations ; undefined = inchangé.
-    async enregistrerReglages(profilId, operationsActives, empreinte, sons) {
-      const champs = { operationsActives, misAJourLe: new Date(), empreinteCleParent: empreinte };
+    // Enregistre les réglages du profil (`sons` booléen ; undefined = inchangé) ; renvoie les réglages retenus.
+    // Accès déjà vérifié par l'API (profil du compte connecté). Deux premiers enregistrements simultanés : l'un
+    // crée le document, l'autre (refusé par l'index unique) recommence et l'incrémente.
+    async enregistrerReglages(profilId, operationsActives, sons) {
+      const champs = { operationsActives, misAJourLe: new Date() };
       if (typeof sons === 'boolean') champs.sons = sons;
+      const maj = { $set: champs, $inc: { version: 1 }, $setOnInsert: { creeLe: champs.misAJourLe } };
+      const options = { upsert: true, returnDocument: 'after' };
       try {
-        const document = await reglages.findOneAndUpdate(
-          { profilId, $or: [{ empreinteCleParent: { $exists: false } }, { empreinteCleParent: empreinte }] },
-          { $set: champs, $inc: { version: 1 } },
-          { upsert: true, returnDocument: 'after' },
-        );
-        return reglagesDepuis(document);
+        return reglagesDepuis(await reglages.findOneAndUpdate({ profilId }, maj, options));
       } catch (err) {
-        // profil existant protégé par une autre clé : l'upsert tente une insertion, refusée par l'index unique
-        if (err?.code === DOUBLON) return null;
-        throw err;
+        if (err?.code !== DOUBLON) throw err;
+        return reglagesDepuis(await reglages.findOneAndUpdate({ profilId }, maj, options));
       }
     },
     async lire(profilId) {
@@ -254,7 +237,7 @@ export function creerDepotMongo(db) {
           'totaux.exercices': { $add: [{ $ifNull: ['$totaux.exercices', 0] }, ajout.exercices] },
         };
         if (serie.numero) {
-          filtre.$or = [{ dernierNumero: { $exists: false } }, { dernierNumero: { $lt: serie.numero } }];
+          Object.assign(filtre, { $or: [{ dernierNumero: { $exists: false } }, { dernierNumero: { $lt: serie.numero } }] });
           $set.dernierNumero = { $literal: serie.numero };
         } else if (serie.id) {
           filtre.idsSeries = { $ne: serie.id };
@@ -278,9 +261,13 @@ export function creerDepotMongo(db) {
 // Dépôt en mémoire (tests, démarrage sans base).
 export function creerDepotMemoire() {
   const donnees = new Map(); // `${profilId}/${operation}` → { operation, niveau, derniereSerie?, totaux?, idsSeries? }
-  const reglages = new Map(); // profilId → { operationsActives, sons, misAJourLe, version, empreinteCleParent }
+  const reglages = new Map(); // profilId → { operationsActives, sons, misAJourLe, version }
   const albums = new Map(); // profilId → { autocollants, idsAttributions }
   const limites = new Map(); // clé de compteur → { n, fin }
+  const migrations = new Map(); // identifiant → marqueur
+  // collections de données de profil : clé du document → document ; progressions : `${profilId}/${operation}`
+  const collections = { [COLLECTION]: donnees, [COLLECTION_ALBUMS]: albums, [COLLECTION_REGLAGES]: reglages };
+  const profilDe = (collection, cle) => (collection === COLLECTION ? cle.slice(0, cle.indexOf('/')) : cle);
   const effacerDonnees = (profilId) => {
     for (const cle of donnees.keys()) if (cle.startsWith(`${profilId}/`)) donnees.delete(cle);
     reglages.delete(profilId);
@@ -290,6 +277,29 @@ export function creerDepotMemoire() {
     ...depotComptesMemoire(),
     ...depotProfilsMemoire({ effacerDonnees }),
     async initialiser() {},
+    async migrerDonneesSansProfil() {
+      return migrerDonneesSansProfil(this);
+    },
+    async lireMigration(id) {
+      return migrations.get(id) ?? null;
+    },
+    async noterMigration(id, contenu) {
+      if (!migrations.has(id)) migrations.set(id, { _id: id, ...contenu });
+    },
+    async documentsRattaches(collection) {
+      return [...collections[collection].entries()].map(([cle, d]) => ({ cle, profilId: profilDe(collection, cle), misAJourLe: d.misAJourLe }));
+    },
+    async rattacher(collection, cle, ancien, cible) {
+      const table = collections[collection];
+      const nouvelle = collection === COLLECTION ? `${cible}${cle.slice(cle.indexOf('/'))}` : cible;
+      if (!table.has(cle) || profilDe(collection, cle) !== ancien || table.has(nouvelle)) return false;
+      table.set(nouvelle, { ...table.get(cle), profilIdOrigine: ancien });
+      table.delete(cle);
+      return true;
+    },
+    async compterDocuments() {
+      return Object.fromEntries(Object.entries(collections).map(([nom, table]) => [nom, table.size]));
+    },
     /** Tests : vrai si le dépôt garde encore une donnée (progression, réglages, album) du profil. */
     contientDonnees(profilId) {
       return [...donnees.keys()].some((c) => c.startsWith(`${profilId}/`)) || reglages.has(profilId) || albums.has(profilId);
@@ -308,6 +318,7 @@ export function creerDepotMemoire() {
       const actuel = albums.get(profilId) ?? { autocollants: {}, idsAttributions: [] };
       if (!actuel.idsAttributions.includes(id)) {
         albums.set(profilId, {
+          misAJourLe: new Date(),
           autocollants: { ...actuel.autocollants, [autocollant]: (actuel.autocollants[autocollant] ?? 0) + 1 },
           idsAttributions: [...actuel.idsAttributions, id].slice(-IDS_ATTRIBUTIONS_GARDES),
         });
@@ -317,22 +328,14 @@ export function creerDepotMemoire() {
     async lireReglages(profilId) {
       return reglagesDepuis(reglages.get(profilId));
     },
-    async verifierCle(profilId, empreinte, reservable = true) {
+    async enregistrerReglages(profilId, operationsActives, sons) {
       const actuel = reglages.get(profilId);
-      if (actuel?.empreinteCleParent) return actuel.empreinteCleParent === empreinte;
-      if (!reservable) return false;
-      reglages.set(profilId, { ...actuel, empreinteCleParent: empreinte });
-      return true;
-    },
-    async enregistrerReglages(profilId, operationsActives, empreinte, sons) {
-      const actuel = reglages.get(profilId);
-      if (actuel?.empreinteCleParent && actuel.empreinteCleParent !== empreinte) return null;
       reglages.set(profilId, {
+        ...actuel,
         operationsActives: [...operationsActives],
         sons: typeof sons === 'boolean' ? sons : actuel?.sons,
         misAJourLe: new Date(),
         version: (actuel?.version ?? 0) + 1,
-        empreinteCleParent: empreinte,
       });
       return reglagesDepuis(reglages.get(profilId));
     },
@@ -342,7 +345,7 @@ export function creerDepotMemoire() {
     async enregistrer(profilId, operation, niveauDemande, serie) {
       const cle = `${profilId}/${operation}`;
       const actuel = donnees.get(cle) ?? { operation, niveau: NIVEAU_MIN };
-      const garde = { ...actuel, niveau: niveauRetenu(actuel.niveau, niveauDemande, serie) };
+      const garde = { ...actuel, niveau: niveauRetenu(actuel.niveau, niveauDemande, serie), misAJourLe: new Date() };
       const dejaRecue = serie?.numero
         ? serie.numero <= (actuel.dernierNumero ?? 0)
         : Boolean(serie?.id && actuel.idsSeries?.includes(serie.id));

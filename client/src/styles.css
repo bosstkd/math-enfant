@@ -788,6 +788,14 @@ body {
   color: var(--couleur-attention);
 }
 
+.compte-parent__reconnexion {
+  margin: 0 0 var(--espace-m);
+  padding: var(--espace-s) var(--espace-m);
+  border-radius: var(--arrondi-l);
+  background: var(--couleur-attention-pale);
+  color: var(--couleur-attention);
+}
+
 .barre-compte {
   width: 100%;
   display: flex;
@@ -981,6 +989,48 @@ body {
 
 .consultation-parent {
   width: 100%;
+}
+
+/* Sélecteur de profil du mode parent (story #258) : avatars des enfants, le profil choisi est encadré. */
+.selecteur-profil {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--espace-s);
+  margin: 0 0 var(--espace-m);
+}
+
+.bouton-selecteur-profil {
+  min-width: var(--touche);
+  min-height: var(--touche);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-s);
+  padding: var(--espace-xs) var(--espace-m) var(--espace-xs) var(--espace-xs);
+  border: 3px solid var(--couleur-bordure);
+  border-radius: var(--arrondi-pilule);
+  background: var(--couleur-surface);
+  color: var(--couleur-texte);
+  font: inherit;
+  font-size: var(--texte-normal);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-selecteur-profil[aria-pressed='true'] {
+  border-color: var(--couleur-accent);
+  background: var(--couleur-surface-douce);
+  font-weight: 700;
+}
+
+.bouton-selecteur-profil__surnom {
+  overflow-wrap: anywhere;
+}
+
+.consultation-parent__profil {
+  margin: 0 0 var(--espace-s);
+  font-size: var(--texte-normal);
+  text-align: center;
 }
 
 .tableau-parent {
@@ -2987,4 +3037,96 @@ body {
 .bouton-mettre-a-jour:disabled {
   cursor: default;
   opacity: 0.7;
+}
+
+/* Écran des avatars (story #257) : un gros bouton par profil d'enfant, surnom en légende facultative. */
+.choix-joueur {
+  align-items: center;
+}
+
+.choix-joueur__liste {
+  width: 100%;
+  max-width: 720px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--espace-l);
+}
+
+.choix-joueur__element {
+  display: flex;
+  justify-content: center;
+}
+
+.bouton-joueur {
+  width: 100%;
+  min-width: var(--touche-haute);
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-s);
+  padding: var(--espace-m);
+  border: 4px solid var(--couleur-accent);
+  border-radius: var(--arrondi-xxl);
+  background: var(--couleur-surface);
+  color: var(--couleur-texte);
+  font: inherit;
+  font-size: var(--texte-normal);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-joueur:focus-visible {
+  outline: 4px solid var(--couleur-texte);
+  outline-offset: 3px;
+}
+
+.bouton-joueur__surnom {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.avatar-enfant--grand {
+  width: 96px;
+  height: 96px;
+  font-size: var(--texte-geant);
+}
+
+.avatar-enfant--petit {
+  width: 44px;
+  height: 44px;
+  font-size: var(--texte-moyen);
+}
+
+/* Seul bouton de l'écran des avatars sans profil : vers le mode parent (question de contrôle). */
+.bouton-parent--seul {
+  min-height: var(--touche-haute);
+  font-size: var(--texte-normal);
+}
+
+/* Bande de l'espace enfant : « Changer de joueur » à gauche, bouton son à droite. */
+.bouton-changer-joueur {
+  flex: none;
+  min-width: var(--touche);
+  min-height: var(--touche);
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--espace-xs);
+  border: 3px solid var(--couleur-texte);
+  border-radius: var(--arrondi-rond);
+  background: var(--couleur-surface);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.bouton-changer-joueur:focus-visible {
+  outline: 4px solid var(--couleur-accent);
+  outline-offset: 3px;
 }

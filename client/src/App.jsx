@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import EspaceEnfant from './components/EspaceEnfant.jsx';
 import Accueil from './pages/Accueil.jsx';
 import Album from './pages/Album.jsx';
+import ChoixJoueur from './pages/ChoixJoueur.jsx';
 import Boutique from './pages/Boutique.jsx';
 import Dizaines from './pages/Dizaines.jsx';
 import EspaceOperation from './pages/EspaceOperation.jsx';
@@ -28,7 +29,7 @@ export default function App() {
 
   return (
     <Routes>
-      {/* Espace enfant : mise en page commune (bouton son). */}
+      {/* Espace enfant : mise en page commune (bouton son, changer de joueur) et entrée au lancement (story #257). */}
       <Route element={<EspaceEnfant />}>
         <Route path="/" element={<Accueil />} />
         <Route path="/operation/:id" element={<EspaceOperation />} />
@@ -40,6 +41,7 @@ export default function App() {
         <Route path="/dizaines" element={<Dizaines />} />
         <Route path="/progression" element={<Progression />} />
         <Route path="/album" element={<Album />} />
+        <Route path="/joueurs" element={<ChoixJoueur />} />
       </Route>
       <Route path="/parent" element={<ModeParent />} />
       <Route path="*" element={<Navigate to="/" replace />} />

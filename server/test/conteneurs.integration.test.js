@@ -1,10 +1,9 @@
 // Services démarrés par docker-compose.test.yml (service « tests ») : l'API répond sur sa route de santé avec
 // MongoDB 4.4.29 connecté, le front construit est servi par nginx et relaie /api/ vers l'API, et une progression
 // écrite par l'API est relue depuis la base. Ailleurs (URL_API_TEST / URL_FRONT_TEST absentes) : sauté.
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { profilDepuisCle } from '../../partage/profil.js';
-import { motDePasseTest, ouvrirSession } from './session.js';
+import { creerProfils, motDePasseTest, ouvrirSession } from './session.js';
 
 const API = process.env.URL_API_TEST;
 const FRONT = process.env.URL_FRONT_TEST;
@@ -18,10 +17,9 @@ describe.skipIf(!API)('API démarrée (conteneur api)', () => {
   });
 
   it('enregistre puis relit une progression dans MongoDB 4.4.29', async () => {
-    const cle = randomBytes(32).toString('hex');
-    const profil = profilDepuisCle(cle);
     const cookie = await ouvrirSession(API); // compte parent + session exigés (story #255)
-    const entetes = { 'Content-Type': 'application/json', 'X-Cle-Parent': cle, cookie };
+    const [profil] = await creerProfils(API, cookie, 1); // profil d'enfant du compte (story #258)
+    const entetes = { 'Content-Type': 'application/json', cookie };
     const corps = { niveau: 2, serie: { niveau: 1, bonnes: 5, id: randomUUID() } };
     const ecrit = await obtenir(`${API}/api/profils/${profil}/progression/addition`, {
       method: 'PUT',
@@ -44,7 +42,7 @@ describe.skipIf(!FRONT)('Compte parent à travers le front (nginx → api → mo
   it('inscription, connexion (cookie httpOnly SameSite=Strict), déconnexion puis 401 avec l’ancien cookie', async () => {
     const email = `Parent-${randomUUID()}@Exemple.fr`;
     const motDePasse = motDePasseTest();
-    const album = `${FRONT}/api/profils/${randomUUID()}/album`;
+    let album = `${FRONT}/api/profils/${randomUUID()}/album`;
     expect((await obtenir(album)).status).toBe(401);
     expect((await poster('/api/compte', { email, motDePasse: 'abcdefg' })).status).toBe(400);
     expect((await poster('/api/compte', { email, motDePasse })).status).toBe(200);
@@ -54,9 +52,12 @@ describe.skipIf(!FRONT)('Compte parent à travers le front (nginx → api → mo
     expect(await mauvais.text()).toBe(await inconnu.text());
     const connexion = await poster('/api/session', { email, motDePasse });
     expect(connexion.status).toBe(200);
-    expect(await connexion.json()).toEqual({ email: email.toLowerCase() });
+    expect(await connexion.json()).toEqual({ email: email.toLowerCase(), compteId: expect.any(String) });
     expect(connexion.headers.get('set-cookie')).toMatch(/; Max-Age=2592000; HttpOnly; SameSite=Strict/);
     const cookie = connexion.headers.get('set-cookie').split(';')[0];
+    expect((await obtenir(album, { headers: { cookie } })).status).toBe(403); // profil inconnu de ce compte
+    const [profil] = await creerProfils(FRONT, cookie, 1);
+    album = `${FRONT}/api/profils/${profil}/album`;
     expect((await obtenir(album, { headers: { cookie } })).status).toBe(200);
     expect((await obtenir(`${FRONT}/api/session`, { method: 'DELETE', headers: { cookie } })).status).toBe(204);
     expect((await obtenir(album, { headers: { cookie } })).status).toBe(401);

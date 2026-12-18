@@ -2,13 +2,16 @@
 // correction affichée, niveau adapté aux réponses, série enregistrée auprès de l'API.
 import { expect, test } from '@playwright/test';
 import { CLE_PARTIE_BOUTIQUE, partieValeursMelees } from './partieMelee.js';
-import { clePartie, injecterPartie, partiePartageCourt } from './partiesCourtes.js';
-import { boutonReponse, distribuerParts, partageBoutique, repondreDizaines, resultatAffiche, simulerApi, verifierMiseEnPage } from './outils.js';
+import { clePartie, injecterPartie, partieAuCalcul, partiePartageCourt, serieDuJeu } from './partiesCourtes.js';
+import {
+  JOUEUR_E2E, activerJoueur, boutonReponse, cleDuJoueur, distribuerParts, partageBoutique, repondreDizaines, resultatAffiche, simulerApi,
+  verifierMiseEnPage,
+} from './outils.js';
 
 test.use({ viewport: { width: 360, height: 640 } });
 
-test('5 bonnes réponses : correction, niveau 2 atteint et série envoyée à l’API', async ({ page }) => {
-  const envois = await simulerApi(page);
+test('5 bonnes réponses : correction, niveau 2 atteint et série envoyée à l’API pour le profil actif', async ({ page }) => {
+  const envois = await simulerApi(page, { joueur: true });
   await page.goto('./');
   await page.getByRole('button', { name: /Addition/ }).click();
   await expect(page).toHaveURL(/\/test\/les-maths-en-jouant\/operation\/addition$/);
@@ -22,10 +25,10 @@ test('5 bonnes réponses : correction, niveau 2 atteint et série envoyée à l�
 
   await expect(page.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
   await expect.poll(() => envois.length).toBe(1);
-  expect(envois[0].url).toMatch(/\/test\/les-maths-en-jouant\/api\/profils\/[0-9a-f-]{36}\/progression\/addition$/);
+  expect(envois[0].url).toMatch(new RegExp(`/test/les-maths-en-jouant/api/profils/${JOUEUR_E2E.id}/progression/addition$`));
   expect(envois[0].corps).toMatchObject({ niveau: 2, serie: { niveau: 1, bonnes: 5, numero: 1 } });
   expect(Date.parse(envois[0].corps.serie.le)).not.toBeNaN(); // date de jeu envoyée avec la série
-  expect(envois[0].cle).toMatch(/^[0-9a-f]{64}$/); // clé du profil (X-Cle-Parent)
+  expect(envois[0].cle).toBeUndefined(); // plus de clé de profil : session du compte + profil du compte (story #258)
 
   // Autocollant gagné pour la série terminée.
   await expect(page.getByText('Tu as gagné un autocollant !')).toBeVisible();
@@ -57,6 +60,7 @@ test('série jouée hors ligne : gardée dans le navigateur puis envoyée au ret
     }
     return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
+  await activerJoueur(page);
   await page.goto('./');
   await page.getByRole('button', { name: /Addition/ }).click();
   for (let i = 0; i < 5; i++) {
@@ -64,7 +68,7 @@ test('série jouée hors ligne : gardée dans le navigateur puis envoyée au ret
     await page.getByRole('button', { name: 'Suivant' }).click();
   }
   await expect(page.getByRole('img', { name: 'Niveau 2 sur 3' })).toBeVisible();
-  const enAttente = () => page.evaluate(() => JSON.parse(localStorage.getItem('maths-en-jouant.envois') ?? '[]').length);
+  const enAttente = () => page.evaluate((c) => JSON.parse(localStorage.getItem(c) ?? '[]').length, cleDuJoueur('envois'));
   await expect.poll(enAttente).toBe(1);
   expect(envois).toEqual([]);
 
@@ -80,10 +84,15 @@ test('série jouée hors ligne : gardée dans le navigateur puis envoyée au ret
 
 // Partie quittée avant la fin (rechargement ou retour à l'accueil) : reprise au même calcul, brouillon compris,
 // puis enregistrée une seule fois en fin de série (jamais par réponse).
-const parties = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('maths-en-jouant.parties') ?? '{}'));
+// Parties du profil actif (story #282 : rangées par profil, `maths-en-jouant.parties.<profil>`).
+const parties = (page) =>
+  page.evaluate(() => {
+    const profil = JSON.parse(localStorage.getItem('maths-en-jouant.joueur') ?? 'null')?.id;
+    return JSON.parse(localStorage.getItem(profil ? `maths-en-jouant.parties.${profil}` : 'maths-en-jouant.parties') ?? '{}');
+  });
 
 test('reprise de partie : série de calcul rechargée, reprise au même calcul puis envoyée une fois', async ({ page }) => {
-  const envois = await simulerApi(page);
+  const envois = await simulerApi(page, { joueur: true });
   const repondre = async () => {
     await page.getByRole('button', { name: String(await resultatAffiche(page)), exact: true }).click();
     await page.getByRole('button', { name: 'Suivant' }).click();
@@ -122,9 +131,12 @@ test('reprise de partie : partage de la boutique quitté puis rouvert, parts don
 });
 
 test('reprise de partie : dizaines (Décomposer) rechargé, même nombre et même compteur, puis envoyée une fois', async ({ page }) => {
-  const envois = await simulerApi(page);
+  const envois = await simulerApi(page, { joueur: true });
+  // Parcours court (e2e/partiesCourtes.js) : partie quittée au 4e calcul, les trois premiers réussis.
+  await injecterPartie(page, clePartie('dizaines', 'decomposer'), partieAuCalcul(serieDuJeu('dizaines', 'decomposer'), 1, 3));
   await page.goto('./dizaines');
   await page.getByRole('button', { name: /Décomposer/ }).click();
+  await expect(page.getByRole('list', { name: 'Calcul 4 sur 5' })).toBeVisible();
   await repondreDizaines(page);
   await page.getByRole('button', { name: 'Suivant' }).click();
   const nombre = await page.getByTestId('nombre-cible').textContent();
@@ -132,14 +144,12 @@ test('reprise de partie : dizaines (Décomposer) rechargé, même nombre et mêm
   await page.reload();
   // le jeu rouvre sur le dernier mode touché : la partie de « Décomposer » reprend sans rien toucher
   await expect(page.getByRole('button', { name: /Décomposer/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('list', { name: 'Calcul 2 sur 5' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Calcul 5 sur 5' })).toBeVisible();
   await expect(page.getByTestId('nombre-cible')).toHaveText(nombre);
   await expect(page.getByRole('group', { name: 'Dizaines' }).getByTestId('valeur')).toHaveText('1');
   await page.getByRole('button', { name: 'Enlever une dizaine' }).click();
-  for (let i = 2; i <= 5; i++) {
-    await repondreDizaines(page);
-    await page.getByRole('button', { name: 'Suivant' }).click();
-  }
+  await repondreDizaines(page);
+  await page.getByRole('button', { name: 'Suivant' }).click();
   await expect.poll(() => envois.length).toBe(1);
   expect(envois[0].url).toMatch(/\/progression\/dizaines$/);
   expect(envois[0].corps).toMatchObject({ niveau: 2, serie: { niveau: 1, bonnes: 5 } });

@@ -56,6 +56,10 @@ export function depotProfilsMongo(db) {
       }
       return null;
     },
+    /** Identifiants de tous les profils d'enfants de l'installation (migration, story #258). */
+    async idsProfils() {
+      return (await profils.find({}, { projection: { _id: 1 } }).toArray()).map((d) => String(d._id));
+    },
     /** Modifie surnom et/ou avatar d'un profil du compte ; null s'il n'existe pas (ou plus) pour ce compte. */
     async modifierProfil(profilId, compteId, champs) {
       const d = await profils.findOneAndUpdate({ _id: profilId, compteId }, { $set: champs }, { returnDocument: 'after' });
@@ -86,6 +90,9 @@ export function depotProfilsMemoire({ effacerDonnees }) {
       const profil = { id: randomUUID(), compteId, surnom, avatarId };
       profils.set(profil.id, profil);
       return { id: profil.id, surnom, avatarId };
+    },
+    async idsProfils() {
+      return [...profils.keys()];
     },
     async modifierProfil(profilId, compteId, champs) {
       const actuel = profils.get(profilId);

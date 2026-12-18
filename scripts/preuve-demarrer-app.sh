@@ -335,7 +335,7 @@ if [ "$phase" = releve ]; then
   ecriture_lancee=1
   fin=$((SECONDS + DELAI_ECRITURE))
   until docker logs "$ECRITURE" 2>&1 | grep -q 'Waiting for connections'; do
-    if [ "$SECONDS" -ge "$fin" ] || [ "$(docker inspect --format '{{.State.Running}}' "$ECRITURE" 2>/dev/null)" != true ]; then break; fi
+    if [ "$SECONDS" -gt "$fin" ] || [ "$(docker inspect --format '{{.State.Running}}' "$ECRITURE" 2>/dev/null)" != true ]; then break; fi
     sleep 2
   done
   if docker logs "$ECRITURE" 2>&1 | grep -q 'Waiting for connections' && docker stop -t 60 "$ECRITURE" >>"$dest/volume-version8.txt" 2>&1; then
@@ -418,7 +418,7 @@ else critere apres-wsl "WSL redémarré après le relevé (btime ${demarrage:-?}
 
 echo "2/4 Docker et services revenus seuls (aucune commande lancée ; ${DELAI_SANTE} s au plus)"
 limite=$((SECONDS + DELAI_SANTE))
-until [ "$(etat_docker)" = pret ] || [ "$SECONDS" -ge "$limite" ]; do sleep 2; done
+until [ "$(etat_docker)" = pret ] || [ "$SECONDS" -gt "$limite" ]; do sleep 2; done
 etat=$(etat_docker)
 if [ "$etat" = pret ]; then critere apres-wsl "Docker redémarré seul avec WSL" OK
 else critere apres-wsl "Docker redémarré seul avec WSL" "NON CONFORME (état ${etat:-inconnu})"; fi
@@ -429,7 +429,7 @@ while :; do
   done)
   sains=$(grep -c ' healthy running ' <<<"$etats")
   [ "$sains" -ge 3 ] && break
-  [ "$SECONDS" -lt "$limite" ] || break
+  [ "$SECONDS" -le "$limite" ] || break
   sleep 2
 done
 printf '%s\n' "$etats" | masquer >"$dest/conteneurs.txt"

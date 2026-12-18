@@ -1,5 +1,4 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { profilDepuisCle } from '../../partage/profil.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
 import { demarrerApi } from './session.js';
@@ -17,10 +16,10 @@ import {
   serieValide,
 } from '../src/progression.js';
 
-// Profils dérivés de leur clé (partage/profil.js) : seule cette clé peut réserver le profil.
-const PROFIL = profilDepuisCle('c'.repeat(64));
-const AUTRE_CLE = 'f'.repeat(64);
-const AUTRE = profilDepuisCle(AUTRE_CLE);
+// Deux profils d'enfants du compte de la session (créés par demarrer(), story #258) ; identifiant fixe pour les tests
+// du dépôt seul.
+let PROFIL = '0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70';
+let AUTRE;
 const DEFAUT = { addition: 1, soustraction: 1, multiplication: 1, division: 1, dizaines: 1 };
 const SANS_SERIE = { addition: null, soustraction: null, multiplication: null, division: null, dizaines: null };
 const ZERO = { bonnes: 0, exercices: 0 };
@@ -57,16 +56,14 @@ let serveur;
 let fetch = globalThis.fetch;
 let base;
 async function demarrer(options) {
-  ({ serveur, base, fetch } = await demarrerApi(creerApp, options));
+  ({ serveur, base, fetch, profils: [PROFIL, AUTRE] } = await demarrerApi(creerApp, options));
   return base;
 }
 afterEach(() => serveur?.close());
 
-// Clé du profil (en-tête X-Cle-Parent) exigée par la progression : la même pour tous les appels de ces tests.
-const CLE = 'c'.repeat(64);
-const lire = (url, cle = CLE) => fetch(url, { headers: cle ? { 'X-Cle-Parent': cle } : {} });
-const put = (url, corps, cle = CLE) =>
-  fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json', ...(cle ? { 'X-Cle-Parent': cle } : {}) }, body: typeof corps === 'string' ? corps : JSON.stringify(corps) });
+const lire = (url) => fetch(url);
+const put = (url, corps) =>
+  fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: typeof corps === 'string' ? corps : JSON.stringify(corps) });
 
 // Monte une opération jusqu'au niveau voulu par des séries réussies (5/5), comme le ferait le client.
 async function monter(url, profil, operation, cible) {
@@ -93,7 +90,7 @@ describe('API de progression', () => {
 
     const lu = await (await lire(`${url}/api/profils/${PROFIL}/progression`)).json();
     expect(lu.niveaux).toEqual({ ...DEFAUT, addition: 2, division: 3 });
-    const autre = await (await lire(`${url}/api/profils/${AUTRE}/progression`, AUTRE_CLE)).json();
+    const autre = await (await lire(`${url}/api/profils/${AUTRE}/progression`)).json();
     expect(autre.niveaux).toEqual(DEFAUT);
   });
 
@@ -133,20 +130,20 @@ describe('API de progression', () => {
 
   it.each([
     ['profil invalide', 'pas-un-uuid', 'addition', { niveau: 2 }],
-    ['opération inconnue', PROFIL, 'racine', { niveau: 2 }],
-    ['niveau trop haut', PROFIL, 'addition', { niveau: 4 }],
-    ['niveau nul', PROFIL, 'addition', { niveau: 0 }],
-    ['niveau non entier', PROFIL, 'addition', { niveau: 1.5 }],
-    ['niveau en texte', PROFIL, 'addition', { niveau: '2' }],
-    ['niveau absent', PROFIL, 'addition', {}],
-    ['JSON illisible', PROFIL, 'addition', '{niveau'],
-    ['série non objet', PROFIL, 'addition', { niveau: 2, serie: 4 }],
-    ['série : bonnes > 5', PROFIL, 'addition', { niveau: 2, serie: { niveau: 1, bonnes: 6 } }],
-    ['série : bonnes négatives', PROFIL, 'addition', { niveau: 2, serie: { niveau: 1, bonnes: -1 } }],
-    ['série : niveau absent', PROFIL, 'addition', { niveau: 2, serie: { bonnes: 4 } }],
+    ['opération inconnue', 'PROFIL', 'racine', { niveau: 2 }],
+    ['niveau trop haut', 'PROFIL', 'addition', { niveau: 4 }],
+    ['niveau nul', 'PROFIL', 'addition', { niveau: 0 }],
+    ['niveau non entier', 'PROFIL', 'addition', { niveau: 1.5 }],
+    ['niveau en texte', 'PROFIL', 'addition', { niveau: '2' }],
+    ['niveau absent', 'PROFIL', 'addition', {}],
+    ['JSON illisible', 'PROFIL', 'addition', '{niveau'],
+    ['série non objet', 'PROFIL', 'addition', { niveau: 2, serie: 4 }],
+    ['série : bonnes > 5', 'PROFIL', 'addition', { niveau: 2, serie: { niveau: 1, bonnes: 6 } }],
+    ['série : bonnes négatives', 'PROFIL', 'addition', { niveau: 2, serie: { niveau: 1, bonnes: -1 } }],
+    ['série : niveau absent', 'PROFIL', 'addition', { niveau: 2, serie: { bonnes: 4 } }],
   ])('PUT refusé (400) : %s', async (_cas, profil, operation, corps) => {
     const url = await demarrer({ obtenirDepot: () => creerDepotMemoire() });
-    const rep = await put(`${url}/api/profils/${profil}/progression/${operation}`, corps);
+    const rep = await put(`${url}/api/profils/${profil === 'PROFIL' ? PROFIL : profil}/progression/${operation}`, corps);
     expect(rep.status).toBe(400);
     expect((await rep.json()).erreur).toBeTruthy();
   });
@@ -220,7 +217,7 @@ describe('API de progression', () => {
 
   it('erreur du dépôt : 500 sans détail technique', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const depot = { ...creerDepotMemoire(), verifierCle: async () => true, lire: async () => { throw new Error('secret interne'); } };
+    const depot = { ...creerDepotMemoire(), lire: async () => { throw new Error('secret interne'); } };
     const url = await demarrer({ obtenirDepot: () => depot });
     const rep = await lire(`${url}/api/profils/${PROFIL}/progression`);
     expect(rep.status).toBe(500);
@@ -555,38 +552,5 @@ describe('Date de la série : celle où elle a été jouée', () => {
     expect(serieValide({ niveau: 1, bonnes: 3, numero: 2, le: '2026-12-01T09:00:00.000Z', cumul: { bonnes: 0, exercices: 5 } })).toBe(true);
     expect(serieValide({ niveau: 1, bonnes: 3, le: 12 })).toBe(false);
     expect(serieValide({ niveau: 1, bonnes: 3, cumul: { bonnes: 1, exercices: 3 } })).toBe(false);
-  });
-});
-
-describe('Clé du profil : dépôts', () => {
-  it('mémoire : la première empreinte reçue protège le profil', async () => {
-    const depot = creerDepotMemoire();
-    expect(await depot.verifierCle(PROFIL, 'e1')).toBe(true);
-    expect(await depot.verifierCle(PROFIL, 'e1')).toBe(true);
-    expect(await depot.verifierCle(PROFIL, 'e2')).toBe(false);
-    expect(await depot.enregistrerReglages(PROFIL, ['addition'], 'e2')).toBeNull();
-    expect(await depot.enregistrerReglages(PROFIL, ['addition'], 'e1')).toMatchObject({ version: 1 });
-  });
-
-  it('MongoDB : lecture puis appropriation atomique (upsert filtré) ; course perdue (E11000) → relecture', async () => {
-    const col = {
-      findOne: vi.fn(async () => null),
-      findOneAndUpdate: vi.fn(async (_f, maj) => ({ empreinteCleParent: maj.$set.empreinteCleParent })),
-    };
-    const depot = creerDepotMongo({ collection: () => col });
-    expect(await depot.verifierCle(PROFIL, 'e1')).toBe(true);
-    const [filtre, maj, options] = col.findOneAndUpdate.mock.calls[0];
-    expect(filtre).toEqual({ profilId: PROFIL, empreinteCleParent: { $exists: false } });
-    expect(maj.$set).toEqual({ empreinteCleParent: 'e1' });
-    expect(maj).not.toHaveProperty('$inc'); // l'appropriation ne crée pas de version de réglages
-    expect(options).toMatchObject({ upsert: true });
-
-    col.findOne.mockResolvedValueOnce({ empreinteCleParent: 'e1' });
-    expect(await depot.verifierCle(PROFIL, 'e2')).toBe(false);
-    expect(col.findOneAndUpdate).toHaveBeenCalledTimes(1);
-
-    col.findOneAndUpdate.mockRejectedValueOnce(Object.assign(new Error('E11000'), { code: 11000 }));
-    col.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ empreinteCleParent: 'e3' });
-    expect(await depot.verifierCle(PROFIL, 'e2')).toBe(false);
   });
 });

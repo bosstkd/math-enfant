@@ -228,7 +228,7 @@ describe('scripts/verifier-compose-devpilot.sh (environnement DevPilot sous Dock
   *"exec -T web wget"*api/sante*) echo "\${SANTE:-{\\"statut\\":\\"ok\\",\\"base\\":\\"connectee\\"}}" ;;
   *"exec -T web wget"*assets*) exit 0 ;;
   *"exec -T web wget"*) echo '${html}' ;;
-  *"exec -T"*" api node"*profilDepuisCle*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
+  *"exec -T"*" api node"*creerProfilVerification*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
   *"exec -T"*" api node"*api/compte*) echo "\${COOKIE_SIMULE-lmej_session=id.signature}" ;;
   *"exec -T"*" api node"*) exit \${NODE_CODE:-0} ;;
   *) exit 0 ;;
@@ -275,12 +275,14 @@ esac`;
     // Application installable : en-têtes du manifeste et du service worker lus sur le vrai nginx (story #247).
     expect(sans).toContain('exec -T web wget -q -S -O /dev/null http://127.0.0.1:8080/manifest.webmanifest');
     expect(sans).toContain('exec -T web wget -q -S -O /dev/null http://127.0.0.1:8080/sw.js');
-    const derivation = sans.find((a) => a.includes('profilDepuisCle'));
-    expect(derivation).toMatch(/^exec -T -e CLE=[0-9a-f]{64} api node .*\/app\/partage\/profil\.js/);
     const session = sans.find((a) => /^exec -T api node .*api\/compte/.test(a));
     expect(session).toContain('http://web:8080/api/session');
-    const node = sans.find((a) => /^exec -T (-e \S+ )*api node/.test(a) && !a.includes('profilDepuisCle') && !a.includes('api/compte'));
-    expect(node).toMatch(/-e PROFIL=0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 -e CLE=[0-9a-f]{64} -e COOKIE api node/);
+    // profil d'enfant créé par le compte de vérification (story #258), après la session
+    const creation = sans.findIndex((a) => a.includes('creerProfilVerification'));
+    expect(sans[creation]).toMatch(/^exec -T -e COOKIE api node .*http:\/\/web:8080\/api\/profils/);
+    expect(creation).toBeGreaterThan(sans.indexOf(session));
+    const node = sans.find((a) => /^exec -T (-e \S+ )*api node/.test(a) && !a.includes('creerProfilVerification') && !a.includes('api/compte'));
+    expect(node).toMatch(/-e PROFIL=0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 -e COOKIE api node/);
     expect(node).toMatch(/method: "PUT"/);
     expect(node).toContain('http://web:8080/api/profils/');
     expect(sans.at(-1)).toBe('down -v --remove-orphans');
@@ -481,16 +483,16 @@ esac`;
     // synchrones, durent jusqu'à 10 s sous la charge de devpilot-verify.sh) → délai large (story #243).
   }, 90000);
 
-  it('progression écrite puis relue avec la clé du profil (en-tête X-Cle-Parent exigé par l’API)', () => {
+  it('progression écrite puis relue pour un profil d’enfant du compte de vérification (story #258)', () => {
     const script = lire('scripts/verifier-compose-devpilot.sh');
-    // Clé du profil aléatoire (32 octets en hexadécimal), générée une fois et relue aux étapes suivantes.
-    expect(script).toContain("CLE=$(od -An -tx1 -N32 /dev/urandom | tr -d ' \\n')");
-    expect(script).toContain('const cle = { "X-Cle-Parent": process.env.CLE, cookie: process.env.COOKIE };');
+    expect(script).not.toMatch(/X-Cle-Parent|partage\/profil\.js/);
+    expect(script).toContain('[[ "$PROFIL" =~ ^[0-9a-f-]{36}$ ]] || echec "profil d\'enfant illisible ($PROFIL)"');
+    expect(script).toContain('const session = { cookie: process.env.COOKIE };');
     // story #255 : session du compte parent exigée (401 sans elle), ouverte une fois et gardée par MongoDB
     expect(script).toContain('if (sansSession.status !== 401)');
     expect(script).toContain('[[ "$COOKIE" == lmej_session=* ]] || echec "cookie de session absent ($COOKIE)"');
-    expect(script).toMatch(/headers: \{ "Content-Type": "application\/json", \.\.\.cle \}/);
-    expect(script).toContain('fetch(url, { headers: cle })');
+    expect(script).toMatch(/headers: \{ "Content-Type": "application\/json", \.\.\.session \}/);
+    expect(script).toContain('fetch(url, { headers: session })');
   });
 
   it('échoue si le compte parent ou la session ne peuvent être ouverts', () => {
@@ -545,7 +547,7 @@ describe('scripts/forcer-panne-mongo-devpilot.sh (panne de mongo forcée, D543)'
   *"exec -T web cat /etc/nginx/conf.d/default.conf"*) printf 'resolver 127.0.0.11 valid=10s;\\nset $relais_api http://api:3000;\\nproxy_set_header Host $host;\\n' ;;
   *" logs api"*) printf 'MongoDB indisponible\\nMongoDB indisponible\\nMongoDB indisponible\\n' ;;
   *"exec -T mongo mongo --quiet --eval db.getSiblingDB"*) exit 1 ;;
-  *profilDepuisCle*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
+  *creerProfilVerification*) echo 0b5f0e2c-8a5d-4c3e-9f1a-2b3c4d5e6f70 ;;
   *api/compte*) echo lmej_session=id.signature ;;
   *) exit 0 ;;
 esac`;

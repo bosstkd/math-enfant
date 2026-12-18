@@ -129,6 +129,9 @@ test('lancée en mode standalone (fenêtre d’application, sans barre de naviga
   await avecProfil({ args: [`--app=${baseURL}`] }, async (contexte) => {
     const page = contexte.pages()[0] ?? (await contexte.waitForEvent('page'));
     await page.waitForURL(baseURL);
+    // La fenêtre --app charge l'adresse avant que l'API simulée (sansApi) soit posée : ce premier chargement a pu
+    // interroger le relais de « vite preview » et quitter l'accueil. On rouvre l'adresse, API simulée en place.
+    await page.goto(baseURL);
     await expect(page.getByRole('navigation', { name: 'Choisir une opération' })).toBeVisible();
     expect(await page.evaluate(() => matchMedia('(display-mode: standalone)').matches)).toBe(true);
     expect(await page.evaluate(() => matchMedia('(display-mode: browser)').matches)).toBe(false);

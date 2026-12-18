@@ -8,7 +8,7 @@ import { MESSAGES_BRAVO, MESSAGES_ENCOURAGEMENT } from '../src/logique/feedback.
 import { MESSAGES_FIN } from '../src/logique/progression.js';
 import { CLE_ENVOIS, CLE_SERIES, seriesLocales } from '../src/services/progression.js';
 import { CLE_REGLAGES } from '../src/services/reglages.js';
-import { CLE_MODE_DIZAINES, CLE_PARTIES } from '../src/services/parties.js';
+import { cleModeDizaines, cleParties } from '../src/services/parties.js';
 import { rendreApp } from './rendu.jsx';
 
 const activer = (operations) => localStorage.setItem(CLE_REGLAGES, JSON.stringify({ operationsActives: operations, version: 1 }));
@@ -168,7 +168,7 @@ describe('Modes du jeu', () => {
       await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     }
     expect(seriesLocales().dizaines).toMatchObject({ niveau: 1, bonnes: 5 });
-    expect(JSON.parse(localStorage.getItem(CLE_PARTIES))).not.toHaveProperty('dizaines-decomposer');
+    expect(JSON.parse(localStorage.getItem(cleParties()))).not.toHaveProperty('dizaines-decomposer');
   });
 
   it('mode retenu : rouvre sur le dernier mode touché ; la partie des autres modes reste gardée à part', async () => {
@@ -179,7 +179,7 @@ describe('Modes du jeu', () => {
     await utilisateur.click(screen.getByRole('button', { name: 'Suivant' }));
     await utilisateur.click(screen.getByRole('button', { name: /Lire/ }));
     premier.unmount();
-    expect(localStorage.getItem(CLE_MODE_DIZAINES)).toBe('lire');
+    expect(localStorage.getItem(cleModeDizaines())).toBe('lire');
 
     const second = rendreApp('/dizaines');
     expect(screen.getByRole('button', { name: /Lire/ })).toHaveAttribute('aria-pressed', 'true');
@@ -189,7 +189,7 @@ describe('Modes du jeu', () => {
     second.unmount();
 
     // valeur illisible : « Composer »
-    localStorage.setItem(CLE_MODE_DIZAINES, 'inconnu');
+    localStorage.setItem(cleModeDizaines(), 'inconnu');
     rendreApp('/dizaines');
     expect(screen.getByRole('button', { name: /Composer/ })).toHaveAttribute('aria-pressed', 'true');
   });
