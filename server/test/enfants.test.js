@@ -84,7 +84,7 @@ describe('API des profils d’enfants', () => {
     expect((await lister()).profils.map((p) => p.surnom)).toEqual(['L', 'a'.repeat(20)]);
   });
 
-  it('6 profils au plus : le 7e est refusé (400) ; une place libérée permet d’en recréer un', async () => {
+  it('6 profils au plus : le 7e est refusé (409, code limite-profils) ; une place libérée permet d’en recréer un', async () => {
     await demarrer();
     const ids = [];
     for (let i = 1; i <= PROFILS_MAX; i++) {
@@ -93,8 +93,8 @@ describe('API des profils d’enfants', () => {
       ids.push((await rep.json()).id);
     }
     const septieme = await creer({ surnom: 'Enfant 7', avatarId: 'chat' });
-    expect(septieme.status).toBe(400);
-    expect((await septieme.json()).erreur).toMatch(/6/);
+    expect(septieme.status).toBe(409);
+    expect(await septieme.json()).toEqual({ erreur: 'Nombre maximal de profils atteint (6)', code: 'limite-profils' });
     expect((await lister()).profils).toHaveLength(6);
     // les profils d'un autre compte ne comptent pas
     const autre = fetchAvecCookie(await ouvrirSession(base));

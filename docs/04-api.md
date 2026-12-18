@@ -88,7 +88,7 @@ Profils des enfants du compte connecté (gérés depuis « Mes enfants » du mod
 
 - `surnom` : de **1 à 20 caractères** (comptés un à un, accents compris), espaces de début et de fin retirés avant le contrôle et l'enregistrement, sans caractère de contrôle ; sinon `400` `{ "erreur": "Surnom invalide : de 1 à 20 caractères" }`.
 - `avatarId` : un des avatars embarqués dans l'application (dessins SVG, aucun service externe) : `chat`, `chien`, `lapin`, `panda`, `renard`, `tortue`, `dauphin`, `licorne` ; sinon `400` `{ "erreur": "Avatar inconnu" }`.
-- **6 profils au plus par compte** : le 7e reçoit `400` (limite garantie par la base même pour des créations simultanées).
+- **6 profils au plus par compte** : le 7e reçoit `409` `{ "erreur": "Nombre maximal de profils atteint (6)", "code": "limite-profils" }` (limite garantie par la base même pour des créations simultanées).
 - Sans session : `401` sur chaque route. Profil d'un autre compte : `403` `{ "erreur": "Ce profil appartient à un autre compte" }`. Profil inexistant : `404`. Identifiant illisible (pas un UUID v4) : `400`.
 
 ### GET /api/profils
@@ -251,6 +251,7 @@ Ajoute un exemplaire de l'autocollant gagné en fin de série (choisi par le nav
 | `401` | session du compte parent absente, falsifiée, expirée ou fermée (toutes les routes sauf santé, création de compte et connexion) ; connexion refusée (« E-mail ou mot de passe incorrect ») |
 | `403` | profil d'enfant d'un autre compte, ou inexistant, sur une route de données (progression, réglages, album) ; profil d'un autre compte sur `PATCH`/`DELETE /api/profils/{profilId}` |
 | `404` | route inconnue sous `/api` |
+| `409` | 7e profil d'enfant refusé (`code` `limite-profils` : 6 profils au plus par compte) |
 | `429` | trop de requêtes (voir « Limites de requêtes ») ou 5 connexions manquées en 15 minutes (même e-mail et même adresse IP) ; en-tête `Retry-After` |
 | `500` | erreur interne (sans détail technique) |
 | `503` | base de données pas encore connectée (compte, session, progression, réglages, album) |

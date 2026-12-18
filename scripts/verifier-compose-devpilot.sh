@@ -155,7 +155,7 @@ attendre_sante() {
         echec_service "$service_attendu" "santé et état : $etat_attendu"
       fi
     fi
-    if [ "$SECONDS" -ge "$fin" ]; then
+    if [ "$SECONDS" -gt "$fin" ]; then
       echec_service "$service_attendu" "toujours « $etat_attendu » après $DELAI_SANTE s"
     fi
     sleep "$PAUSE_SANTE"
@@ -173,7 +173,7 @@ COOKIE=
 attendre_base() {
   local fin=$((SECONDS + $1))
   until grep -q '"base":"connectee"' < <(dans_web /api/sante 2>/dev/null); do
-    [ "$SECONDS" -lt "$fin" ] || return 1
+    [ "$SECONDS" -le "$fin" ] || return 1
     sleep 3
   done
 }
@@ -293,7 +293,7 @@ dc stop mongo >/dev/null || echec "arrêt de mongo impossible"
 dc restart api >/dev/null || echec "redémarrage de l'API impossible"
 fin=$((SECONDS + 60))
 until [ "$(dc logs api 2>/dev/null | grep -c 'MongoDB indisponible')" -ge 3 ]; do
-  [ "$SECONDS" -lt "$fin" ] || echec "l'API ne réessaie pas la connexion"
+  [ "$SECONDS" -le "$fin" ] || echec "l'API ne réessaie pas la connexion"
   sleep 2
 done
 dc start mongo >/dev/null || echec "redémarrage de mongo impossible"

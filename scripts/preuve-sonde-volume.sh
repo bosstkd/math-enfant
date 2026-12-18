@@ -66,7 +66,7 @@ if docker volume create --label "com.docker.compose.project=$PROJET" --label com
   docker run -d --name "$ECRITURE" --network none -v "$VOLUME:/data/db" "$IMAGE_MONGO_RECENTE" >>"$travail/ecriture.txt" 2>&1; then
   fin=$((SECONDS + DELAI_ECRITURE))
   until docker logs "$ECRITURE" 2>&1 | grep -q 'Waiting for connections'; do
-    if [ "$SECONDS" -ge "$fin" ] || [ "$(docker inspect --format '{{.State.Running}}' "$ECRITURE" 2>/dev/null)" = false ]; then break; fi
+    if [ "$SECONDS" -gt "$fin" ] || [ "$(docker inspect --format '{{.State.Running}}' "$ECRITURE" 2>/dev/null)" = false ]; then break; fi
     sleep 2
   done
   if docker logs "$ECRITURE" 2>&1 | grep -q 'Waiting for connections' && docker stop -t 60 "$ECRITURE" >>"$travail/ecriture.txt" 2>&1; then

@@ -259,7 +259,7 @@ while :; do
   dc ps >"$travail/ps.txt" 2>&1
   non_sains=""
   for s in mongo api web; do grep -E "(^|[-_ ])$s([-_ ]|$)" "$travail/ps.txt" | grep -q '(healthy)' || non_sains+="$s "; done
-  [ -z "$non_sains" ] || [ "$SECONDS" -ge "$fin_attente" ] && break
+  [ -z "$non_sains" ] || [ "$SECONDS" -gt "$fin_attente" ] && break
   sleep "$PAUSE_SANTE"
 done
 { echo "Relevé du $(maintenant)"; echo "\$ docker compose -p $projet ps"; cat "$travail/ps.txt"; } >"$sortie/ps.txt"

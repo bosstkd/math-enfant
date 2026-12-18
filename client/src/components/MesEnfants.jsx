@@ -17,7 +17,9 @@ export const MESSAGE_SERVEUR_ENFANTS = 'Serveur injoignable pour l’instant : r
 export const AIDE_SURNOM = `Un surnom de 1 à ${SURNOM_MAX} caractères suffit : ni nom réel, ni âge, ni photo.`;
 export const confirmationSuppression = (surnom) => `Supprimer ${surnom} et toute sa progression ?`;
 
+// 409 = limite de PROFILS_MAX atteinte côté serveur (profil créé ailleurs, story #266) ; 400 = surnom ou avatar refusé.
 function messageStatut(statut) {
+  if (statut === 409) return MESSAGE_LIMITE;
   if (statut === 400) return MESSAGE_SURNOM;
   return MESSAGE_SERVEUR_ENFANTS;
 }
@@ -132,6 +134,15 @@ export default function MesEnfants({ onSessionPerdue = () => {}, onProfils = () 
 
   async function ajouter({ surnom, avatarId }) {
     const { statut, profil } = await creerProfil(surnom, avatarId);
+    if (statut === 409) {
+      // Limite atteinte sans que l'écran l'ait vu venir (profil ajouté depuis un autre appareil) : liste relue, la
+      // limite est alors expliquée sous « Ajouter un enfant » désactivé ; liste illisible → message de limite au formulaire.
+      const { profils: lus } = await listerProfils();
+      if (!lus) return statut;
+      setProfils(lus);
+      setAction(null);
+      return 'ok';
+    }
     if (!profil) return suite(statut);
     setProfils((liste) => [...liste, profil]);
     setAction(null);

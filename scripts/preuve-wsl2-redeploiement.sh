@@ -119,7 +119,7 @@ attendre_sante() {
     tous=1
     for s in "${SERVICES[@]}"; do [ "$(etat_service "$s")" = "healthy running" ] || tous=0; done
     [ "$tous" = 0 ] || return 0
-    [ "$SECONDS" -lt "$fin" ] || return 1
+    [ "$SECONDS" -le "$fin" ] || return 1
     sleep 2
   done
 }

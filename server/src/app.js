@@ -252,7 +252,8 @@ export function creerApp({
     if (!depot) return;
     try {
       const profil = await depot.creerProfil(req.session.compteId, normaliserSurnom(surnom), avatarId);
-      if (!profil) return res.status(400).json({ erreur: `Nombre maximal de profils atteint (${PROFILS_MAX})` });
+      // 409 (pas 400) : la demande est valide, c'est l'état du compte qui la refuse ; l'écran affiche la limite (story #266).
+      if (!profil) return res.status(409).json({ erreur: `Nombre maximal de profils atteint (${PROFILS_MAX})`, code: 'limite-profils' });
       await migrerSansBloquer(depot);
       res.status(201).json(profil);
     } catch (err) {

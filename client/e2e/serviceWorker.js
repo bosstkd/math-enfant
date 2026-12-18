@@ -68,6 +68,13 @@ export function apiAvecEtat() {
   return { etat, repondre };
 }
 
+// Connexion fermée après **chaque** réponse (API, fichiers du build, sw.js, 502) : aucune connexion inactive ne reste
+// dans le pool du navigateur. Story #262 ne le faisait que pour l'API ; une connexion gardée d'un fichier du build,
+// détruite par `couper()`, pouvait être réutilisée par WebKit au retour du réseau : le premier envoi relancé par
+// `online` échouait et la série n'était renvoyée qu'au renvoi périodique (15 s), après le délai d'`expect.poll`
+// (CI de main, run 91 : « série jouée hors ligne… » sous WebKit, story #266).
+export const FERMER = Object.freeze({ connection: 'close' });
+
 /**
  * Relais HTTP local (127.0.0.1, port libre, origine propre à chaque test) vers l'interface `cible`, même préfixe :
  * il sert le vrai build et l'API simulée (`api`, chemins contenant `/api/`).
@@ -94,15 +101,13 @@ export async function relaisApplication(cible, { fichierServiceWorker = 'sw.js',
         const morceaux = [];
         for await (const m of req) morceaux.push(m);
         const { statut, corps, entetes = {} } = api.repondre(req.method, url.pathname, Buffer.concat(morceaux).toString());
-        // connexion fermée après chaque réponse d'API : `couper()` ne laisse aucune connexion inactive détruite que le
-        // moteur réutiliserait (WebKit pouvait alors attendre la réponse jusqu'au délai du test).
-        res.writeHead(statut, { 'content-type': 'application/json', 'cache-control': 'no-store', connection: 'close', ...entetes });
+        res.writeHead(statut, { 'content-type': 'application/json', 'cache-control': 'no-store', ...FERMER, ...entetes });
         res.end(JSON.stringify(corps));
         return;
       }
       if (url.pathname.endsWith(`/${fichierServiceWorker}`)) etat.telechargements += 1;
       if (etat.suivante && url.pathname.endsWith(`/${fichierServiceWorker}`)) {
-        res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' });
+        res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache', ...FERMER });
         res.end(etat.suivante);
         return;
       }
@@ -110,10 +115,10 @@ export async function relaisApplication(cible, { fichierServiceWorker = 'sw.js',
       const entetes = {};
       const retirees = ['content-encoding', 'content-length', 'transfer-encoding', 'connection'];
       rep.headers.forEach((valeur, nom) => !retirees.includes(nom) && (entetes[nom] = valeur));
-      res.writeHead(rep.status, entetes);
+      res.writeHead(rep.status, { ...entetes, ...FERMER });
       res.end(Buffer.from(await rep.arrayBuffer()));
     } catch {
-      res.writeHead(502);
+      res.writeHead(502, FERMER);
       res.end();
     }
   });

@@ -381,7 +381,7 @@ Une fois le compte connecté, la partie **« Mes enfants »** apparaît sous vot
 3. Touchez l'animal de votre choix (chat, chien, lapin, panda, renard, tortue, dauphin, licorne) : il s'entoure d'un cadre.
 4. Touchez **« Enregistrer »**. Le profil apparaît aussitôt dans la liste. « Annuler » referme le formulaire sans rien créer.
 
-Un surnom vide ou trop long est refusé avec le message « Le surnom doit compter de 1 à 20 caractères. ». Vous pouvez créer **6 profils au plus** : au 6e, le bouton « Ajouter un enfant » devient gris et un message l'explique ; supprimez un profil pour libérer une place.
+Un surnom vide ou trop long est refusé avec le message « Le surnom doit compter de 1 à 20 caractères. ». Vous pouvez créer **6 profils au plus** : au 6e, le bouton « Ajouter un enfant » devient gris et un message l'explique ; supprimez un profil pour libérer une place. Si un profil a été ajouté entre-temps depuis un autre appareil, l'enregistrement d'un 7e profil affiche aussitôt la liste à jour et ce même message de limite.
 
 **Renommer un profil ou changer son avatar** : touchez **« Modifier »** à côté du surnom, changez le surnom ou l'animal, puis touchez **« Enregistrer »** : la liste se met à jour aussitôt.
 
