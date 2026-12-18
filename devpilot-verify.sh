@@ -112,6 +112,17 @@ if [ ${#moteurs_application[@]} -gt 0 ]; then
   export E2E_NAVIGATEURS
   (cd client && E2E_BUILD_FAIT=1 npm run test:application)
 fi
+if [[ ",${E2E_NAVIGATEURS:-}," == *",webkit,"* ]]; then
+  echo "=== WebKit sur un hôte sans route par défaut (conteneur des tests) : cause du hors connexion rouge reproduite (story #299) ==="
+  # Code 3 = reproduction impossible ici (gcc absent, moniteur réseau de GLib autre que netlink) : avertissement.
+  code_sans_route=0
+  E2E_BUILD_FAIT=1 node scripts/reproduire-webkit-sans-route.mjs || code_sans_route=$?
+  if [ "$code_sans_route" = 3 ]; then
+    echo "AVERTISSEMENT : reproduction « hôte sans route par défaut » impossible ici (voir ci-dessus)." >&2
+  elif [ "$code_sans_route" != 0 ]; then
+    exit "$code_sans_route"
+  fi
+fi
 
 echo "=== shellcheck des scripts de démarrage DevPilot ==="
 # Même contrôle que le job CI « compose-devpilot ». shellcheck du PATH, sinon ~/.cache/maths-en-jouant/shellcheck ;

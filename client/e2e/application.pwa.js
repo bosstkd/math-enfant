@@ -14,6 +14,7 @@ import {
   NOM_APPLICATION,
   NOM_COURT,
   adresseExterne,
+  adresseFenetreApplication,
   couleursManifeste,
   urlsPrecache,
 } from '../pwa.js';
@@ -125,14 +126,19 @@ test('installabilité vérifiée par Chromium : manifeste valide, icônes 192 et
 });
 
 test('lancée en mode standalone (fenêtre d’application, sans barre de navigateur) : display-mode: standalone est vrai', async ({ baseURL }) => {
-  // --app : Chromium ouvre l'adresse dans une fenêtre d'application, comme une application installée.
-  await avecProfil({ args: [`--app=${baseURL}`] }, async (contexte) => {
+  // --app : Chromium ouvre l'adresse dans une fenêtre d'application, comme une application installée. Il la charge
+  // avant que l'API simulée (sansApi) soit posée : on l'ouvre donc sur un fichier statique de la portée (icône),
+  // jamais sur une page de l'application, pour qu'aucun appel d'API ne parte vers un service local quelconque
+  // (port 3000 du relais de « vite preview ») avant la simulation (story #299).
+  const premiere = adresseFenetreApplication(baseURL);
+  await avecProfil({ args: [`--app=${premiere}`] }, async (contexte) => {
     const page = contexte.pages()[0] ?? (await contexte.waitForEvent('page'));
-    await page.waitForURL(baseURL);
-    // La fenêtre --app charge l'adresse avant que l'API simulée (sansApi) soit posée : ce premier chargement a pu
-    // interroger le relais de « vite preview » et quitter l'accueil. On rouvre l'adresse, API simulée en place.
+    await page.waitForURL(premiere);
+    // aucun script de l'application n'a tourné : rien écrit dans le stockage de l'origine
+    expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);
     await page.goto(baseURL);
     await expect(page.getByRole('navigation', { name: 'Choisir une opération' })).toBeVisible();
+    expect(page.url()).toBe(baseURL);
     expect(await page.evaluate(() => matchMedia('(display-mode: standalone)').matches)).toBe(true);
     expect(await page.evaluate(() => matchMedia('(display-mode: browser)').matches)).toBe(false);
   });

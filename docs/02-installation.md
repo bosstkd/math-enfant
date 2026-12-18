@@ -234,9 +234,11 @@ Variables lues (toutes dans `.env.example`) : `PORT`, `MONGODB_URI` (défaut `mo
 
 ### Tests de l'application installable (Chromium) et du hors connexion (trois moteurs)
 
-`client/e2e/application.pwa.js` (configuration `client/playwright.application.config.js`, Chromium complet seulement) vérifie dans un vrai navigateur : manifeste servi à la racine en `application/manifest+json` (noms, `id`/`start_url`/`scope` = préfixe de l'application, `standalone`, `orientation: any`, couleurs = jetons de la charte), chaque icône en 200 à sa taille, service worker qui contrôle la page au chargement suivant, contrôle d'installabilité de Chromium (protocole DevTools : aucune erreur), lancement en fenêtre d'application (`--app`) où `display-mode: standalone` est vrai, et aucune requête hors de l'origine de l'application (accueil, carte, précache).
+`client/e2e/application.pwa.js` (configuration `client/playwright.application.config.js`, Chromium complet seulement) vérifie dans un vrai navigateur : manifeste servi à la racine en `application/manifest+json` (noms, `id`/`start_url`/`scope` = préfixe de l'application, `standalone`, `orientation: any`, couleurs = jetons de la charte), chaque icône en 200 à sa taille, service worker qui contrôle la page au chargement suivant, contrôle d'installabilité de Chromium (protocole DevTools : aucune erreur), lancement en fenêtre d'application (`--app`, ouverte d'abord sur une icône de l'application pour qu'aucun appel d'API ne parte vers un service local avant la simulation de l'API) où `display-mode: standalone` est vrai, et aucune requête hors de l'origine de l'application (accueil, carte, précache).
 
 `client/e2e/horsConnexion.pwa.js` (même configuration) est joué dans **Chromium, Firefox et WebKit** : chaque test passe par un relais local qui sert l'application et une API simulée, puis le coupe pour simuler la perte du réseau. `E2E_NAVIGATEURS` restreint les moteurs (défaut : les trois).
+
+Les deux configurations Playwright lancent chaque navigateur avec `GIO_USE_NETWORK_MONITOR=base` (`RESEAU_NAVIGATEURS` de `client/playwright.config.js`) : sans cela, WebKit sous Linux se croit hors ligne sur une machine sans route par défaut, comme le conteneur des tests (réseau Docker interne), et n'émet jamais l'événement `online`. `node scripts/reproduire-webkit-sans-route.mjs` (gcc et WebKit requis, lancé par `devpilot-verify.sh`) reproduit cette situation sans Docker et rejoue le test concerné.
 
 ```bash
 cd client && npx playwright install --with-deps chromium firefox webkit && npm run test:application

@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test';
-import { DELAI_ATTENTE_MS, DELAI_TEST_MS, NAVIGATEURS, cibleE2e, facteurDelais, navigateursChoisis, nombreWorkers } from './playwright.config.js';
+import { DELAI_ATTENTE_MS, DELAI_TEST_MS, NAVIGATEURS, cibleE2e, facteurDelais, navigateursChoisis, nombreWorkers, optionsLancement } from './playwright.config.js';
 
 // Application installable (story #244) et hors connexion (story #246) : tests navigateur de e2e/*.pwa.js.
 // Chromium joue tous les fichiers (installabilité par le protocole DevTools et fenêtre --app : propres à Chromium) ;
@@ -41,7 +41,8 @@ export default defineConfig({
   failOnFlakyTests: true,
   reporter: 'list',
   outputDir: './test-results/application',
-  use: { baseURL: cible.baseURL, serviceWorkers: 'allow' },
+  // optionsLancement : réseau vu présent par les navigateurs même sans route par défaut (conteneur des tests, story #299).
+  use: { baseURL: cible.baseURL, serviceWorkers: 'allow', launchOptions: optionsLancement() },
   projects: projetsApplication(navigateursChoisis(process.env.E2E_NAVIGATEURS)),
   webServer: SERVEUR_INTERFACE && { ...SERVEUR_INTERFACE, env: { BASE_HREF: SERVEUR_INTERFACE.env.BASE_HREF } },
 });

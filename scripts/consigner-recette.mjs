@@ -15,14 +15,15 @@
 //   node scripts/consigner-recette.mjs campagnes <dossier> → story #298 : une campagne par appareil des fiches
 //        (iPhone, iPad, téléphone et tablette Android), fichiers `campagne-<appareil>.json` à remettre aux testeurs
 //   node scripts/consigner-recette.mjs dettes [registre.md]  → story #262 : chaque dette de recette ouverte au
-//        registre tant que ses contrôles ne sont pas tous OK, fermée sinon (code 1 si le registre dit autre chose)
+//        registre tant que ses contrôles ne sont pas tous OK, fermée sinon (code 1 si le registre dit autre chose) ;
+//        story #299 : affiche aussi ses preuves d'émulation (code 1 si l'une manque ou ne contrôle plus ce qu'elle dit)
 //
 // Saisie (JSON) : { appareils: {<Modèle|Système|Navigateur|Date|Testeur>: {<colonne>: texte}},
 //                   controles: {<contrôle>: {<colonne>: "OK" | "EN ATTENTE" | "PROBLÈME : …"}},
 //                   decisions: {<libellé>: "EN ATTENTE" | "VALIDÉE" | "REFUSÉE : …" | texte (date et participants)} }
 // Statut : EN ATTENTE (rien de noté) ; NON CONFORME (un PROBLÈME ou une décision REFUSÉE) ; CONFORME (toutes les
 // cases OK, chaque appareil décrit, décision VALIDÉE, date et participants notés) ; sinon EN COURS.
-import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -283,14 +284,40 @@ export function modelesCampagnes(fiches) {
 // et — si elle porte sur toute la fiche — la fiche CONFORME (décision de l'équipe VALIDÉE).
 export const REGISTRE_DETTES = 'docs/05-dette-technique.md';
 const TOUT = null;
+// Story #299 : `emulation` = preuves automatiques qui réduisent la dette sans la fermer (aucune émulation ne vaut
+// une recette) : fichier de tests Playwright + motifs de ce qu'il contrôle réellement (relus par `ecartsEmulation`).
+const APPAREILS_ILLUSTRATIONS = { fichier: 'client/e2e/appareils.e2e.js', motifs: [/GABARITS/, /partDessinee\(/] };
+const APPAREILS_PILOU = { fichier: 'client/e2e/appareils.e2e.js', motifs: [/GABARITS/, /data-expression/, /celebration__confetti/, /reducedMotion: 'reduce'/] };
+const INSTALLATION_CHROMIUM = { fichier: 'client/e2e/application.pwa.js', motifs: [/Page\.getInstallabilityErrors/, /display-mode: standalone/, /--app=/] };
+const HORS_CONNEXION = { fichier: 'client/e2e/horsConnexion.pwa.js', motifs: [/relais\.couper\(\)/, /retablirReseau\(/] };
+const SONS = { fichier: 'client/e2e/sons.e2e.js', motifs: [/bouton son/] };
 export const DETTES_RECETTES = [
-  { titre: 'Recettes sur appareils réels en attente', fiches: ['illustrations-recette.md', 'sons-recette.md', 'installation-recette.md'], controle: TOUT },
-  { titre: 'Hors connexion non constaté sur vrais appareils', fiches: ['installation-recette.md'], controle: /^Hors connexion/ },
-  { titre: 'Recette des sons et du bouton son sur téléphone et tablette non faite', fiches: ['sons-recette.md'], controle: TOUT },
-  { titre: 'Rendu des illustrations non contrôlé sur appareil réel', fiches: ['illustrations-recette.md'], controle: TOUT },
-  { titre: 'Recette des expressions et confettis sur appareils', fiches: ['sons-recette.md'], controle: /^(Pilou|Confettis|Réduire les animations)/ },
-  { titre: "Installation de l'application non constatée sur appareil réel", fiches: ['installation-recette.md'], controle: TOUT },
+  { titre: 'Recettes sur appareils réels en attente', fiches: ['illustrations-recette.md', 'sons-recette.md', 'installation-recette.md'], controle: TOUT, emulation: [APPAREILS_ILLUSTRATIONS, SONS, INSTALLATION_CHROMIUM, HORS_CONNEXION] },
+  { titre: 'Hors connexion non constaté sur vrais appareils', fiches: ['installation-recette.md'], controle: /^Hors connexion/, emulation: [HORS_CONNEXION] },
+  { titre: 'Recette des sons et du bouton son sur téléphone et tablette non faite', fiches: ['sons-recette.md'], controle: TOUT, emulation: [SONS] },
+  { titre: 'Rendu des illustrations non contrôlé sur appareil réel', fiches: ['illustrations-recette.md'], controle: TOUT, emulation: [APPAREILS_ILLUSTRATIONS] },
+  { titre: 'Recette des expressions et confettis sur appareils', fiches: ['sons-recette.md'], controle: /^(Pilou|Confettis|Réduire les animations)/, emulation: [APPAREILS_PILOU] },
+  { titre: "Installation de l'application non constatée sur appareil réel", fiches: ['installation-recette.md'], controle: TOUT, emulation: [INSTALLATION_CHROMIUM] },
 ];
+
+/**
+ * Story #299 : preuves d'émulation absentes ou devenues muettes (fichier introuvable, motif disparu). `lire(chemin)`
+ * renvoie le texte d'un fichier du dépôt, ou null s'il n'existe pas. Vide = chaque dette garde ses preuves.
+ */
+export function ecartsEmulation(lire) {
+  const ecarts = [];
+  for (const dette of DETTES_RECETTES) {
+    for (const { fichier, motifs } of dette.emulation) {
+      const texte = lire(fichier);
+      if (texte === null) ecarts.push(`« ${dette.titre} » : preuve d'émulation ${fichier} introuvable`);
+      else for (const m of motifs) if (!m.test(texte)) ecarts.push(`« ${dette.titre} » : ${fichier} ne contrôle plus ${m}`);
+    }
+  }
+  return ecarts;
+}
+
+/** Fichiers d'émulation d'une dette, pour l'affichage. */
+export const fichiersEmulation = (dette) => [...new Set(dette.emulation.map((e) => e.fichier))];
 
 /** Contrôles concernés d'une dette dans une fiche, et résorption (rien de jugé : lu dans les cases). */
 export function detteResorbee(dette, texteFiche) {
@@ -364,9 +391,12 @@ function principal([commande, ...tous]) {
   if (commande === 'dettes' && args.length <= 1) {
     const registre = readFileSync(args[0] ?? join(RACINE, REGISTRE_DETTES), 'utf8');
     const fiches = Object.fromEntries(fichesRecette().map((f) => [f.split('/').pop(), readFileSync(join(RACINE, f), 'utf8')]));
-    const ecarts = ecartsDettes(registre, fiches);
+    const lireDepot = (f) => (existsSync(join(RACINE, f)) ? readFileSync(join(RACINE, f), 'utf8') : null);
+    const ecarts = [...ecartsDettes(registre, fiches), ...ecartsEmulation(lireDepot)];
     for (const d of DETTES_RECETTES) {
-      const etat = d.fiches.every((f) => detteResorbee(d, fiches[f]).resorbee) ? 'résorbée' : 'ouverte (contrôles à faire sur appareils réels)';
+      const etat = d.fiches.every((f) => detteResorbee(d, fiches[f]).resorbee)
+        ? 'résorbée'
+        : `ouverte (contrôles à faire sur appareils réels ; vérifiée en émulation seulement : ${fichiersEmulation(d).join(', ')})`;
       console.log(`${d.titre} : ${etat}`);
     }
     if (ecarts.length) console.error(ecarts.join('\n'));

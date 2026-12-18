@@ -72,7 +72,8 @@ export function apiAvecEtat() {
 // dans le pool du navigateur. Story #262 ne le faisait que pour l'API ; une connexion gardée d'un fichier du build,
 // détruite par `couper()`, pouvait être réutilisée par WebKit au retour du réseau : le premier envoi relancé par
 // `online` échouait et la série n'était renvoyée qu'au renvoi périodique (15 s), après le délai d'`expect.poll`
-// (CI de main, run 91 : « série jouée hors ligne… » sous WebKit, story #266).
+// (hypothèse de la story #266, gardée par précaution). Cause réelle du WebKit rouge des runs 91/94/102 (story #299) :
+// `navigator.onLine` faux sur un hôte sans route par défaut — voir RESEAU_NAVIGATEURS de playwright.config.js.
 export const FERMER = Object.freeze({ connection: 'close' });
 
 /**

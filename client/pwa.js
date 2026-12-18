@@ -115,6 +115,16 @@ export function urlsPrecache(sw) {
   return [...sw.matchAll(/["']?url["']?\s*:\s*["']([^"']+)["']/g)].map((m) => m[1]);
 }
 
+/**
+ * Première adresse de la fenêtre d'application (`--app`) des tests (story #299) : un fichier statique dans la portée
+ * (icône 192), jamais une page de l'application. Chromium charge cette adresse avant que le test puisse simuler
+ * l'API : une page de l'application y interrogerait le relais de « vite preview » (port 3000 par défaut) et un
+ * service local qui y répond l'enverrait ailleurs (`/parent`, `/joueurs`) en écrivant dans le stockage.
+ */
+export function adresseFenetreApplication(base) {
+  return new URL(ICONES[0].src, base).href;
+}
+
 /** Vrai si `adresse` (absolue ou relative à `origine`) sort de l'origine de l'application (data: et blob: exclus). */
 export function adresseExterne(adresse, origine) {
   if (/^(data|blob):/i.test(adresse)) return false;

@@ -169,7 +169,15 @@ describe('Registre de la dette technique', () => {
       'Recettes sur appareils réels en attente',
       'Hors connexion non constaté sur vrais appareils',
       // Story #298 : anciens profils en conflit fermée (rattachement manuel depuis l'espace parent).
+      // Story #299 : CI de main relevée (run 102 rouge, cause WebKit corrigée) ; reste à la constater verte après fusion.
+      'CI de main à constater au vert après fusion de la story #299',
     ]);
+    // Story #299 : WebKit hors connexion (cause prouvée et corrigée), test standalone (port 3000) et relevé de la CI fermés.
+    const fermees299 = registre.slice(registre.indexOf('## Dettes fermées par la story #299'), registre.indexOf('## Dettes fermées par la story #298'));
+    for (const titre of ['Blocage WebKit du test hors connexion non expliqué', 'Test « mode standalone » sensible au port 3000', 'CI de main à relever après fusion']) {
+      expect(fermees299, titre).toContain(`**${titre}**`);
+    }
+    expect(fermees299).toContain('scripts/reproduire-webkit-sans-route.mjs');
     // Story #298 : trois dettes fermées (anciens profils en conflit, lien dans le journal, envoi réel des e-mails).
     const fermees298 = registre.slice(registre.indexOf('## Dettes fermées par la story #298'), registre.indexOf('## Dettes fermées par la story #268'));
     for (const titre of [
