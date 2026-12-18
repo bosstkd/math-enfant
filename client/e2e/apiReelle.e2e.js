@@ -99,9 +99,11 @@ async function autreFamille(browser, baseURL) {
 }
 
 test('API réelle : compte parent créé, connexion, déconnexion ; ancien cookie refusé (401), messages identiques', async ({ page, browser }) => {
-  // Lancement sans parent connecté : connexion parent à la place de l'écran des avatars (story #257).
+  // Lancement sur un appareil sans compte (story #268) : les jeux s'ouvrent, sans renvoi au mode parent.
   await page.goto('./');
-  await expect(page).toHaveURL(/\/parent$/);
+  await expect(page.getByRole('navigation', { name: 'Choisir une opération' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('maths-en-jouant.entree'))).toBe('1');
+  await expect(page).not.toHaveURL(/\/parent$/);
   // Sans session : toute route de profil refusée, seule la santé reste ouverte.
   expect((await lireApi(page, 'api/sante')).statut).toBe(200);
   expect((await lireApi(page, 'api/session')).statut).toBe(401);

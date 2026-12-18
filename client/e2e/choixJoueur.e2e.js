@@ -87,12 +87,40 @@ for (const { nom, viewport } of ECRANS) {
       await expect(page.getByTestId('question-controle')).toBeVisible();
     });
 
-    test('aucun parent connecté : écran de connexion parent à la place des avatars', async ({ page }) => {
+    test('session expirée du compte de l’appareil : écran de connexion parent à la place des avatars', async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('maths-en-jouant.compte', 'compte-a'));
       await simulerCompte(page, { connecte: false });
       await page.goto('./');
       await expect(page).toHaveURL(/\/parent$/);
       await expect(page.getByTestId('question-controle')).toBeVisible();
       await expect(page.getByTestId('choix-joueur')).toHaveCount(0);
+    });
+
+    test('story #268 : aucun compte sur l’appareil, serveur joignable → les jeux s’ouvrent sans compte', async ({ page }) => {
+      const requetes = await simulerCompte(page, { connecte: false });
+      await page.goto('./album');
+      await expect(page.getByTestId('autocollant-etoile')).toBeVisible();
+      await expect.poll(() => page.evaluate(() => sessionStorage.getItem('maths-en-jouant.entree'))).toBe('1');
+      await expect(page).toHaveURL(/\/album$/);
+      await expect(page.getByTestId('question-controle')).toHaveCount(0);
+      expect(requetes.some((r) => /^GET .*\/api\/session$/.test(r))).toBe(true);
+    });
+
+    test('story #268 : parent connecté, profils connus → écran des avatars d’emblée, l’écran demandé jamais montré', async ({ page }) => {
+      await page.addInitScript((profils) => {
+        localStorage.setItem('maths-en-jouant.joueurs', JSON.stringify(profils));
+        // Témoin : l'album demandé apparaît-il, même un instant, avant l'écran des avatars ?
+        new MutationObserver(() => {
+          if (document.querySelector('[data-testid^="autocollant-"]')) window.albumVu = true;
+        }).observe(document, { childList: true, subtree: true });
+      }, PROFILS);
+      await simulerCompte(page);
+      await page.goto('./album');
+      await expect(page.getByTestId('choix-joueur')).toHaveAttribute('data-etat', 'choixJoueur');
+      await expect(page.getByTestId('joueur')).toHaveCount(3);
+      expect(await page.evaluate(() => window.albumVu === true)).toBe(false);
+      await page.getByRole('button', { name: 'Lou' }).click();
+      await expect(page.getByRole('navigation', { name: 'Choisir une opération' })).toBeVisible();
     });
   });
 }

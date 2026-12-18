@@ -1,14 +1,28 @@
 // Entrée dans l'espace enfant (story #257) : règles pures.
 import { describe, expect, it } from 'vitest';
-import { etatEntree, joueurDansListe, joueursValides, joueurValide } from '../src/logique/joueurs.js';
+import { avatarsDEmblee, etatEntree, joueurDansListe, joueursValides, joueurValide } from '../src/logique/joueurs.js';
 
 const LOU = { id: 'p1', surnom: 'Lou', avatarId: 'tortue' };
 const MO = { id: 'p2', surnom: 'Mo', avatarId: 'chat' };
 
 describe('Entrée dans l’espace enfant', () => {
-  it('parent déconnecté (401 de la session ou des profils) → connexion parent', () => {
-    expect(etatEntree({ session: 'deconnecte', memorises: [LOU] }).etat).toBe('connexion');
+  it('session expirée du compte de l’appareil (401 de la session ou des profils) → connexion parent', () => {
+    expect(etatEntree({ session: 'deconnecte', reconnexion: true, memorises: [LOU] }).etat).toBe('connexion');
     expect(etatEntree({ session: 'connecte', refus: true }).etat).toBe('connexion');
+  });
+
+  it('story #268 : aucun compte sur l’appareil, serveur joignable → les jeux s’ouvrent (comme hors connexion)', () => {
+    expect(etatEntree({ session: 'deconnecte' })).toEqual({ etat: 'entreeLibre', profils: [] });
+    expect(etatEntree({ session: 'deconnecte', memorises: [LOU] }).etat).toBe('entreeLibre');
+    expect(etatEntree({ session: 'indisponible' }).etat).toBe('entreeLibre');
+  });
+
+  it('story #268 : écran des avatars d’emblée si l’appareil connaît des profils ou un compte connecté', () => {
+    expect(avatarsDEmblee({ memorises: [LOU] })).toBe(true);
+    expect(avatarsDEmblee({ memorises: [] })).toBe(true);
+    expect(avatarsDEmblee({ compte: 'c1' })).toBe(true);
+    expect(avatarsDEmblee({ compte: 'c1', reconnexion: true })).toBe(false);
+    expect(avatarsDEmblee({})).toBe(false);
   });
 
   it('parent connecté → écran des avatars, même sans profil', () => {

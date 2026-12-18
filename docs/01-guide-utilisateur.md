@@ -14,9 +14,10 @@ Ce guide explique comment un enfant (ou un parent qui l'accompagne) utilise l'ap
 ## Ouvrir l'application
 
 1. Ouvrez l'adresse de l'application dans le navigateur du téléphone, de la tablette ou de l'ordinateur.
-2. Si aucun parent n'est connecté sur cet appareil, l'application ouvre l'**espace parent** (question de contrôle, puis connexion ou création du compte parent). Une fois connecté, touchez « Accueil ».
-3. Parent connecté : l'**écran des avatars** s'affiche (voir ci-dessous). Rien n'est demandé à l'enfant : ni nom, ni mot de passe, ni code.
-4. Sans connexion au serveur (application installée, réseau coupé), l'écran des avatars reprend les profils déjà connus de l'appareil ; si l'appareil n'en connaît aucun, la carte d'aventure s'ouvre directement.
+2. Aucun compte parent sur cet appareil : la carte d'aventure s'ouvre directement, avec ou sans réseau. L'enfant peut jouer ; ses progrès et son album restent sur cet appareil seulement (rien n'est envoyé). Pour les sauvegarder et suivre plusieurs enfants, ouvrez l'espace parent (bouton « Parents », question de contrôle) et créez un compte : à la première liste de profils, ces données sont rattachées au premier profil d'enfant.
+3. Parent connecté : l'**écran des avatars** s'affiche d'emblée, sans montrer d'abord un autre écran (voir ci-dessous). Rien n'est demandé à l'enfant : ni nom, ni mot de passe, ni code.
+4. La session du parent a expiré (après 30 jours) : l'application ouvre l'**espace parent** (question de contrôle, puis « Reconnexion nécessaire »). Une fois reconnecté, touchez « Accueil ».
+5. Sans connexion au serveur (application installée, réseau coupé), l'écran des avatars reprend les profils déjà connus de l'appareil ; si l'appareil n'en connaît aucun, la carte d'aventure s'ouvre directement.
 
 ## Choisir son avatar (enfant)
 

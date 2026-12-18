@@ -4,6 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { MESSAGE_CHOIX_JOUEUR, MESSAGE_SANS_JOUEUR } from '../src/pages/ChoixJoueur.jsx';
+import { CLE_COMPTE } from '../src/services/compteAppareil.js';
 import { CLE_ENTREE, CLE_JOUEUR, CLE_JOUEURS, reinitialiserEntree } from '../src/services/joueurs.js';
 import { rendreApp } from './rendu.jsx';
 
@@ -103,8 +104,9 @@ describe('Écran des avatars au lancement', () => {
     expect(await screen.findByTestId('question-controle')).toBeInTheDocument();
   });
 
-  it('aucun parent connecté : écran de connexion parent (derrière la question de contrôle) à la place des avatars', async () => {
+  it('session expirée du compte de l’appareil : écran de connexion parent (derrière la question de contrôle)', async () => {
     simulerApi({ connecte: false });
+    localStorage.setItem(CLE_COMPTE, 'compte-a');
     localStorage.setItem(CLE_JOUEURS, JSON.stringify(PROFILS));
     localStorage.setItem(CLE_JOUEUR, JSON.stringify(PROFILS[0]));
     rendreApp('/album');
@@ -113,6 +115,45 @@ describe('Écran des avatars au lancement', () => {
     // Profils de l'ancien compte oubliés sur l'appareil.
     expect(localStorage.getItem(CLE_JOUEURS)).toBeNull();
     expect(localStorage.getItem(CLE_JOUEUR)).toBeNull();
+  });
+
+  it('story #268 : aucun compte sur l’appareil, serveur joignable : les jeux s’ouvrent, sans renvoi au mode parent', async () => {
+    const appels = simulerApi({ connecte: false });
+    localStorage.setItem(CLE_JOUEURS, JSON.stringify(PROFILS)); // profils d'un ancien compte : oubliés
+    rendreApp('/album');
+    await waitFor(() => expect(sessionStorage.getItem(CLE_ENTREE)).toBe('1'));
+    expect(await screen.findByTestId('autocollant-etoile')).toBeInTheDocument();
+    expect(screen.queryByTestId('question-controle')).toBeNull();
+    expect(screen.queryByTestId('choix-joueur')).toBeNull();
+    expect(localStorage.getItem(CLE_JOUEURS)).toBeNull();
+    expect(appels.map((a) => a.chemin)).toEqual(['/api/session']);
+  });
+
+  it('story #268 : parent connecté et profils connus → écran des avatars d’emblée, jamais l’écran demandé d’abord', async () => {
+    simulerApi();
+    localStorage.setItem(CLE_JOUEURS, JSON.stringify(PROFILS));
+    rendreApp('/album');
+    // Dès le premier rendu (avant toute réponse du serveur) : aucun écran de jeu montré.
+    expect(screen.getByTestId('choix-joueur')).toHaveAttribute('data-etat', 'choixJoueur');
+    expect(document.querySelector('[data-testid^=autocollant-]')).toBeNull();
+    await waitFor(() => expect(screen.getAllByTestId('joueur')).toHaveLength(2));
+  });
+
+  it('story #268 : compte connecté connu sans profil mémorisé → écran des avatars d’emblée', async () => {
+    simulerApi();
+    localStorage.setItem(CLE_COMPTE, 'compte-a');
+    rendreApp('/operation/addition');
+    expect(screen.getByTestId('choix-joueur')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Addition' })).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('choix-joueur')).toHaveAttribute('data-etat', 'choixJoueur'));
+  });
+
+  it('story #268 : hors connexion avec un compte connu mais aucun avatar → retour à l’écran demandé', async () => {
+    localStorage.setItem(CLE_COMPTE, 'compte-a');
+    rendreApp('/album');
+    expect(screen.getByTestId('choix-joueur')).toBeInTheDocument();
+    expect(await screen.findByTestId('autocollant-etoile')).toBeInTheDocument();
+    expect(sessionStorage.getItem(CLE_ENTREE)).toBe('1');
   });
 
   it('serveur injoignable : avatars déjà connus sur l’appareil, sinon les jeux s’ouvrent tels quels', async () => {

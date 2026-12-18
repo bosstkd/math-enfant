@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import Avatar from '../components/Avatar.jsx';
 import Dessin from '../components/Dessin.jsx';
 import Mascotte from '../components/Mascotte.jsx';
@@ -7,6 +7,9 @@ import { chargerEntree } from '../services/entree.js';
 import { choisirJoueur, joueurActif, joueursMemorises, marquerEntree } from '../services/joueurs.js';
 
 export const MESSAGE_CHOIX_JOUEUR = 'Touche ton avatar !';
+// Chemin de l'application seulement (jamais une autre adresse).
+const cheminInterne = (c) => (typeof c === 'string' && /^\/(?!\/)/.test(c) ? c : null);
+
 export const MESSAGE_SANS_JOUEUR = 'Tes parents vont ajouter ton avatar !';
 
 // Écran des avatars (story #257, route /joueurs) : un gros bouton par profil d'enfant du compte connecté (avatar,
@@ -15,6 +18,8 @@ export const MESSAGE_SANS_JOUEUR = 'Tes parents vont ajouter ton avatar !';
 // ni renommage, ni suppression ici (mode parent seulement). Parent déconnecté → écran de connexion parent.
 export default function ChoixJoueur() {
   const naviguer = useNavigate();
+  // Écran demandé au lancement (story #268) : retrouvé s'il n'y a aucun avatar à choisir.
+  const depuis = useLocation().state?.depuis;
   const [entree, setEntree] = useState(() => {
     const memorises = joueursMemorises();
     return memorises ? { etat: 'choixJoueur', profils: memorises } : { etat: 'enChargement', profils: [] };
@@ -27,13 +32,13 @@ export default function ChoixJoueur() {
       if (e.etat === 'connexion') naviguer('/parent', { replace: true });
       else if (e.etat === 'entreeLibre') {
         marquerEntree();
-        naviguer('/', { replace: true });
+        naviguer(cheminInterne(depuis) ?? '/', { replace: true });
       } else setEntree(e);
     });
     return () => {
       actif = false;
     };
-  }, [naviguer]);
+  }, [naviguer, depuis]);
 
   function choisir(profil) {
     choisirJoueur(profil);
