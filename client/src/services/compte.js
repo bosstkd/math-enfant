@@ -87,7 +87,8 @@ export async function seDeconnecter() {
   const rep = await statutDe(() => fetch(`${BASE_API}/session`, { method: 'DELETE' }));
   // Profils du compte oubliés sur l'appareil : l'espace enfant repasse par la connexion du parent (story #257).
   // Séries en attente gardées avec leur compte : elles partiront au retour de ce compte (story #259).
-  if (rep.ok) {
+  // 401 : session déjà fermée ; la déconnexion demandée par le parent vaut quand même (story #320).
+  if (rep.ok || rep.status === 401) {
     oublierJoueurs();
     oublierCompte();
   }

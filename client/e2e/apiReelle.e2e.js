@@ -117,6 +117,8 @@ test('API réelle : compte parent créé, connexion, déconnexion ; ancien cooki
 
   await page.getByRole('button', { name: 'Se déconnecter' }).click();
   await expect(page.getByTestId('compte-parent')).toBeVisible();
+  // Story #320 : le parent est prévenu que les jeux restent ouverts sur l'appareil, sans profil.
+  await expect(page.getByTestId('message-compte')).toContainText('Vous êtes déconnecté');
   await expect(page.getByTestId('parent-addition')).toHaveCount(0);
   // L'ancien cookie, rejoué depuis un autre navigateur, est refusé : la session est invalidée côté serveur.
   const autre = await browser.newContext({ baseURL: new URL('./', page.url()).href });

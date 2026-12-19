@@ -354,11 +354,17 @@ Après la question de contrôle, l'espace parent demande le **compte parent** (e
 
 **Se connecter** (sur chaque appareil) : écrivez l'e-mail et le mot de passe, puis touchez **« Se connecter »**. La connexion reste ouverte **30 jours** sur cet appareil. En cas d'erreur, le message est toujours « E-mail ou mot de passe incorrect » (il ne précise pas lequel des deux) ; après **5 essais manqués en 15 minutes**, la connexion est refusée un moment (« Trop de tentatives ») : patientez un quart d'heure.
 
-**Se déconnecter** : en haut de l'espace parent, sous votre adresse, touchez **« Se déconnecter »**. La connexion est fermée sur le serveur ; il faudra se reconnecter pour revenir.
+**Se déconnecter** : en haut de l'espace parent, sous votre adresse, touchez **« Se déconnecter »**. La connexion est fermée sur le serveur ; il faudra se reconnecter pour revenir. Le message « Vous êtes déconnecté… » rappelle ce qui se passe ensuite sur cet appareil :
+
+- les jeux restent ouverts, **sans profil d'enfant** et sans écran des avatars : l'enfant n'est pas renvoyé vers l'espace parent ;
+- ce qu'il joue alors reste sur l'appareil et n'est **jamais envoyé** au serveur (ni à votre compte, ni à un autre) ;
+- les jeux déjà faits par vos enfants avec leur profil et pas encore envoyés restent sur l'appareil et partent à votre prochaine connexion (jamais sous le compte d'un autre parent).
+
+Pour que vos enfants retrouvent leurs avatars, reconnectez-vous dans l'espace parent. À distinguer de la **connexion expirée** (après 30 jours sans déconnexion) : là, l'espace enfant renvoie à l'espace parent avec « Reconnexion nécessaire ».
 
 Bon à savoir :
 
-- Sans compte connecté sur l'appareil, l'enfant joue normalement : ses progrès et autocollants sont gardés sur l'appareil et envoyés au serveur dès que vous vous connectez.
+- Sur un appareil qui n'a encore jamais été connecté à un compte, l'enfant joue normalement : ses progrès et autocollants sont gardés sur l'appareil et ajoutés au premier enfant de votre compte dès que vous vous connectez. Après une déconnexion volontaire, ce qui est joué sans profil reste sur l'appareil (voir « Se déconnecter »).
 - Si le serveur est injoignable (pas de réseau), l'espace parent affiche les progrès enregistrés sur cet appareil, avec la mention « Serveur injoignable : compte non vérifié ».
 - Un appareil prêté qui ne revoit plus un compte pendant **90 jours** (ni connexion de ce parent, ni partie d'un de ses enfants) oublie les jeux de ce compte encore en attente d'envoi, ainsi que les progrès et parties gardés pour ses enfants sur cet appareil. Ce que le serveur a déjà reçu reste dans le compte.
 

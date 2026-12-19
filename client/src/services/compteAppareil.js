@@ -127,10 +127,13 @@ export function compteDeLEnvoi(profil) {
   return compte;
 }
 
-/** Faux si la file appartient à un autre compte que celui connecté : elle attend le retour du bon compte. */
+/**
+ * Faux si la file appartient à un autre compte que celui connu sur l'appareil, ou si aucun compte n'y est connu
+ * (déconnexion volontaire, story #320 : aucune requête vouée au 401) : elle attend le retour du bon compte.
+ * File sans compte (antérieure à la story #259) : envoyée.
+ */
 export function envoiPermis(compte) {
-  const connecte = compteConnu();
-  return !(compte && connecte && compte !== connecte);
+  return !compte || compte === compteConnu();
 }
 
 // Compte de la session ouverte dans le navigateur : identifiant, null (401 : aucune session), INDISPONIBLE (réseau,

@@ -4,6 +4,7 @@ import {
   BarreCompte,
   EcranCompte,
   EcranNouveauMotDePasse,
+  MESSAGE_DECONNEXION,
   MESSAGE_HORS_CONNEXION_COMPTE,
   MESSAGE_RECONNEXION,
   TITRE_RECONNEXION,
@@ -108,7 +109,10 @@ function EspaceCompte({ messageCompte = null }) {
             <p>{MESSAGE_RECONNEXION}</p>
           </div>
         )}
-        <EcranCompte messageInitial={messageCompte} onConnecte={(email) => setSession({ etat: 'connecte', email })} />
+        <EcranCompte
+          messageInitial={session.apresDeconnexion ? { texte: MESSAGE_DECONNEXION, nature: 'information' } : messageCompte}
+          onConnecte={(email) => setSession({ etat: 'connecte', email })}
+        />
       </>
     );
   }
@@ -116,7 +120,7 @@ function EspaceCompte({ messageCompte = null }) {
     <>
       {session.etat === 'connecte' ? (
         <>
-          <BarreCompte email={session.email} onDeconnecte={() => setSession({ etat: 'deconnecte' })} />
+          <BarreCompte email={session.email} onDeconnecte={() => setSession({ etat: 'deconnecte', apresDeconnexion: true })} />
           <MesEnfants
             onSessionPerdue={() => setSession({ etat: 'deconnecte', reconnexion: reconnexionNecessaire() })}
             onProfils={profilsLus}

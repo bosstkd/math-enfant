@@ -25,6 +25,10 @@ export const MESSAGE_LIEN_ENVOYE =
   'Si un compte existe pour cette adresse, un e-mail vient de lui être envoyé avec un lien valable 30 minutes.';
 export const MESSAGE_LIEN_INVALIDE = 'Lien invalide ou expiré : demandez un nouveau lien.';
 export const MESSAGE_MOT_DE_PASSE_CHANGE = 'Mot de passe changé : connectez-vous avec le nouveau mot de passe.';
+// Déconnexion volontaire (story #320, décision confirmée) : sans compte connu sur l'appareil, les jeux s'ouvrent sur
+// les données de l'appareil (jamais envoyées) ; les séries déjà jouées par les profils du compte attendent son retour.
+export const MESSAGE_DECONNEXION =
+  'Vous êtes déconnecté. Sur cet appareil, les jeux restent ouverts sans profil : leurs progrès y sont gardés, sans être envoyés. Les jeux déjà faits par vos enfants partiront à votre prochaine connexion.';
 export const MESSAGE_HORS_CONNEXION_COMPTE =
   'Serveur injoignable : compte non vérifié. Les progrès affichés sont ceux de cet appareil.';
 
