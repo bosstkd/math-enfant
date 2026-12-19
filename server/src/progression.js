@@ -13,6 +13,7 @@ import { COLLECTION_REGLAGES, reglagesDepuis } from './reglages.js';
 import { depotComptesMemoire, depotComptesMongo } from './compte.js';
 import { COLLECTION_PROGRESSIONS, depotProfilsMemoire, depotProfilsMongo } from './enfants.js';
 import { depotMigrationMongo, migrerDonneesSansProfil } from './migration.js';
+import { depotRattachementMemoire, depotRattachementMongo, rattacherAncienProfil } from './rattachement.js';
 import { CALCUL_MONGO, NIVEAU_MAX, NIVEAU_MIN, SEUIL_MONTEE, TAILLE_SERIE, niveauxReussis, regleNiveau } from '../../partage/niveaux.js';
 import { IDS_NOTIONS, IDS_OPERATIONS } from '../../partage/referentiel.js';
 
@@ -146,6 +147,11 @@ export function creerDepotMongo(db) {
     ...depotProfilsMongo(db),
     // migration des données d'avant les profils d'enfants (migration.js, story #258)
     ...depotMigrationMongo(db),
+    // rattachement manuel des anciens progrès d'un appareil (rattachement.js, story #298)
+    ...depotRattachementMongo(db),
+    async rattacherAncienProfil(demande) {
+      return rattacherAncienProfil(this, demande);
+    },
     async migrerDonneesSansProfil() {
       return migrerDonneesSansProfil(this);
     },
@@ -265,6 +271,7 @@ export function creerDepotMemoire() {
   const albums = new Map(); // profilId → { autocollants, idsAttributions }
   const limites = new Map(); // clé de compteur → { n, fin }
   const migrations = new Map(); // identifiant → marqueur
+  const empreintes = new Map(); // profilId → empreinte de l'ancienne clé d'appareil (`empreinteCleParent`, tests)
   // collections de données de profil : clé du document → document ; progressions : `${profilId}/${operation}`
   const collections = { [COLLECTION]: donnees, [COLLECTION_ALBUMS]: albums, [COLLECTION_REGLAGES]: reglages };
   const profilDe = (collection, cle) => (collection === COLLECTION ? cle.slice(0, cle.indexOf('/')) : cle);
@@ -276,9 +283,18 @@ export function creerDepotMemoire() {
   return {
     ...depotComptesMemoire(),
     ...depotProfilsMemoire({ effacerDonnees }),
+    ...depotRattachementMemoire({ progressions: donnees, albums, reglages, empreintes }),
     async initialiser() {},
     async migrerDonneesSansProfil() {
       return migrerDonneesSansProfil(this);
+    },
+    async rattacherAncienProfil(demande) {
+      return rattacherAncienProfil(this, demande);
+    },
+    /** Tests : réglages d'un ancien profil anonyme protégés par sa clé (comme l'ancien serveur, avant les comptes). */
+    async poserAncienneCle(profilId, empreinte) {
+      if (!reglages.has(profilId)) reglages.set(profilId, { misAJourLe: new Date() });
+      empreintes.set(profilId, empreinte);
     },
     async lireMigration(id) {
       return migrations.get(id) ?? null;

@@ -575,5 +575,41 @@ for (const { nom, viewport } of ECRANS) {
       await expect(page.getByTestId('profil-enfant')).toHaveCount(5);
       expect(await page.locator('a[href]').count()).toBe(0);
     });
+
+    // Story #298 : anciens progrès d'un appareil d'avant les comptes (identifiant + clé gardés par l'appareil).
+    test('espace parent : anciens progrès de cet appareil (choix, confirmation, rattachés)', async ({ page }) => {
+      const json = (status, corps) => ({ status, contentType: 'application/json', body: JSON.stringify(corps) });
+      const profils = [
+        { id: 'p1', surnom: 'Enfant numéro 1', avatarId: 'chat' },
+        { id: 'p2', surnom: 'Enfant numéro 2', avatarId: 'panda' },
+      ];
+      const envois = [];
+      await page.addInitScript(() => {
+        localStorage.setItem('maths-en-jouant.profil', '3f2b8c1e-5d4a-4b7c-9e1f-2a3b4c5d6e7f');
+        localStorage.setItem('maths-en-jouant.cle-parent', 'ab'.repeat(32));
+      });
+      await page.route('**/api/session', (route) => route.fulfill(json(200, { email: 'parent@exemple.fr', compteId: 'c1' })));
+      await page.route('**/api/profils**', (route) => {
+        const requete = route.request();
+        if (requete.url().endsWith('/rattachement')) {
+          envois.push(requete.postDataJSON());
+          return route.fulfill(json(200, { profilId: 'p2', bilan: { progressions: 1, albums: 0, reglages: 0 } }));
+        }
+        if (/api\/profils\/[^/]+\//.test(requete.url())) return route.abort();
+        return route.fulfill(json(200, { profils, max: 6 }));
+      });
+      await page.goto('./parent');
+      await deverrouillerParent(page);
+      const bloc = page.getByTestId('anciens-progres');
+      await expect(bloc).toHaveAttribute('data-etat', 'propose');
+      await verifierMiseEnPage(page, 'parent (anciens progrès)');
+      await bloc.getByRole('button', { name: 'Ajouter à Enfant numéro 2' }).click();
+      await expect(bloc.getByRole('alertdialog')).toContainText('Ajouter ces anciens progrès à ceux de Enfant numéro 2 ?');
+      await verifierMiseEnPage(page, 'parent (anciens progrès : confirmation)');
+      await bloc.getByRole('button', { name: 'Oui, ajouter' }).click();
+      await expect(bloc).toHaveAttribute('data-etat', 'rattaches');
+      expect(envois).toEqual([{ ancienProfil: '3f2b8c1e-5d4a-4b7c-9e1f-2a3b4c5d6e7f', cle: 'ab'.repeat(32) }]);
+      await verifierMiseEnPage(page, 'parent (anciens progrès ajoutés)');
+    });
   });
 }

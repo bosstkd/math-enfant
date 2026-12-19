@@ -8,6 +8,7 @@ import {
   MESSAGE_RECONNEXION,
   TITRE_RECONNEXION,
 } from '../components/CompteParent.jsx';
+import AnciensProgres from '../components/AnciensProgres.jsx';
 import ControleParental from '../components/ControleParental.jsx';
 import MesEnfants from '../components/MesEnfants.jsx';
 import InstallerApplication from '../components/InstallerApplication.jsx';
@@ -73,6 +74,8 @@ function EspaceCompte({ messageCompte = null }) {
   const [session, setSession] = useState({ etat: 'verification' });
   // Profils du compte : ceux connus sur l'appareil, puis la liste lue par « Mes enfants » (gardée pour l'appareil).
   const [profils, setProfils] = useState(() => joueursMemorises() ?? []);
+  // Anciens progrès rattachés (story #298) : la consultation est remontée pour relire les progrès du serveur.
+  const [lecture, setLecture] = useState(0);
 
   function profilsLus(liste) {
     setProfils(liste);
@@ -118,13 +121,18 @@ function EspaceCompte({ messageCompte = null }) {
             onSessionPerdue={() => setSession({ etat: 'deconnecte', reconnexion: reconnexionNecessaire() })}
             onProfils={profilsLus}
           />
+          <AnciensProgres
+            profils={profils}
+            onRattaches={() => setLecture((n) => n + 1)}
+            onSessionPerdue={() => setSession({ etat: 'deconnecte', reconnexion: reconnexionNecessaire() })}
+          />
         </>
       ) : (
         <p className="compte-parent__hors-connexion" data-testid="compte-hors-connexion">
           {MESSAGE_HORS_CONNEXION_COMPTE}
         </p>
       )}
-      <Consultation profils={profils} />
+      <Consultation key={lecture} profils={profils} />
     </>
   );
 }

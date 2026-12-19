@@ -21,6 +21,7 @@ import { controleVersionServeur } from '../src/versionServeur.js';
 import { OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES, verifierOperateurs } from './operateursMongo.js';
 import { COLLECTION_REGLAGES } from '../src/reglages.js';
 import { COLLECTION_MIGRATIONS, MIGRATION_DONNEES_SANS_PROFIL } from '../src/migration.js';
+import { empreinteCleAncienne, profilDepuisCleAncienne } from '../src/rattachement.js';
 import {
   COLLECTION_COMPTES, COLLECTION_REINITIALISATIONS, COLLECTION_SESSIONS, COLLECTION_TENTATIVES, FENETRE_TENTATIVES_MS, NOM_COOKIE,
 } from '../src/compte.js';
@@ -294,6 +295,63 @@ describe.skipIf(!disponible)('Migration des données sans profil sur une vraie b
     expect(await compter()).toEqual(avant);
     expect(await dep.lire(cible)).toEqual(lu);
     expect(await base.collection(COLLECTION_MIGRATIONS).countDocuments({})).toBe(1);
+  });
+});
+
+describe.skipIf(!disponible)('Rattachement des anciens progrès sur une vraie base (story #298)', { timeout: 30_000 }, () => {
+  let base;
+  let dep;
+  beforeAll(async () => {
+    base = client.db(`${nomBase}-rattachement`);
+    dep = creerDepotMongo(base);
+    await dep.initialiser();
+  });
+  afterAll(async () => {
+    await base?.dropDatabase();
+  });
+
+  it('preuve par la clé (dérivée ou empreinte de l’ancien serveur), fusion sans écrasement, une seule fois même en parallèle', async () => {
+    const compte = `parent-${randomUUID()}@exemple.fr`;
+    await dep.creerCompte(compte, 'h');
+    const cible = (await dep.creerProfil((await dep.lireCompte(compte)).id, 'Lou', 'chat')).id;
+    await dep.enregistrer(cible, 'addition', 1, { niveau: 1, bonnes: 3, numero: 1, le: '2026-12-10T10:00:00.000Z' });
+    await dep.ajouterAutocollant(cible, 'soleil', randomUUID());
+    await dep.enregistrerReglages(cible, ['addition'], true);
+
+    // ancien profil à identifiant aléatoire protégé par sa clé (document de réglages de l'ancien serveur)
+    const cle = randomBytes(32).toString('hex');
+    const ancien = randomUUID();
+    await dep.enregistrer(ancien, 'addition', 2, { niveau: 1, bonnes: 5, numero: 1, le: '2026-11-01T10:00:00.000Z' });
+    await dep.enregistrer(ancien, 'division', 1, { niveau: 1, bonnes: 2, numero: 2, le: '2026-11-01T10:00:00.000Z' });
+    await dep.ajouterAutocollant(ancien, 'soleil', randomUUID());
+    await dep.ajouterAutocollant(ancien, 'lune', randomUUID());
+    await base.collection(COLLECTION_REGLAGES).insertOne({ profilId: ancien, operationsActives: ['division'], empreinteCleParent: empreinteCleAncienne(cle) });
+
+    expect(await dep.rattacherAncienProfil({ cible, ancien, cle: randomBytes(32).toString('hex') })).toEqual({ etat: 'preuve-refusee' });
+    expect(await dep.rattacherAncienProfil({ cible, ancien: cible, cle })).toEqual({ etat: 'profil-actuel' });
+    const resultats = await Promise.all([1, 2].map(() => dep.rattacherAncienProfil({ cible, ancien, cle })));
+    const total = (r) => (r.bilan ? Object.values(r.bilan).reduce((a, b) => a + b, 0) : 0);
+    expect(resultats.reduce((n, r) => n + total(r), 0)).toBe(4);
+    const lu = await dep.lire(cible);
+    expect(lu.niveaux).toMatchObject({ addition: 2, division: 1 });
+    expect(lu.totaux.addition).toEqual({ bonnes: 8, exercices: 10 });
+    expect(lu.series.addition).toMatchObject({ niveau: 1, bonnes: 3 }); // la plus récente
+    expect(lu.series.division).toMatchObject({ niveau: 1, bonnes: 2 });
+    expect((await dep.lireAlbum(cible)).autocollants).toEqual({ soleil: 2, lune: 1 });
+    expect((await dep.lireReglages(cible)).operationsActives).toEqual(['addition']);
+    for (const nom of [COLLECTION, COLLECTION_ALBUMS, COLLECTION_REGLAGES]) expect(await base.collection(nom).countDocuments({ profilId: ancien })).toBe(0);
+    expect(await dep.rattacherAncienProfil({ cible, ancien, cle })).toEqual({ etat: 'preuve-refusee' }); // preuve partie avec les réglages
+
+    // identifiant dérivé de la clé : accepté sans document de réglages ; réglages adoptés si la cible n'en a pas
+    const cle2 = randomBytes(32).toString('hex');
+    const derive = profilDepuisCleAncienne(cle2);
+    const autre = (await dep.creerProfil((await dep.lireCompte(compte)).id, 'Sam', 'panda')).id;
+    await dep.enregistrerReglages(derive, ['multiplication'], false);
+    await dep.enregistrer(derive, 'dizaines', 1, { niveau: 1, bonnes: 4, numero: 1 });
+    expect(await dep.rattacherAncienProfil({ cible: autre, ancien: derive, cle: cle2 })).toMatchObject({ etat: 'fait' });
+    expect(await dep.lireReglages(autre)).toMatchObject({ operationsActives: ['multiplication'], sons: false, version: 1 });
+    expect((await dep.lire(autre)).totaux.dizaines).toEqual({ bonnes: 4, exercices: 5 });
+    expect(await dep.rattacherAncienProfil({ cible: autre, ancien: derive, cle: cle2 })).toEqual({ etat: 'aucune-donnee' });
   });
 });
 

@@ -1,6 +1,9 @@
 // Mot de passe oublié (story #282) : lien à usage unique envoyé par e-mail, valable 30 minutes, réponse neutre,
 // sessions fermées après le changement ; envoi SMTP (nodemailer) ou journal (courrier.js).
+import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { creerApp } from '../src/app.js';
 import {
@@ -8,7 +11,7 @@ import {
   MESSAGE_MOT_DE_PASSE_CHANGE, MESSAGE_REINITIALISATION, depotComptesMongo, empreinte, jetonValide, nouveauJeton,
 } from '../src/compte.js';
 import {
-  EXPEDITEUR_DEFAUT, SUJET_REINITIALISATION, URL_APPLICATION_DEFAUT, creerCourrier, lienReinitialisation, texteReinitialisation,
+  EXPEDITEUR_DEFAUT, SUJET_REINITIALISATION, URL_APPLICATION_DEFAUT, controleCourrier, creerCourrier, protocoleSmtp, lienReinitialisation, texteReinitialisation,
   urlApplication,
 } from '../src/courrier.js';
 import { creerDepotMemoire } from '../src/progression.js';
@@ -190,7 +193,45 @@ describe('Envoi des e-mails (courrier.js)', () => {
   it('vrai nodemailer (transport JSON) : message construit sans erreur', async () => {
     const nodemailer = (await import('nodemailer')).default;
     const courrier = creerCourrier({ SMTP_URL: 'smtp://inutilise' }, { creerTransport: () => nodemailer.createTransport({ jsonTransport: true }) });
-    await expect(courrier.envoyer({ a: 'p@exemple.fr', sujet: SUJET_REINITIALISATION, texte: 'T' })).resolves.toBeUndefined();
+    await expect(courrier.envoyer({ a: 'p@exemple.fr', sujet: SUJET_REINITIALISATION, texte: 'T' })).resolves.toEqual({
+      acceptes: [],
+      reponse: undefined,
+    });
+  });
+
+  it('story #298 : MISE_EN_PRODUCTION=1 sans SMTP_URL → refus au démarrage ; ailleurs avertissement ; SMTP_URL illisible → refus', () => {
+    expect(controleCourrier({ MISE_EN_PRODUCTION: '1' })).toEqual({ niveau: 'refus', message: expect.stringMatching(/^MISE_EN_PRODUCTION=1 : SMTP_URL absente/) });
+    expect(controleCourrier({ MISE_EN_PRODUCTION: '1', SMTP_URL: '  ' }).niveau).toBe('refus');
+    for (const env of [{}, { MISE_EN_PRODUCTION: '0' }, { MISE_EN_PRODUCTION: '' }]) {
+      expect(controleCourrier(env)).toEqual({ niveau: 'avertissement', message: expect.stringContaining('journal') });
+    }
+    expect(controleCourrier({ MISE_EN_PRODUCTION: '1', SMTP_URL: 'smtp://serveur:587' })).toEqual({ niveau: 'ok' });
+    expect(controleCourrier({ SMTP_URL: 'smtps://serveur:465' })).toEqual({ niveau: 'ok' });
+    for (const SMTP_URL of ['http://serveur', 'serveur:587', 'smtp://', 'pas une adresse', `ftp://u:${'valeur-fictive-x'}@h`]) {
+      const controle = controleCourrier({ SMTP_URL });
+      expect(controle.niveau, SMTP_URL).toBe('refus');
+      expect(controle.message).not.toContain('valeur-fictive');
+    }
+    expect(protocoleSmtp('')).toBeNull();
+    expect(protocoleSmtp('smtps://s')).toBe('smtps');
+  });
+
+  it('story #298 : index.js refuse de démarrer (code 1) avec MISE_EN_PRODUCTION=1 sans SMTP_URL, avant toute écoute', () => {
+    const r = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.js')], {
+      encoding: 'utf8',
+      timeout: 15_000,
+      env: { PATH: process.env.PATH, SESSION_SECRET: 'valeur-fictive-session-de-test-assez-longue', MISE_EN_PRODUCTION: '1', SMTP_URL: '', PORT: '0' },
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain('MISE_EN_PRODUCTION=1 : SMTP_URL absente');
+    expect(r.stdout).not.toContain('à l\'écoute');
+  });
+
+  it('story #298 : en production, le mode journal n’écrit jamais le texte (ni le lien)', async () => {
+    const journal = vi.fn();
+    await creerCourrier({ MISE_EN_PRODUCTION: '1' }, { journal }).envoyer({ a: 'p@exemple.fr', sujet: 'S', texte: 'https://lien?reinitialisation=abc' });
+    expect(journal.mock.calls[0][0]).not.toMatch(/reinitialisation=|p@exemple\.fr/);
+    await expect(creerCourrier({}, { journal }).verifier()).resolves.toBe(false);
   });
 
   it('sans SMTP_URL : rien ne part, le message est écrit dans le journal', async () => {

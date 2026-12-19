@@ -827,6 +827,17 @@ body {
   touch-action: manipulation;
 }
 
+/* « Anciens progrès de cet appareil » (story #298, espace parent) : même colonne que « Mes enfants ». */
+.anciens-progres {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--espace-m);
+  margin: 0 auto var(--espace-l);
+}
+
 /* « Mes enfants » (story #256, espace parent) : profils du compte, gros boutons de la charte. */
 .mes-enfants {
   width: 100%;

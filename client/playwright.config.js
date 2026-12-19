@@ -17,6 +17,19 @@ export const NAVIGATEURS = {
   webkit: devices['Desktop Safari'],
 };
 
+// État du réseau vu par les navigateurs (story #299) : WebKit sous Linux lit `navigator.onLine` dans le moniteur réseau
+// de GLib, qui par défaut (netlink) annonce « hors ligne » sur un hôte sans route par défaut — c'est le cas du
+// conteneur des tests (réseau Docker `internal: true`). L'événement `online` n'y était alors jamais émis et la série
+// jouée hors ligne n'était pas renvoyée (CI de main rouge, runs 91, 94 et 102 ; reproduit en local en forçant le
+// moniteur netlink à « indisponible »). Le moniteur « base » de GLib considère le réseau présent : la joignabilité
+// reste décidée par les tests eux-mêmes (relais coupé, `context.setOffline`), comme sur un appareil connecté.
+export const RESEAU_NAVIGATEURS = Object.freeze({ GIO_USE_NETWORK_MONITOR: 'base' });
+
+/** Options de lancement communes à tous les moteurs : environnement courant + `RESEAU_NAVIGATEURS`. */
+export function optionsLancement(env = process.env) {
+  return { env: { ...env, ...RESEAU_NAVIGATEURS } };
+}
+
 // E2E_NAVIGATEURS (ex. « chromium,webkit ») : moteurs retenus ; défaut : les trois.
 export function navigateursChoisis(valeur) {
   const noms = (valeur || Object.keys(NAVIGATEURS).join(','))
@@ -124,6 +137,7 @@ export default defineConfig({
     // Le build de production enregistre un service worker (story #244) : bloqué ici, car une requête servie par lui
     // échapperait à l'API simulée (page.route). Il est testé à part : playwright.application.config.js.
     serviceWorkers: 'block',
+    launchOptions: optionsLancement(),
   },
   projects: navigateursChoisis(process.env.E2E_NAVIGATEURS).map((nom) => ({
     name: nom,

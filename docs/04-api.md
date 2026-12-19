@@ -33,6 +33,7 @@ Les données de jeu (progression, niveaux et états des notions, album, opérati
 | `PUT /api/profils/{profilId}/reglages` | session+profil |
 | `GET /api/profils/{profilId}/album` | session+profil |
 | `PUT /api/profils/{profilId}/album/{autocollant}` | session+profil |
+| `POST /api/profils/{profilId}/rattachement` | session+profil |
 
 Ce tableau est la copie de `server/src/acces.js` (vérifiée par les tests) : toute nouvelle route doit y être classée. Garde-fous communs : identifiants validés (UUID v4, autocollant et notion connus), corps limité à 10 Ko, renvois dédoublonnés (numéro de série ou identifiant), niveau recalculé par le serveur (jamais de baisse), limites de requêtes (ci-dessous).
 
@@ -243,6 +244,16 @@ Ajoute un exemplaire de l'autocollant gagné en fin de série (choisi par le nav
 
 `id` (UUID v4, créé par le navigateur) identifie l'attribution : renvoyée deux fois, elle n'est **comptée qu'une fois** (100 derniers identifiants gardés). Réponse `200` : l'album complet, même forme que la lecture.
 
+## POST /api/profils/{profilId}/rattachement
+
+Rattache au profil d'enfant `profilId` (du compte connecté) les **anciens progrès d'un appareil** : progression, album et réglages rangés, avant les comptes, sous le profil anonyme de cet appareil et restés sous leur ancien identifiant (conflit de la migration ci-dessous). Appelée par l'espace parent de l'ancien appareil, qui garde l'identifiant et la clé de ce profil anonyme.
+
+Corps : `{ "ancienProfil": "<UUID>", "cle": "<64 caractères hexadécimaux>" }`.
+
+- Preuve : la clé de l'appareil. Elle est acceptée si l'identifiant en est dérivé (SHA-256 de `maths-en-jouant/profil:` + clé, au format UUID v4, règle de l'ancien client) ou si son empreinte SHA-256 est celle enregistrée par l'ancien serveur dans les réglages de l'ancien profil (`empreinteCleParent`, même après la migration : `profilIdOrigine`). L'identifiant seul ne suffit jamais.
+- Fusion sans écrasement : par notion, niveau le plus haut, totaux additionnés, dernière série la plus récente (date de jeu) ; album : exemplaires additionnés ; réglages du profil gardés (ceux de l'ancien profil seulement s'il n'en a pas). Chaque ancien document est retiré atomiquement avant d'être fusionné : deux demandes simultanées ne comptent rien deux fois.
+- Réponses : `200` `{ "profilId", "bilan": { "progressions": n, "albums": n, "reglages": n } }` ; `400` `{ "code": "invalide" }` (identifiant ou clé illisible) ; `403` `{ "code": "preuve-refusee" }` (ou profil hors du compte) ; `404` `{ "code": "aucune-donnee" }` (rien à rattacher, déjà fait ou rattaché par la migration) ; `409` `{ "code": "profil-actuel" }` (identifiant d'un profil d'enfant actuel, jamais touché) ; chaque réponse d'erreur porte aussi `erreur`.
+
 ## Erreurs
 
 | Code | Cas |
@@ -264,6 +275,6 @@ Toutes les erreurs ont la forme :
 
 ## Migration des données sans profil
 
-Les données enregistrées avant les profils d'enfants (identifiant de profil anonyme) sont rattachées **une seule fois** au **premier profil créé par le premier compte** de l'installation (`server/src/migration.js`) : collections `progressions`, `albums`, `reglages` ; chaque document déplacé garde son ancien identifiant dans `profilIdOrigine`. Rien n'est effacé : le nombre de documents est identique avant et après. Si plusieurs anciens profils ont la même notion (ou un album, des réglages), le plus récent est rattaché, les autres restent sous leur ancien identifiant. Un marqueur (collection `migrations`, `_id` `donnees-sans-profil`) rend la migration sans effet si elle est rejouée.
+Les données enregistrées avant les profils d'enfants (identifiant de profil anonyme) sont rattachées **une seule fois** au **premier profil créé par le premier compte** de l'installation (`server/src/migration.js`) : collections `progressions`, `albums`, `reglages` ; chaque document déplacé garde son ancien identifiant dans `profilIdOrigine`. Rien n'est effacé : le nombre de documents est identique avant et après. Si plusieurs anciens profils ont la même notion (ou un album, des réglages), le plus récent est rattaché, les autres restent sous leur ancien identifiant : le parent les rattache ensuite depuis l'ancien appareil (voir « POST /api/profils/{profilId}/rattachement »). Un marqueur (collection `migrations`, `_id` `donnees-sans-profil`) rend la migration sans effet si elle est rejouée.
 
 Elle se lance d'elle-même au démarrage de l'API et après chaque création de profil (tant qu'aucun profil n'existe, elle attend). Lancement manuel : `node src/migrer.js` (dans le conteneur `api`) ; codes de sortie 0 (faite ou déjà faite), 2 (en attente d'un premier profil), 1 (échec).

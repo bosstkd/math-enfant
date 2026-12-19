@@ -4,7 +4,8 @@
 // - `session` : cookie de session du compte parent exigé (401 sans session valide) : état de la session,
 //   déconnexion, profils d'enfants du compte (story #256 : profil d'un autre compte → 403, inconnu → 404).
 // - `session+profil` : session ET profil d'enfant appartenant au compte connecté (story #258, middleware
-//   `profilDuCompteConnecte` d'app.js : profil d'un autre compte ou inconnu → 403) : progression, réglages, album.
+//   `profilDuCompteConnecte` d'app.js : profil d'un autre compte ou inconnu → 403) : progression, réglages, album,
+//   rattachement des anciens progrès d'un appareil (story #298).
 // Toute nouvelle route doit être classée ici (le test échoue sinon).
 
 export const OUVERT = 'ouvert';
@@ -29,6 +30,7 @@ export const ACCES_ROUTES = Object.freeze({
   'PUT /api/profils/:profilId/reglages': SESSION_PROFIL,
   'GET /api/profils/:profilId/album': SESSION_PROFIL,
   'PUT /api/profils/:profilId/album/:autocollant': SESSION_PROFIL,
+  'POST /api/profils/:profilId/rattachement': SESSION_PROFIL,
 });
 
 /** Routes réellement déclarées par une application Express 5 (« MÉTHODE /chemin »). */

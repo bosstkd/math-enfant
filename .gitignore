@@ -31,3 +31,5 @@ blob-report/
 
 # Service worker de développement de vite-plugin-pwa (jamais versionné)
 dev-dist/
+# Saisies de recette sur appareils (story #298 : consigner-recette.mjs campagnes recette/), jamais versionnées
+/recette/

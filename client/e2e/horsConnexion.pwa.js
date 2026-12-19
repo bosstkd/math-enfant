@@ -28,14 +28,20 @@ const test = base.extend({
   },
 });
 
+// Message d'échec quand le navigateur se croit sans réseau : sa cause connue (story #299, CI de main runs 91/94/102).
+const NAVIGATEUR_HORS_LIGNE =
+  'navigator.onLine reste faux : le navigateur croit l’hôte sans réseau (route par défaut absente, ex. réseau Docker interne) et n’émettra jamais « online » — voir RESEAU_NAVIGATEURS de playwright.config.js';
+
 /**
  * Retour du réseau : le serveur redevient joignable et le navigateur émet son événement « online » (bascule du
- * réseau émulé, sans navigation), comme un appareil qui retrouve sa connexion.
+ * réseau émulé, sans navigation), comme un appareil qui retrouve sa connexion. Vérifie que le navigateur se voit
+ * bien en ligne ensuite : sinon l'échec nomme la cause au lieu d'un simple délai dépassé.
  */
-async function retablirReseau(contexte, relais) {
+async function retablirReseau(page, contexte, relais) {
   relais.retablir();
   await contexte.setOffline(true);
   await contexte.setOffline(false);
+  await expect.poll(() => page.evaluate(() => navigator.onLine), { message: NAVIGATEUR_HORS_LIGNE }).toBe(true);
 }
 
 // Version suivante = même sw.js + une réponse propre à l'adresse VERSION (la version installée la laisse au réseau).
@@ -140,7 +146,7 @@ test('série jouée hors ligne : gardée dans la file existante puis visible dan
   expect(relais.api.envois).toEqual([]);
 
   // Retour du réseau : l'événement « online » du navigateur relance la file (renvoi.js), sans action de l'enfant.
-  await retablirReseau(context, relais);
+  await retablirReseau(page, context, relais);
   await expect.poll(() => relais.api.envois.length).toBe(1);
   expect(relais.api.envois[0]).toMatchObject({ op: 'addition', niveau: 2, serie: { niveau: 1, bonnes: 5 } });
   await expect.poll(enAttente).toBe(0);

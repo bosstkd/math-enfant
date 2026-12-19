@@ -24,6 +24,14 @@ import { operationsActivesValides, sonsValide } from './reglages.js';
 //   défaut pour les tests) ; `coutHachage` : coût bcrypt (COUT_BCRYPT = 12 ; abaissé seulement dans les tests).
 // - `courrier` : envoi des e-mails (courrier.js, `creerCourrier(process.env)` dans index.js ; par défaut aucun envoi) ;
 //   `urlApplication` : adresse publique de l'interface, base des liens envoyés (URL_APPLICATION).
+// Réponses du rattachement des anciens progrès (story #298) autres que 200, par état de rattacherAncienProfil.
+export const REPONSES_RATTACHEMENT = Object.freeze({
+  invalide: [400, 'Ancien profil ou clé illisible'],
+  'preuve-refusee': [403, 'Cette clé ne correspond pas à cet ancien profil'],
+  'aucune-donnee': [404, 'Aucun ancien progrès à rattacher'],
+  'profil-actuel': [409, 'Ce profil est déjà un profil d’enfant'],
+});
+
 const SANS_COURRIER = Object.freeze({ mode: 'aucun', envoyer: async () => {} });
 
 export function creerApp({
@@ -424,6 +432,22 @@ export function creerApp({
     if (!attributionValide(id)) return res.status(400).json({ erreur: "Identifiant d'attribution invalide (UUID)" });
     try {
       res.json({ profilId, ...(await req.depot.ajouterAutocollant(profilId, autocollant, id)) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Anciens progrès d'un appareil (story #298, rattachement.js) : l'ancien profil anonyme dont l'appareil garde la
+  // clé est fusionné dans ce profil d'enfant du compte. 400 demande illisible ; 403 clé qui ne prouve pas l'ancien
+  // profil ; 404 rien à rattacher ; 409 identifiant d'un profil d'enfant actuel ; 200 `{ profilId, bilan }`.
+  app.post('/api/profils/:profilId/rattachement', profilDuCompteConnecte, async (req, res, next) => {
+    const { profilId } = req.params;
+    const { ancienProfil, cle } = req.body ?? {};
+    try {
+      const r = await req.depot.rattacherAncienProfil({ cible: profilId, ancien: ancienProfil, cle });
+      if (r.etat === 'fait') return res.json({ profilId, bilan: r.bilan });
+      const [statut, erreur] = REPONSES_RATTACHEMENT[r.etat];
+      res.status(statut).json({ erreur, code: r.etat });
     } catch (err) {
       next(err);
     }
