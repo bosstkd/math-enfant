@@ -357,14 +357,14 @@ Après la question de contrôle, l'espace parent demande le **compte parent** (e
 **Se déconnecter** : en haut de l'espace parent, sous votre adresse, touchez **« Se déconnecter »**. La connexion est fermée sur le serveur ; il faudra se reconnecter pour revenir. Le message « Vous êtes déconnecté… » rappelle ce qui se passe ensuite sur cet appareil :
 
 - les jeux restent ouverts, **sans profil d'enfant** et sans écran des avatars : l'enfant n'est pas renvoyé vers l'espace parent ;
-- ce qu'il joue alors reste sur l'appareil et n'est **jamais envoyé** au serveur (ni à votre compte, ni à un autre) ;
+- ce qu'il joue alors reste sur l'appareil et n'est **jamais envoyé** au serveur (ni à votre compte, ni à un autre), tant que vous ne l'avez pas ajouté aux progrès d'un enfant (voir « Jeux faits sans profil sur cet appareil » ci-dessous) ;
 - les jeux déjà faits par vos enfants avec leur profil et pas encore envoyés restent sur l'appareil et partent à votre prochaine connexion (jamais sous le compte d'un autre parent).
 
 Pour que vos enfants retrouvent leurs avatars, reconnectez-vous dans l'espace parent. À distinguer de la **connexion expirée** (après 30 jours sans déconnexion) : là, l'espace enfant renvoie à l'espace parent avec « Reconnexion nécessaire ».
 
 Bon à savoir :
 
-- Sur un appareil qui n'a encore jamais été connecté à un compte, l'enfant joue normalement : ses progrès et autocollants sont gardés sur l'appareil et ajoutés au premier enfant de votre compte dès que vous vous connectez. Après une déconnexion volontaire, ce qui est joué sans profil reste sur l'appareil (voir « Se déconnecter »).
+- Sur un appareil qui n'a encore jamais été connecté à un compte, l'enfant joue normalement : ses progrès et autocollants sont gardés sur l'appareil et ajoutés au premier enfant de votre compte dès que vous vous connectez. Après une déconnexion volontaire, ce qui est joué sans profil reste sur l'appareil jusqu'à ce que vous l'ajoutiez aux progrès d'un enfant (voir « Jeux faits sans profil sur cet appareil »).
 - Si le serveur est injoignable (pas de réseau), l'espace parent affiche les progrès enregistrés sur cet appareil, avec la mention « Serveur injoignable : compte non vérifié ».
 - Un appareil prêté qui ne revoit plus un compte pendant **90 jours** (ni connexion de ce parent, ni partie d'un de ses enfants) oublie les jeux de ce compte encore en attente d'envoi, ainsi que les progrès et parties gardés pour ses enfants sur cet appareil. Ce que le serveur a déjà reçu reste dans le compte.
 
@@ -405,6 +405,14 @@ Bon à savoir : les profils et leurs données sont gardés sur le serveur avec v
 3. Le message « Anciens progrès ajoutés à ceux de [surnom]. » confirme ; les progrès affichés plus bas sont relus.
 
 Rien n'est écrasé : le niveau le plus haut est gardé, les calculs joués et les autocollants s'additionnent, les opérations choisies de l'enfant ne changent pas. Le bloc ne réapparaît plus ensuite. « Rien à ajouter » signifie que ces progrès sont déjà dans un profil. Serveur injoignable : réessayez plus tard.
+
+**Jeux faits sans profil sur cet appareil** : après une déconnexion, les jeux s'ouvrent sans profil et ce qui y est joué reste sur l'appareil. À votre prochaine connexion sur cet appareil, sous « Mes enfants », le bloc « Jeux faits sans profil sur cet appareil » indique combien de calculs et d'autocollants attendent (par exemple « 10 calculs, 1 autocollant. »).
+
+1. Touchez l'avatar de l'enfant qui a joué (« Ajouter les jeux à [surnom] »).
+2. La question « Ajouter ces jeux aux progrès de [surnom] ? » s'affiche : touchez **« Oui, ajouter »** (ou « Annuler »).
+3. Le message « Jeux de cet appareil ajoutés aux progrès de [surnom]. » confirme ; les progrès affichés plus bas sont relus.
+
+Rien n'est écrasé : le niveau le plus haut est gardé, les calculs et les autocollants s'additionnent ; ces jeux partent ensuite vers le serveur avec ceux de l'enfant (tout de suite, ou au retour du réseau). Les opérations choisies et le réglage du son des jeux sans profil restent ceux de l'appareil. Le bloc disparaît ensuite, jusqu'aux prochains jeux faits sans profil. Si vous ne faites rien, ces jeux restent simplement sur l'appareil.
 
 ### Consulter les progrès
 

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { MOT_DE_PASSE_MIN, emailValide, verdictMotDePasse } from '../../../partage/compte.js';
 import { changerMotDePasse, creerCompte, demanderReinitialisation, seConnecter, seDeconnecter } from '../services/compte.js';
+import { APRES_DECONNEXION } from '../logique/joueurs.js';
 
 // Compte parent (story #255), espace parent seulement : création du compte, connexion, déconnexion, mot de passe
 // oublié (story #282 : lien à usage unique reçu par e-mail, puis nouveau mot de passe).
@@ -25,10 +26,15 @@ export const MESSAGE_LIEN_ENVOYE =
   'Si un compte existe pour cette adresse, un e-mail vient de lui être envoyé avec un lien valable 30 minutes.';
 export const MESSAGE_LIEN_INVALIDE = 'Lien invalide ou expiré : demandez un nouveau lien.';
 export const MESSAGE_MOT_DE_PASSE_CHANGE = 'Mot de passe changé : connectez-vous avec le nouveau mot de passe.';
-// Déconnexion volontaire (story #320, décision confirmée) : sans compte connu sur l'appareil, les jeux s'ouvrent sur
-// les données de l'appareil (jamais envoyées) ; les séries déjà jouées par les profils du compte attendent son retour.
-export const MESSAGE_DECONNEXION =
-  'Vous êtes déconnecté. Sur cet appareil, les jeux restent ouverts sans profil : leurs progrès y sont gardés, sans être envoyés. Les jeux déjà faits par vos enfants partiront à votre prochaine connexion.';
+// Déconnexion volontaire (stories #320 et #328) : message de la décision appliquée `APRES_DECONNEXION`
+// (logique/joueurs.js) ; un message par variante, pour que changer la décision change aussi ce qui est annoncé.
+export const MESSAGES_DECONNEXION = Object.freeze({
+  jeuxSansProfil:
+    'Vous êtes déconnecté. Sur cet appareil, les jeux restent ouverts sans profil : leurs progrès y sont gardés, sans être envoyés. À votre prochaine connexion, vous pourrez les ajouter aux progrès d’un enfant ; les jeux déjà faits par vos enfants partiront aussi.',
+  modeParent:
+    'Vous êtes déconnecté. Sur cet appareil, les jeux demanderont votre connexion. Les jeux déjà faits par vos enfants partiront à votre prochaine connexion.',
+});
+export const MESSAGE_DECONNEXION = MESSAGES_DECONNEXION[APRES_DECONNEXION];
 export const MESSAGE_HORS_CONNEXION_COMPTE =
   'Serveur injoignable : compte non vérifié. Les progrès affichés sont ceux de cet appareil.';
 
