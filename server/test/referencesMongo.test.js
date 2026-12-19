@@ -169,8 +169,9 @@ describe('Registre de la dette technique', () => {
       'Recettes sur appareils réels en attente',
       'Hors connexion non constaté sur vrais appareils',
       // Story #298 : anciens profils en conflit fermée (rattachement manuel depuis l'espace parent).
-      // Story #299 : CI de main relevée (run 102 rouge, cause WebKit corrigée) ; reste à la constater verte après fusion.
-      'CI de main à constater au vert après fusion de la story #299',
+      // Story #299 : CI de main relevée (run 102 rouge, cause WebKit corrigée) ; constatée verte (run 108) par la story #322.
+      // Story #322 : envoi par le serveur SMTP de l'exploitant, constat produit par essaiCourrier.js --constat (en attente).
+      "Envoi par le serveur SMTP de l'exploitant non constaté",
     ]);
     // Story #299 : WebKit hors connexion (cause prouvée et corrigée), test standalone (port 3000) et relevé de la CI fermés.
     const fermees299 = registre.slice(registre.indexOf('## Dettes fermées par la story #299'), registre.indexOf('## Dettes fermées par la story #298'));

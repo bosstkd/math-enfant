@@ -21,7 +21,8 @@ import { controleVersionServeur } from '../src/versionServeur.js';
 import { OPERATEURS_ADMIS, OPTIONS_INDEX_ADMISES, verifierOperateurs } from './operateursMongo.js';
 import { COLLECTION_REGLAGES } from '../src/reglages.js';
 import { COLLECTION_MIGRATIONS, MIGRATION_DONNEES_SANS_PROFIL } from '../src/migration.js';
-import { empreinteCleAncienne, profilDepuisCleAncienne } from '../src/rattachement.js';
+import { empreinteCleAncienne, listerAnciensProfils, profilDepuisCleAncienne, rattacherParExploitant } from '../src/rattachement.js';
+import { executer as commandeAnciensProgres } from '../src/anciensProgres.js';
 import {
   COLLECTION_COMPTES, COLLECTION_REINITIALISATIONS, COLLECTION_SESSIONS, COLLECTION_TENTATIVES, FENETRE_TENTATIVES_MS, NOM_COOKIE,
 } from '../src/compte.js';
@@ -352,6 +353,31 @@ describe.skipIf(!disponible)('Rattachement des anciens progrès sur une vraie ba
     expect(await dep.lireReglages(autre)).toMatchObject({ operationsActives: ['multiplication'], sons: false, version: 1 });
     expect((await dep.lire(autre)).totaux.dizaines).toEqual({ bonnes: 4, exercices: 5 });
     expect(await dep.rattacherAncienProfil({ cible: autre, ancien: derive, cle: cle2 })).toEqual({ etat: 'aucune-donnee' });
+  });
+
+  // Story #322 : appareil sans clé → l'exploitant liste puis rattache depuis le serveur (src/anciensProgres.js).
+  it('Rattachement par l’exploitant sur une vraie base : lister, rattacher sans clé, profil actuel jamais touché', async () => {
+    const compte = `exploitant-${randomUUID()}@exemple.fr`;
+    await dep.creerCompte(compte, 'h');
+    const cible = (await dep.creerProfil((await dep.lireCompte(compte)).id, 'Noa', 'chat')).id;
+    await dep.enregistrer(cible, 'addition', 1, { niveau: 1, bonnes: 2, numero: 1, le: '2026-12-10T10:00:00.000Z' });
+    const ancien = randomUUID();
+    await dep.enregistrer(ancien, 'addition', 3, { niveau: 1, bonnes: 5, numero: 1, le: '2026-10-01T10:00:00.000Z' });
+    await dep.ajouterAutocollant(ancien, 'lune', randomUUID());
+
+    const liste = await listerAnciensProfils(dep);
+    expect(liste.find((a) => a.ancienProfil === ancien)).toMatchObject({ niveaux: { addition: 2 }, calculs: 5, autocollants: 1 });
+    expect(liste.some((a) => a.ancienProfil === cible)).toBe(false);
+    expect(await rattacherParExploitant(dep, { ancien: cible, cible })).toEqual({ etat: 'profil-actuel' });
+    const lignes = [];
+    expect(await commandeAnciensProgres(['rattacher', ancien, cible], { depot: dep, ecrire: (l) => lignes.push(l) })).toBe(0);
+    expect(lignes.join('\n')).toContain('progressions 1, albums 1');
+    const lu = await dep.lire(cible);
+    expect(lu.niveaux.addition).toBe(2);
+    expect(lu.totaux.addition).toEqual({ bonnes: 7, exercices: 10 });
+    expect((await dep.lireAlbum(cible)).autocollants).toEqual({ lune: 1 });
+    for (const nom of [COLLECTION, COLLECTION_ALBUMS]) expect(await base.collection(nom).countDocuments({ profilId: ancien })).toBe(0);
+    expect((await listerAnciensProfils(dep)).some((a) => a.ancienProfil === ancien)).toBe(false);
   });
 });
 

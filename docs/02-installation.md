@@ -72,6 +72,12 @@ Au démarrage, l'API vérifie le serveur d'envoi (connexion et identifiants) : �
 docker compose exec api node src/essaiCourrier.js parent@exemple.fr
 ```
 
+Pour garder la trace de cet essai (constat de mise en service), ajoutez `--constat` : les messages passent sur la sortie d'erreur et la sortie standard reçoit le constat en Markdown (statut CONFORME si le serveur accepte l'envoi, sinon NON CONFORME ; date ; protocole, hôte et port du serveur, jamais d'identifiant ; seul le domaine du destinataire), à versionner à la place de la fiche « EN ATTENTE » :
+
+```bash
+docker compose exec -T api node src/essaiCourrier.js --constat parent@exemple.fr > docs/preuves/courrier-exploitant.md
+```
+
 Un e-mail d'essai (sans lien) part vers l'adresse donnée ; codes de sortie 0 (accepté par le serveur, vérifiez la réception), 1 (serveur injoignable, identifiants ou destinataire refusés), 2 (adresse invalide, `SMTP_URL` absente ou illisible). La valeur de `SMTP_URL` n'est jamais affichée. En `smtps://`, le certificat du serveur doit être valide (un certificat auto-signé est refusé).
 
 Hors Compose (développement : `npm start`), l'API accepte une base sans authentification (`MONGO_AUTH_OBLIGATOIRE` vaut `0` par défaut) et l'indique par un avertissement.
@@ -472,3 +478,19 @@ docker compose exec api node src/migrer.js
 ```
 
 Codes de sortie : 0 faite ou déjà faite, 2 en attente (aucun profil d'enfant encore créé), 1 échec. Faire une sauvegarde (ci-dessus) avant, par prudence. Côté navigateur, les progrès gardés sur l'appareil avant les profils sont rangés dans le premier profil du compte connecté, la première fois que « Mes enfants » est affiché.
+
+## Anciens progrès d'un appareil sans clé
+
+Un appareil d'une très ancienne version (sans clé d'ancien profil) ou dont le stockage du navigateur a été vidé ne peut pas prouver ses anciens progrès : l'application refuse de les rattacher depuis l'appareil. L'exploitant, qui a accès au serveur, les rattache à la demande d'un parent qu'il a reconnu (par exemple par l'adresse e-mail de son compte) :
+
+```bash
+docker compose exec api node src/anciensProgres.js lister
+docker compose exec api node src/anciensProgres.js profils parent@exemple.fr
+docker compose exec api node src/anciensProgres.js rattacher <ancien profil> <profil d'enfant>
+```
+
+- `lister` : anciens profils encore sur le serveur, le plus récemment joué d'abord (code — celui que l'espace parent de l'appareil affiche —, date du dernier jeu, niveaux, calculs, autocollants).
+- `profils` : profils d'enfants du compte parent (identifiant et surnom).
+- `rattacher` : ajoute les anciens progrès au profil d'enfant choisi, sans rien écraser (niveau le plus haut, calculs et autocollants additionnés, réglages de l'enfant gardés) ; un profil d'enfant actuel n'est jamais touché.
+
+Codes de sortie : 0 fait, 2 usage, identifiant illisible ou refus (profil actuel, profil d'enfant inconnu, rien à rattacher), 1 échec (base injoignable). Faire une sauvegarde avant, par prudence.

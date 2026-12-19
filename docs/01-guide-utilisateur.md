@@ -406,6 +406,8 @@ Bon à savoir : les profils et leurs données sont gardés sur le serveur avec v
 
 Rien n'est écrasé : le niveau le plus haut est gardé, les calculs joués et les autocollants s'additionnent, les opérations choisies de l'enfant ne changent pas. Le bloc ne réapparaît plus ensuite. « Rien à ajouter » signifie que ces progrès sont déjà dans un profil. Serveur injoignable : réessayez plus tard.
 
+**Ancien appareil sans clé** : sur un appareil d'une très ancienne version, le bloc « Anciens progrès de cet appareil » affiche à la place un **code** (une suite de lettres et de chiffres). Ces progrès ne peuvent pas être ajoutés depuis l'appareil : transmettez ce code à la personne qui gère l'application, avec le surnom de l'enfant ; elle les ajoutera à son profil (même règle : rien n'est écrasé). Touchez ensuite **« Code transmis »** pour retirer le code de l'appareil. Si le stockage du navigateur a été vidé, aucun code n'apparaît : indiquez alors à la personne qui gère l'application à peu près quand et à quels niveaux l'enfant jouait, elle peut retrouver ces progrès sur le serveur.
+
 **Jeux faits sans profil sur cet appareil** : après une déconnexion, les jeux s'ouvrent sans profil et ce qui y est joué reste sur l'appareil. À votre prochaine connexion sur cet appareil, sous « Mes enfants », le bloc « Jeux faits sans profil sur cet appareil » indique combien de calculs et d'autocollants attendent (par exemple « 10 calculs, 1 autocollant. »).
 
 1. Touchez l'avatar de l'enfant qui a joué (« Ajouter les jeux à [surnom] »).

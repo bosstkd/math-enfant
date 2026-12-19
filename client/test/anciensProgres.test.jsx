@@ -3,10 +3,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { MESSAGES_RATTACHEMENT, confirmationRattachement, messageRattaches } from '../src/components/AnciensProgres.jsx';
+import { AIDE_SANS_CLE, MESSAGES_RATTACHEMENT, confirmationRattachement, messageRattaches } from '../src/components/AnciensProgres.jsx';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
 import {
-  CLE_ANCIEN_PROFIL, CLE_ANCIENNE_CLE, anciensProgresDeLAppareil, rattacherAnciensProgres,
+  CLE_ANCIEN_PROFIL, CLE_ANCIENNE_CLE, ancienProfilSansCle, anciensProgresDeLAppareil, rattacherAnciensProgres,
 } from '../src/services/anciensProgres.js';
 import { rendreApp } from './rendu.jsx';
 
@@ -137,5 +137,36 @@ describe('Espace parent : « Anciens progrès de cet appareil »', () => {
     await waitFor(() => expect(bloc).toHaveAttribute('data-etat', 'aucun'));
     expect(bloc).toHaveTextContent(MESSAGES_RATTACHEMENT.aucun);
     expect(within(bloc).queryByRole('button')).toBeNull();
+  });
+});
+
+// Story #322 (dette « Anciens appareils sans clé non rattachables ») : sans clé, rien n'est envoyé à l'API ; le parent
+// voit le code de l'ancien profil à transmettre à l'exploitant (`node src/anciensProgres.js rattacher …`).
+describe('Appareil sans clé : code à transmettre à l’exploitant', () => {
+  it('service : code seulement avec un identifiant lisible et sans clé lisible', () => {
+    expect(ancienProfilSansCle()).toBeNull();
+    localStorage.setItem(CLE_ANCIEN_PROFIL, 'illisible');
+    expect(ancienProfilSansCle()).toBeNull();
+    localStorage.setItem(CLE_ANCIEN_PROFIL, ANCIEN);
+    expect(ancienProfilSansCle()).toBe(ANCIEN);
+    localStorage.setItem(CLE_ANCIENNE_CLE, 'courte');
+    expect(ancienProfilSansCle()).toBe(ANCIEN);
+    localStorage.setItem(CLE_ANCIENNE_CLE, CLE);
+    expect(ancienProfilSansCle()).toBeNull(); // rattachable depuis l'appareil
+  });
+
+  it('espace parent : code affiché, aucune requête de rattachement ; « Code transmis » le retire de l’appareil', async () => {
+    localStorage.setItem(CLE_ANCIEN_PROFIL, ANCIEN);
+    const appels = simulerApi();
+    const utilisateur = await ouvrirParent();
+    const bloc = await screen.findByTestId('anciens-progres');
+    expect(bloc).toHaveAttribute('data-etat', 'sans-cle');
+    expect(within(bloc).getByText(AIDE_SANS_CLE)).toBeInTheDocument();
+    expect(within(bloc).getByTestId('code-ancien-profil')).toHaveTextContent(ANCIEN);
+    expect(within(bloc).queryByRole('button', { name: /Ajouter à/ })).toBeNull();
+    await utilisateur.click(within(bloc).getByRole('button', { name: 'Code transmis' }));
+    expect(screen.queryByTestId('anciens-progres')).toBeNull();
+    expect(localStorage.getItem(CLE_ANCIEN_PROFIL)).toBeNull();
+    expect(appels.some((a) => a.chemin.endsWith('/rattachement'))).toBe(false);
   });
 });

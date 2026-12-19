@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { anciensProgresDeLAppareil, rattacherAnciensProgres } from '../services/anciensProgres.js';
+import { ancienProfilSansCle, anciensProgresDeLAppareil, oublierAncienProfil, rattacherAnciensProgres } from '../services/anciensProgres.js';
 import Avatar from './Avatar.jsx';
 
 // « Anciens progrès de cet appareil » (story #298), espace parent seulement (après le contrôle parental et la
@@ -17,13 +17,45 @@ export const MESSAGES_RATTACHEMENT = Object.freeze({
   indisponible: 'Serveur injoignable pour l’instant : réessayez plus tard.',
 });
 export const messageRattaches = (surnom) => `Anciens progrès ajoutés à ceux de ${surnom}.`;
+// Story #322 : appareil sans clé (très anciennes versions) : seul l'exploitant peut rattacher ses progrès.
+export const AIDE_SANS_CLE =
+  'Cet appareil garde des progrès d’avant les profils d’enfants, sans clé pour les ajouter d’ici. Donnez ce code à la personne qui gère l’application : elle les ajoutera au profil de votre enfant.';
+
+/** Appareil sans clé : code de l'ancien profil à transmettre, puis « Code transmis » le retire de l'appareil. */
+function CodeSansCle({ code }) {
+  const [visible, setVisible] = useState(true);
+  if (!visible) return null;
+  return (
+    <section className="anciens-progres" aria-label={TITRE_ANCIENS_PROGRES} data-testid="anciens-progres" data-etat="sans-cle">
+      <h2 className="mes-enfants__titre">{TITRE_ANCIENS_PROGRES}</h2>
+      <p className="compte-parent__aide">{AIDE_SANS_CLE}</p>
+      <p className="anciens-progres__code" data-testid="code-ancien-profil">
+        {code}
+      </p>
+      <div className="profil-formulaire__actions">
+        <button
+          type="button"
+          className="bouton-profil"
+          onClick={() => {
+            oublierAncienProfil();
+            setVisible(false);
+          }}
+        >
+          Code transmis
+        </button>
+      </div>
+    </section>
+  );
+}
 
 export default function AnciensProgres({ profils = [], onRattaches, onSessionPerdue }) {
   const [present] = useState(() => anciensProgresDeLAppareil() !== null);
+  const [sansCle] = useState(() => ancienProfilSansCle());
   const [choisi, setChoisi] = useState(null);
   const [envoi, setEnvoi] = useState(false);
   const [resultat, setResultat] = useState(null); // { statut, surnom }
 
+  if (!present && sansCle) return <CodeSansCle code={sansCle} />;
   if (!present || profils.length === 0) return null;
   const termine = resultat && resultat.statut !== 'indisponible';
 

@@ -612,6 +612,31 @@ for (const { nom, viewport } of ECRANS) {
       await verifierMiseEnPage(page, 'parent (anciens progrès ajoutés)');
     });
 
+    // Story #322 : appareil sans clé : code de l'ancien profil à transmettre à l'exploitant, sans défilement horizontal.
+    test('espace parent : anciens progrès sans clé (code à transmettre)', async ({ page }) => {
+      const json = (status, corps) => ({ status, contentType: 'application/json', body: JSON.stringify(corps) });
+      const envois = [];
+      await page.addInitScript(() => {
+        localStorage.setItem('maths-en-jouant.profil', '3f2b8c1e-5d4a-4b7c-9e1f-2a3b4c5d6e7f');
+      });
+      await page.route('**/api/session', (route) => route.fulfill(json(200, { email: 'parent@exemple.fr', compteId: 'c1' })));
+      await page.route('**/api/profils**', (route) => {
+        const requete = route.request();
+        if (requete.url().endsWith('/rattachement')) envois.push(requete.url());
+        if (/api\/profils\/[^/]+\//.test(requete.url())) return route.abort();
+        return route.fulfill(json(200, { profils: [{ id: 'p1', surnom: 'Enfant numéro 1', avatarId: 'chat' }], max: 6 }));
+      });
+      await page.goto('./parent');
+      await deverrouillerParent(page);
+      const bloc = page.getByTestId('anciens-progres');
+      await expect(bloc).toHaveAttribute('data-etat', 'sans-cle');
+      await expect(bloc.getByTestId('code-ancien-profil')).toHaveText('3f2b8c1e-5d4a-4b7c-9e1f-2a3b4c5d6e7f');
+      await verifierMiseEnPage(page, 'parent (anciens progrès sans clé)');
+      await bloc.getByRole('button', { name: 'Code transmis' }).click();
+      await expect(page.getByTestId('anciens-progres')).toHaveCount(0);
+      expect(envois).toEqual([]);
+    });
+
     // Story #328 : jeux faits sans profil (après une déconnexion), ajoutés par le parent au profil d'un enfant.
     test('espace parent : jeux faits sans profil sur cet appareil (choix, confirmation, ajoutés)', async ({ page }) => {
       const json = (status, corps) => ({ status, contentType: 'application/json', body: JSON.stringify(corps) });

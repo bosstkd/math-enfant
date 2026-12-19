@@ -72,6 +72,11 @@ export async function rattacherAncienProfil(depot, { cible, ancien, cle }) {
   const preuve =
     profilDepuisCleAncienne(cle) === ancien || (await depot.empreintesAncienProfil(ancien)).includes(empreinteCleAncienne(cle));
   if (!preuve) return { etat: 'preuve-refusee' };
+  return fusionnerAncienProfil(depot, cible, ancien);
+}
+
+// Chaque document ancien est retiré atomiquement puis fusionné dans le profil cible (réglages en dernier).
+async function fusionnerAncienProfil(depot, cible, ancien) {
   const bilan = { [COLLECTION_PROGRESSIONS]: 0, [COLLECTION_ALBUMS]: 0, [COLLECTION_REGLAGES]: 0 };
   for (const collection of [COLLECTION_PROGRESSIONS, COLLECTION_ALBUMS, COLLECTION_REGLAGES]) {
     for (const cleDocument of await depot.clesDocumentsProfil(collection, ancien)) {
@@ -85,6 +90,76 @@ export async function rattacherAncienProfil(depot, { cible, ancien, cle }) {
   }
   const total = Object.values(bilan).reduce((a, b) => a + b, 0);
   return total ? { etat: 'fait', bilan } : { etat: 'aucune-donnee' };
+}
+
+// Story #322 (dette « Anciens appareils sans clé non rattachables ») : un appareil qui n'a jamais reçu de clé, ou
+// dont le stockage a été vidé, ne peut rien prouver par l'API. L'exploitant, qui a accès à la base, rattache alors
+// lui-même un ancien profil après avoir reconnu la famille hors de l'application (code affiché dans l'espace parent
+// de l'appareil, ou dates et niveaux de `listerAnciensProfils`). Jamais appelé par une route (testé) : seulement par
+// `node src/anciensProgres.js rattacher <ancienProfil> <profilCible>`.
+
+/**
+ * Rattachement décidé par l'exploitant, sans clé. Renvoie `{ etat: 'fait', bilan }` | `{ etat: 'aucune-donnee' }` |
+ * `{ etat: 'profil-actuel' }` (l'ancien profil est un profil d'enfant actuel) | `{ etat: 'profil-inconnu' }` (la
+ * cible n'est pas un profil d'enfant) | `{ etat: 'invalide' }`.
+ */
+export async function rattacherParExploitant(depot, { cible, ancien }) {
+  if (!ancienProfilValide(ancien) || !ancienProfilValide(cible)) return { etat: 'invalide' };
+  const profils = await depot.idsProfils();
+  if (ancien === cible || profils.includes(ancien)) return { etat: 'profil-actuel' };
+  if (!profils.includes(cible)) return { etat: 'profil-inconnu' };
+  return fusionnerAncienProfil(depot, cible, ancien);
+}
+
+const iso = (t) => (Number.isFinite(t) ? new Date(t).toISOString() : null);
+
+/**
+ * Résumé pur des anciens profils (documents dont le `profilId` n'est celui d'aucun profil d'enfant), le plus
+ * récemment joué d'abord. `documents` : `{ [collection]: [{ profilId, operation?, niveau?, totaux?, derniereSerie?,
+ * autocollants?, misAJourLe? }] }`. Chaque entrée : `{ ancienProfil, niveaux: { notion: n }, calculs, autocollants,
+ * reglages, dernierJeu }` (aucune donnée personnelle : il n'y en a pas).
+ */
+export function resumerAnciensProfils(documents, idsProfils) {
+  const actuels = new Set(idsProfils);
+  const resumes = new Map();
+  const resume = (id) => {
+    if (!resumes.has(id)) resumes.set(id, { ancienProfil: id, niveaux: {}, calculs: 0, autocollants: 0, reglages: false, dernier: -Infinity });
+    return resumes.get(id);
+  };
+  const noter = (r, ...dates) => {
+    for (const d of dates) r.dernier = Math.max(r.dernier, dateDe(d));
+  };
+  for (const d of documents[COLLECTION_PROGRESSIONS] ?? []) {
+    if (!ancienProfilValide(d.profilId) || actuels.has(d.profilId)) continue;
+    const r = resume(d.profilId);
+    r.niveaux[d.operation] = d.niveau ?? NIVEAU_MIN;
+    r.calculs += entier(d.totaux?.exercices);
+    noter(r, d.misAJourLe, d.derniereSerie?.le);
+  }
+  for (const d of documents[COLLECTION_ALBUMS] ?? []) {
+    if (!ancienProfilValide(d.profilId) || actuels.has(d.profilId)) continue;
+    const r = resume(d.profilId);
+    r.autocollants += Object.values(d.autocollants ?? {}).reduce((a, n) => a + entier(n), 0);
+    noter(r, d.misAJourLe);
+  }
+  for (const d of documents[COLLECTION_REGLAGES] ?? []) {
+    if (!ancienProfilValide(d.profilId) || actuels.has(d.profilId)) continue;
+    const r = resume(d.profilId);
+    r.reglages = true;
+    noter(r, d.misAJourLe);
+  }
+  return [...resumes.values()]
+    .sort((a, b) => b.dernier - a.dernier || a.ancienProfil.localeCompare(b.ancienProfil))
+    .map(({ dernier, ...r }) => ({ ...r, dernierJeu: iso(dernier) }));
+}
+
+/** Anciens profils encore sur le serveur (primitive `contenusDocuments(collection)`). */
+export async function listerAnciensProfils(depot) {
+  const documents = {};
+  for (const collection of [COLLECTION_PROGRESSIONS, COLLECTION_ALBUMS, COLLECTION_REGLAGES]) {
+    documents[collection] = await depot.contenusDocuments(collection);
+  }
+  return resumerAnciensProfils(documents, await depot.idsProfils());
 }
 
 /** Primitives MongoDB (étalées dans creerDepotMongo). */
@@ -102,6 +177,10 @@ export function depotRattachementMongo(db) {
     }
   };
   return {
+    async contenusDocuments(collection) {
+      const projection = { _id: 0, profilId: 1, operation: 1, niveau: 1, totaux: 1, 'derniereSerie.le': 1, autocollants: 1, misAJourLe: 1 };
+      return db.collection(collection).find({}, { projection }).toArray();
+    },
     async empreintesAncienProfil(ancien) {
       const documents = await reglages
         .find({ $or: [{ profilId: ancien }, { profilIdOrigine: ancien }], empreinteCleParent: { $exists: true } }, { projection: { _id: 0, empreinteCleParent: 1 } })
@@ -163,6 +242,9 @@ export function depotRattachementMemoire({ progressions, albums, reglages, empre
   const tables = { [COLLECTION_PROGRESSIONS]: progressions, [COLLECTION_ALBUMS]: albums, [COLLECTION_REGLAGES]: reglages };
   const profilDe = (collection, cle) => (collection === COLLECTION_PROGRESSIONS ? cle.slice(0, cle.indexOf('/')) : cle);
   return {
+    async contenusDocuments(collection) {
+      return [...tables[collection].entries()].map(([cle, d]) => ({ ...d, profilId: profilDe(collection, cle) }));
+    },
     async empreintesAncienProfil(ancien) {
       const present = [...reglages].some(([cle, d]) => cle === ancien || d.profilIdOrigine === ancien);
       return present && empreintes.has(ancien) ? [empreintes.get(ancien)] : [];

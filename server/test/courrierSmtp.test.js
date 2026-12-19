@@ -205,4 +205,30 @@ describe('Outil d’essai du serveur d’envoi (node src/essaiCourrier.js)', () 
     expect(stdout).toContain('Envoi accepté par le serveur');
     expect(smtp.recus).toHaveLength(1);
   });
+
+  // Story #322 : constat de l'exploitant produit par l'outil (sortie standard), jamais d'identifiant ni d'adresse.
+  it('--constat : Markdown CONFORME sur la sortie standard, lignes sur la sortie d’erreur ; refus → NON CONFORME', async () => {
+    const smtp = await serveurSmtp();
+    const lancer = (url) =>
+      promisify(execFile)(process.execPath, [join(ICI, '..', 'src', 'essaiCourrier.js'), '--constat', 'Parent@Exemple.fr'], {
+        env: { ...process.env, SMTP_URL: url, EMAIL_EXPEDITEUR: '' },
+      });
+    const { stdout, stderr } = await lancer(smtp.url());
+    expect(stdout).toMatch(/^# Constat de l’envoi par le serveur SMTP de l’exploitant\n\nStatut : CONFORME\n/);
+    expect(stdout).toMatch(/\| Serveur d’envoi \| smtp:\/\/127\.0\.0\.1:\d+ \|/);
+    expect(stdout).toContain('| Destinataire | …@exemple.fr |');
+    expect(stdout).toContain('Envoi accepté par le serveur');
+    expect(stderr).toContain('Envoi accepté par le serveur');
+    for (const texte of [stdout, stderr]) {
+      expect(texte).not.toContain('valeur-fictive');
+      expect(texte).not.toContain(UTILISATEUR);
+      expect(texte).not.toMatch(/parent@/i);
+    }
+    expect(smtp.recus).toHaveLength(1);
+    const refus = await lancer(smtp.url('valeur-fictive-autre')).catch((err) => err);
+    expect(refus.code).toBe(1);
+    expect(refus.stdout).toContain('Statut : NON CONFORME');
+    expect(refus.stdout).toContain('| Code de sortie | 1 |');
+    expect(refus.stdout).not.toContain('valeur-fictive');
+  });
 });

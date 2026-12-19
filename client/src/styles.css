@@ -838,6 +838,19 @@ body {
   margin: 0 auto var(--espace-l);
 }
 
+/* Code de l'ancien profil d'un appareil sans clé (story #322) : lisible, coupé sans défilement horizontal. */
+.anciens-progres__code {
+  margin: 0;
+  padding: var(--espace-s);
+  border-radius: var(--arrondi-s);
+  background: var(--couleur-surface-douce);
+  font-size: var(--texte-normal);
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
 /* « Jeux faits sans profil sur cet appareil » (story #328, espace parent) : même colonne que « Mes enfants ». */
 .jeux-sans-profil {
   width: 100%;

@@ -23,7 +23,19 @@ export function anciensProgresDeLAppareil() {
   return { ancienProfil, cle };
 }
 
-function oublierAncienProfil() {
+/**
+ * Story #322 : identifiant de l'ancien profil anonyme d'un appareil qui n'a pas (ou plus) sa clé, sinon null. Sans
+ * clé, l'API ne peut rien rattacher : le parent communique ce code à l'exploitant, qui rattache les progrès depuis le
+ * serveur (`node src/anciensProgres.js`).
+ */
+export function ancienProfilSansCle() {
+  const ancienProfil = lire(CLE_ANCIEN_PROFIL);
+  if (!FORMAT_UUID.test(ancienProfil ?? '') || FORMAT_CLE.test(lire(CLE_ANCIENNE_CLE) ?? '')) return null;
+  return ancienProfil;
+}
+
+/** Le parent a transmis le code (ou n'en veut plus) : il n'est plus affiché. */
+export function oublierAncienProfil() {
   effacer(CLE_ANCIEN_PROFIL);
   effacer(CLE_ANCIENNE_CLE);
 }
