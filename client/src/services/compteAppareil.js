@@ -19,6 +19,9 @@ export const CLE_COMPTE = 'maths-en-jouant.compte';
 export const CLE_PROFILS_COMPTES = 'maths-en-jouant.profils-comptes';
 export const CLE_RECONNEXION = 'maths-en-jouant.reconnexion';
 export const CLE_COMPTES_VUS = 'maths-en-jouant.comptes-vus';
+// « 1 » après « Se déconnecter » sur cet appareil (story #328) ; effacé au retour d'un compte. Distingue la
+// déconnexion volontaire d'un appareil jamais relié à un compte (décision `APRES_DECONNEXION`, logique/joueurs.js).
+export const CLE_DECONNEXION = 'maths-en-jouant.deconnexion';
 
 const BASE_API = `${import.meta.env.BASE_URL}api`;
 const idValide = (id) => typeof id === 'string' && id !== '';
@@ -62,6 +65,7 @@ export function retenirCompte(compteId) {
   if (!idValide(compteId)) return;
   ecrire(CLE_COMPTE, compteId);
   effacer(CLE_RECONNEXION);
+  effacer(CLE_DECONNEXION);
   noterCompteVu(compteId);
 }
 
@@ -69,7 +73,11 @@ export function retenirCompte(compteId) {
 export function oublierCompte() {
   effacer(CLE_COMPTE);
   effacer(CLE_RECONNEXION);
+  ecrire(CLE_DECONNEXION, '1');
 }
+
+/** Le parent s'est déconnecté volontairement sur cet appareil et aucun compte n'y est revenu depuis. */
+export const deconnexionVolontaire = () => lire(CLE_DECONNEXION) === '1' && compteConnu() === null;
 
 /** Réponse 401 : si un compte était connu, sa session a expiré → reconnexion nécessaire. */
 export function sessionPerdue() {
@@ -127,10 +135,13 @@ export function compteDeLEnvoi(profil) {
   return compte;
 }
 
-/** Faux si la file appartient à un autre compte que celui connecté : elle attend le retour du bon compte. */
+/**
+ * Faux si la file appartient à un autre compte que celui connu sur l'appareil, ou si aucun compte n'y est connu
+ * (déconnexion volontaire, story #320 : aucune requête vouée au 401) : elle attend le retour du bon compte.
+ * File sans compte (antérieure à la story #259) : envoyée.
+ */
 export function envoiPermis(compte) {
-  const connecte = compteConnu();
-  return !(compte && connecte && compte !== connecte);
+  return !compte || compte === compteConnu();
 }
 
 // Compte de la session ouverte dans le navigateur : identifiant, null (401 : aucune session), INDISPONIBLE (réseau,

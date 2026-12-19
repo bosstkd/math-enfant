@@ -4,11 +4,13 @@ import {
   BarreCompte,
   EcranCompte,
   EcranNouveauMotDePasse,
+  MESSAGE_DECONNEXION,
   MESSAGE_HORS_CONNEXION_COMPTE,
   MESSAGE_RECONNEXION,
   TITRE_RECONNEXION,
 } from '../components/CompteParent.jsx';
 import AnciensProgres from '../components/AnciensProgres.jsx';
+import JeuxSansProfil from '../components/JeuxSansProfil.jsx';
 import ControleParental from '../components/ControleParental.jsx';
 import MesEnfants from '../components/MesEnfants.jsx';
 import InstallerApplication from '../components/InstallerApplication.jsx';
@@ -33,6 +35,7 @@ import Dessin from '../components/Dessin.jsx';
 
 // Mode parent (route /parent) : contrôle parental, puis compte parent (connexion ou création, story #255 ; session
 // gardée par un cookie httpOnly), puis « Mes enfants » (profils du compte, story #256 ; compte connecté seulement),
+// puis jeux faits sans profil sur l'appareil à ajouter à un enfant (story #328),
 // puis progrès, choix des opérations et réglage « Sons » du profil d'enfant choisi (sélecteur d'avatars, story #258),
 // puis
 // installation de l'application (seul endroit où elle est proposée, story #245) et mise à jour vers une nouvelle
@@ -74,7 +77,8 @@ function EspaceCompte({ messageCompte = null }) {
   const [session, setSession] = useState({ etat: 'verification' });
   // Profils du compte : ceux connus sur l'appareil, puis la liste lue par « Mes enfants » (gardée pour l'appareil).
   const [profils, setProfils] = useState(() => joueursMemorises() ?? []);
-  // Anciens progrès rattachés (story #298) : la consultation est remontée pour relire les progrès du serveur.
+  // Anciens progrès rattachés (story #298) ou jeux de l'appareil ajoutés (story #328) : la consultation est remontée
+  // pour relire les progrès.
   const [lecture, setLecture] = useState(0);
 
   function profilsLus(liste) {
@@ -108,7 +112,10 @@ function EspaceCompte({ messageCompte = null }) {
             <p>{MESSAGE_RECONNEXION}</p>
           </div>
         )}
-        <EcranCompte messageInitial={messageCompte} onConnecte={(email) => setSession({ etat: 'connecte', email })} />
+        <EcranCompte
+          messageInitial={session.apresDeconnexion ? { texte: MESSAGE_DECONNEXION, nature: 'information' } : messageCompte}
+          onConnecte={(email) => setSession({ etat: 'connecte', email })}
+        />
       </>
     );
   }
@@ -116,7 +123,7 @@ function EspaceCompte({ messageCompte = null }) {
     <>
       {session.etat === 'connecte' ? (
         <>
-          <BarreCompte email={session.email} onDeconnecte={() => setSession({ etat: 'deconnecte' })} />
+          <BarreCompte email={session.email} onDeconnecte={() => setSession({ etat: 'deconnecte', apresDeconnexion: true })} />
           <MesEnfants
             onSessionPerdue={() => setSession({ etat: 'deconnecte', reconnexion: reconnexionNecessaire() })}
             onProfils={profilsLus}
@@ -126,6 +133,7 @@ function EspaceCompte({ messageCompte = null }) {
             onRattaches={() => setLecture((n) => n + 1)}
             onSessionPerdue={() => setSession({ etat: 'deconnecte', reconnexion: reconnexionNecessaire() })}
           />
+          <JeuxSansProfil profils={profils} onAjoutes={() => setLecture((n) => n + 1)} />
         </>
       ) : (
         <p className="compte-parent__hors-connexion" data-testid="compte-hors-connexion">

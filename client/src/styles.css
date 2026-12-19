@@ -838,6 +838,17 @@ body {
   margin: 0 auto var(--espace-l);
 }
 
+/* « Jeux faits sans profil sur cet appareil » (story #328, espace parent) : même colonne que « Mes enfants ». */
+.jeux-sans-profil {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--espace-m);
+  margin: 0 auto var(--espace-l);
+}
+
 /* « Mes enfants » (story #256, espace parent) : profils du compte, gros boutons de la charte. */
 .mes-enfants {
   width: 100%;

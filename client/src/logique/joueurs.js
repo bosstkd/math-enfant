@@ -18,13 +18,36 @@ export function joueursValides(liste) {
 }
 
 /**
+ * Décision produit (stories #320 et #328) : entrée dans l'espace enfant après une déconnexion VOLONTAIRE du parent.
+ * - `jeuxSansProfil` (choix appliqué) : les jeux s'ouvrent sans profil, sur les données de l'appareil, jamais
+ *   envoyées ; le parent peut ensuite les ajouter au profil d'un enfant (components/JeuxSansProfil.jsx).
+ * - `modeParent` (variante prête et testée) : l'espace enfant renvoie à la connexion du parent, comme une session
+ *   expirée.
+ * Seul point à changer si le responsable produit refuse le choix : `APRES_DECONNEXION` (le message affiché au parent
+ * suit : `MESSAGES_DECONNEXION` de components/CompteParent.jsx). Un appareil jamais relié à un compte n'est pas
+ * concerné : il ouvre toujours les jeux sans profil (story #268).
+ */
+export const ENTREES_APRES_DECONNEXION = Object.freeze({ jeuxSansProfil: 'entreeLibre', modeParent: 'connexion' });
+export const APRES_DECONNEXION = 'jeuxSansProfil';
+
+/**
  * Décision d'entrée. `session` : 'connecte' | 'deconnecte' | 'indisponible' ; `reconnexion` : la session refusée
  * était celle du compte connu de l'appareil (expirée) ; `liste` : profils lus sur le serveur (null si la lecture a
  * échoué) ; `refus` : la lecture des profils a reçu 401 (session perdue entre les deux lectures) ; `memorises` :
- * profils connus sur l'appareil (null si aucun). → `{ etat: 'connexion' | 'choixJoueur' | 'entreeLibre', profils }`.
+ * profils connus sur l'appareil (null si aucun) ; `deconnexion` : le parent s'est déconnecté
+ * volontairement sur cet appareil (`apresDeconnexion` : décision appliquée, ci-dessus). → `{ etat: 'connexion' | 'choixJoueur' | 'entreeLibre', profils }`.
  */
-export function etatEntree({ session, reconnexion = false, liste = null, refus = false, memorises = null }) {
+export function etatEntree({
+  session,
+  reconnexion = false,
+  liste = null,
+  refus = false,
+  memorises = null,
+  deconnexion = false,
+  apresDeconnexion = APRES_DECONNEXION,
+}) {
   if (refus || (session === 'deconnecte' && reconnexion)) return { etat: 'connexion', profils: [] };
+  if (session === 'deconnecte' && deconnexion) return { etat: ENTREES_APRES_DECONNEXION[apresDeconnexion], profils: [] };
   if (session === 'deconnecte') return { etat: 'entreeLibre', profils: [] };
   if (session === 'connecte' && liste) return { etat: 'choixJoueur', profils: liste };
   if (memorises) return { etat: 'choixJoueur', profils: memorises };

@@ -193,8 +193,11 @@ Cas particuliers :
   ce compte ; elles attendent que leur compte se reconnecte.
 - **Profil supprimé entre-temps** (depuis un autre appareil) : ses séries en attente sont abandonnées, comme ses
   progrès sur le serveur ; celles des autres profils partent normalement.
-- **Déconnexion volontaire** (« Se déconnecter ») : la liste des avatars est oubliée, mais les séries en attente
-  restent sur l'appareil et partent au retour du même compte.
+- **Déconnexion volontaire** (« Se déconnecter ») : la liste des avatars est oubliée ; les jeux s'ouvrent ensuite sans
+  profil, sur les données de l'appareil (jamais envoyées), sans renvoi au mode parent. Les séries en attente des
+  profils restent sur l'appareil, sans aucune requête, et partent au retour du même compte. Une fois reconnecté, le
+  parent peut ajouter les jeux faits sans profil aux progrès d'un enfant (« Jeux faits sans profil sur cet
+  appareil », espace parent) : ils partent alors vers le serveur avec ceux de l'enfant.
 
 ## Démarrer en développement
 

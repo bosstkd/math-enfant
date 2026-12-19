@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, beforeEach } from 'vitest';
 import {
-  MESSAGE_COMPTE_CREE, MESSAGE_HORS_CONNEXION_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_LIEN_ENVOYE, MESSAGE_LIEN_INVALIDE,
+  MESSAGE_COMPTE_CREE, MESSAGE_DECONNEXION, MESSAGE_HORS_CONNEXION_COMPTE, MESSAGE_IDENTIFIANTS, MESSAGE_LIEN_ENVOYE, MESSAGE_LIEN_INVALIDE,
   MESSAGE_MOT_DE_PASSE_CHANGE, MESSAGE_MOT_DE_PASSE_COURT, MESSAGE_RECONNEXION, MESSAGE_TROP_DE_TENTATIVES,
 } from '../src/components/CompteParent.jsx';
 import { nombreEnLettres } from '../src/logique/controleParental.js';
@@ -98,6 +98,10 @@ describe('Mode parent : compte exigé en plus du contrôle parental', () => {
     expect(await screen.findByTestId('compte-parent')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Progrès par opération' })).toBeNull();
     expect(etat.appels.some((a) => a.methode === 'DELETE' && a.chemin.endsWith('api/session'))).toBe(true);
+    // Story #320 : le parent est prévenu que les jeux restent ouverts sur l'appareil, sans profil.
+    expect(screen.getByTestId('message-compte')).toHaveTextContent(MESSAGE_DECONNEXION);
+    expect(screen.getByTestId('message-compte')).toHaveAttribute('data-nature', 'information');
+    expect(screen.queryByTestId('reconnexion-necessaire')).toBeNull();
   });
 
   it('session déjà ouverte (cookie) : progrès affichés directement après le contrôle parental', async () => {

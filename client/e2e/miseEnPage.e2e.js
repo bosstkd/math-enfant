@@ -611,5 +611,43 @@ for (const { nom, viewport } of ECRANS) {
       expect(envois).toEqual([{ ancienProfil: '3f2b8c1e-5d4a-4b7c-9e1f-2a3b4c5d6e7f', cle: 'ab'.repeat(32) }]);
       await verifierMiseEnPage(page, 'parent (anciens progrès ajoutés)');
     });
+
+    // Story #328 : jeux faits sans profil (après une déconnexion), ajoutés par le parent au profil d'un enfant.
+    test('espace parent : jeux faits sans profil sur cet appareil (choix, confirmation, ajoutés)', async ({ page }) => {
+      const json = (status, corps) => ({ status, contentType: 'application/json', body: JSON.stringify(corps) });
+      const profils = [
+        { id: 'p1', surnom: 'Enfant numéro 1', avatarId: 'chat' },
+        { id: 'p2', surnom: 'Enfant numéro 2', avatarId: 'panda' },
+      ];
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem('e2e.jeux-sans-profil')) return;
+        sessionStorage.setItem('e2e.jeux-sans-profil', '1');
+        localStorage.setItem('maths-en-jouant.migration-profils', 'p1');
+        localStorage.setItem('maths-en-jouant.totaux', JSON.stringify({ addition: { bonnes: 4, exercices: 5 } }));
+        localStorage.setItem('maths-en-jouant.album', JSON.stringify({ chat: 1 }));
+      });
+      await page.route('**/api/session', (route) => route.fulfill(json(200, { email: 'parent@exemple.fr', compteId: 'c1' })));
+      await page.route('**/api/profils**', (route) => {
+        const requete = route.request();
+        if (/api\/profils\/[^/]+\//.test(requete.url())) return route.abort();
+        return route.fulfill(json(200, { profils, max: 6 }));
+      });
+      await page.goto('./parent');
+      await deverrouillerParent(page);
+      const bloc = page.getByTestId('jeux-sans-profil');
+      await expect(bloc).toHaveAttribute('data-etat', 'propose');
+      await expect(bloc.getByTestId('resume-jeux-sans-profil')).toHaveText('5 calculs, 1 autocollant.');
+      await verifierMiseEnPage(page, 'parent (jeux sans profil)');
+      await bloc.getByRole('button', { name: 'Ajouter les jeux à Enfant numéro 2' }).click();
+      await expect(bloc.getByRole('alertdialog')).toContainText('Ajouter ces jeux aux progrès de Enfant numéro 2 ?');
+      await verifierMiseEnPage(page, 'parent (jeux sans profil : confirmation)');
+      await bloc.getByRole('button', { name: 'Oui, ajouter' }).click();
+      await expect(bloc).toHaveAttribute('data-etat', 'ajoutes');
+      expect(await page.evaluate(() => localStorage.getItem('maths-en-jouant.totaux'))).toBeNull();
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('maths-en-jouant.totaux.p2')))).toEqual(
+        expect.objectContaining({ addition: { bonnes: 4, exercices: 5 } }),
+      );
+      await verifierMiseEnPage(page, 'parent (jeux sans profil ajoutés)');
+    });
   });
 }
